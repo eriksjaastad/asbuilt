@@ -333,6 +333,8 @@ class SourceTextTest(unittest.TestCase):
             'def f(x):\n    """Doc."""\n    """Second string."""\n    return g(x)\n': None,
             'def f(x):\n    """Doc."""\n    return g(h(x))\n': None,
             'def f(x):\n    """Doc."""\n    return x\n': None,
+            'def f(x):\n    f"{x}"\n    return g(x)\n': None,  # runs x.__format__: not a docstring
+            'def f(x):\n    f"plain"\n    return g(x)\n': PASSES,
         }
         for source, expected in cases.items():
             info = python_file("t.py", source.encode())["children"][0]["asbuilt"]

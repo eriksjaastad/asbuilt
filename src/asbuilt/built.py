@@ -261,7 +261,9 @@ def _passes(node):
     body = node.child_by_field_name("body")
     stmts = [] if body is None else [c for c in body.named_children if c.type != "comment"]
     # A leading docstring documents the function; it doesn't stop it passing a call's result on.
-    if stmts and stmts[0].type == "expression_statement" and [c.type for c in stmts[0].named_children] == ["string"]:
+    # An f-string with a {field} runs code, so it is not a docstring.
+    doc = stmts[0].named_children if stmts and stmts[0].type == "expression_statement" else []
+    if [c.type for c in doc] == ["string"] and not any(c.type == "interpolation" for c in doc[0].named_children):
         stmts = stmts[1:]
     if len(stmts) != 1 or stmts[0].type != "return_statement":
         return False
