@@ -590,7 +590,8 @@ export function renderCheck(result) {
   if (!result) return "";
   if (result.error) return `<p class="ov-error" role="alert">Could not check this: ${esc(result.error)}</p>`;
   if (result.pending) return `<p class="ov-card-meta" role="status">Checking…</p>`;
-  if (result.verdict === "not_checked" || !VERDICT_TEXT[result.verdict]) {
+  // Only a model's judgement is ever shown as a verdict; anything else reads as unchecked, never as a pass.
+  if (result.source !== "model" || !Object.hasOwn(VERDICT_TEXT, result.verdict)) {
     return `<div class="ov-check" data-verdict="not_checked">
       <p><strong>As-Built can't tell whether your explanation is right.</strong> It can show you what your code does, so compare your words with this:</p>
       <p class="ov-answer">${esc(result.what_the_code_does)}</p>
@@ -715,7 +716,6 @@ export function litBoxes(teach, state) {
   return new Set(list(q?.box_ids));
 }
 
-/** Mount the interactive overview page into DOM element `root` and wire click navigation over `data`. */
 /** POST one teacher request; resolves to its JSON, or {error} with the server's reason. */
 export async function postTeacher(body) {
   try {
@@ -725,30 +725,50 @@ export async function postTeacher(body) {
       body: JSON.stringify(body),
     });
     const said = await response.json().catch(() => null);
-    if (!response.ok) return { error: said?.error || `Server returned HTTP ${response.status}` };
+    if (!response.ok) {
+      const why = typeof said?.error === "string" && said.error ? said.error : `Server returned HTTP ${response.status}`;
+      return { error: why };
+    }
     return said && typeof said === "object" ? said : { error: "the server sent no answer" };
   } catch (err) {
     return { error: String(err?.message || err) };
   }
 }
 
+/** Mount the interactive overview page into DOM element `root` and wire click navigation over `data`. */
 export function createApp(root, data, teach = undefined, post = postTeacher) {
   let state = initialState(data);
   let lit = new Set(); // stays lit after Back, so the boxes are still marked while walking the components
   const talk = {}; // per question: chosen style, typed text, latest lesson and check
 
-  function draw() {
-    root.innerHTML = renderOverview(data, state, teach, lit, talk);
+  let shown = null; // the question whose form is on the page now
+
+  const field = (name) => root.querySelector?.(`[name="${name}"]`)?.value;
+
+  // Keep what the user typed and chose before the page is rebuilt, so no redraw loses it.
+  function save() {
+    if (!shown) return;
+    const style = field("style");
+    const text = field("teach_back");
+    talk[shown] = { ...talk[shown], ...(style !== undefined && { style }), ...(text !== undefined && { text }) };
   }
 
-  const field = (name) => root.querySelector?.(`[name="${name}"]`)?.value ?? "";
+  function draw() {
+    save();
+    root.innerHTML = renderOverview(data, state, teach, lit, talk);
+    shown = state.question;
+  }
 
   // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
+  // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
+  // A second click while one is out is ignored, so no reply is ever dropped.
   async function ask(qid, key, body) {
-    const entry = (talk[qid] = { ...talk[qid], style: field("style") || talk[qid]?.style, text: field("teach_back") });
-    entry[key] = { pending: true };
+    save();
+    if (talk[qid]?.[key]?.pending) return;
+    talk[qid] = { ...talk[qid], [key]: { pending: true } };
     draw();
-    entry[key] = await post({ question_id: qid, ...body });
+    const reply = await post({ question_id: qid, ...body });
+    talk[qid] = { ...talk[qid], [key]: reply };
     draw();
   }
 
@@ -762,9 +782,10 @@ export function createApp(root, data, teach = undefined, post = postTeacher) {
       return;
     }
     if (action === "teach-back") {
-      const text = field("teach_back").trim();
+      const text = (field("teach_back") || "").trim();
       if (!text) {
         const qid = value("data-question");
+        save();
         talk[qid] = { ...talk[qid], check: { error: "write your explanation first" } };
         draw();
         return;

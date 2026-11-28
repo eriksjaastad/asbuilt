@@ -12,6 +12,7 @@ import {
   PACKAGES_TITLE,
   QUESTIONS_TITLE,
   createApp,
+  postTeacher,
   renderCheck,
   esc,
   initialState,
@@ -312,6 +313,80 @@ test("offline teach-back never shows a verdict; a model's verdict names who judg
   assert.ok(model.includes("As-Built did not check its wording."));
   assert.ok(model.includes("reads &lt;K&gt;"));
   assert.match(renderCheck({ error: "<boom>" }), /Could not check this: &lt;boom&gt;/);
+});
+
+test("overlapping teacher requests never leave an answer stuck, and a double click sends once", async () => {
+  const data = samplePythonData();
+  const { root, click } = formRoot({ style: "analogy", teach_back: "it reads API_KEY" });
+  const waiting = [];
+  createApp(root, data, sampleTeach(), (body) => new Promise((resolve) => waiting.push({ body, resolve })));
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  click({ "data-action": "explain", "data-question": "secrets" });
+  click({ "data-action": "explain", "data-question": "secrets" });
+  click({ "data-action": "teach-back", "data-question": "secrets" });
+  assert.deepEqual(waiting.map((w) => w.body.action), ["explain", "teach_back"], "the second Explain is not sent");
+  // Replies in the opposite order to the requests.
+  waiting[1].resolve({ source: "curriculum", verdict: "not_checked", what_the_code_does: "It reads API_KEY." });
+  await new Promise((r) => setTimeout(r, 0));
+  waiting[0].resolve({ source: "curriculum", lesson: "The lesson." });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(root.innerHTML.includes("The lesson."));
+  assert.ok(root.innerHTML.includes("can't tell whether your explanation is right"));
+  assert.equal(root.innerHTML.includes("Working on it"), false);
+  assert.equal(root.innerHTML.includes("Checking…"), false);
+});
+
+test("what the user typed and chose survives leaving the question and coming back", () => {
+  const data = samplePythonData();
+  const fields = { style: "pro", teach_back: "my <own> words" };
+  const { root, click } = formRoot(fields);
+  createApp(root, data, sampleTeach(), async () => ({}));
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  click({ "data-action": "select-question", "data-question": "libraries" }); // leaving saves secrets' form
+  fields.style = "analogy";
+  fields.teach_back = "";
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  assert.ok(root.innerHTML.includes('<option value="pro" selected>'));
+  assert.ok(root.innerHTML.includes("my &lt;own&gt; words</textarea>"));
+});
+
+test("postTeacher sends same-site JSON and turns every failure into a plain error", async () => {
+  const real = globalThis.fetch;
+  const calls = [];
+  const reply = (status, body) => async (url, opts) => {
+    calls.push({ url, opts });
+    return { ok: status < 400, status, json: async () => (body instanceof Error ? Promise.reject(body) : body) };
+  };
+  try {
+    globalThis.fetch = reply(200, { lesson: "ok" });
+    assert.deepEqual(await postTeacher({ action: "explain" }), { lesson: "ok" });
+    assert.equal(calls[0].url, "/teacher");
+    assert.equal(calls[0].opts.headers["Content-Type"], "application/json");
+    globalThis.fetch = reply(400, { error: "unknown question" });
+    assert.deepEqual(await postTeacher({}), { error: "unknown question" });
+    globalThis.fetch = reply(500, new Error("not json"));
+    assert.deepEqual(await postTeacher({}), { error: "Server returned HTTP 500" });
+    globalThis.fetch = reply(403, { error: { nested: true } });
+    assert.deepEqual(await postTeacher({}), { error: "Server returned HTTP 403" });
+    globalThis.fetch = reply(200, "a string");
+    assert.deepEqual(await postTeacher({}), { error: "the server sent no answer" });
+    globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+    assert.deepEqual(await postTeacher({}), { error: "Failed to fetch" });
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("a verdict shows only when the model judged it; anything else reads as unchecked", () => {
+  for (const result of [
+    { source: "curriculum", verdict: "solid", what_the_code_does: "x" },
+    { source: "model", verdict: "constructor", what_the_code_does: "x" },
+    { source: "model", verdict: "toString", what_the_code_does: "x" },
+  ]) {
+    const html = renderCheck(result);
+    assert.match(html, /can't tell whether your explanation is right/, JSON.stringify(result));
+    assert.doesNotMatch(html, /judged|function/, JSON.stringify(result));
+  }
 });
 
 test("no questions packet draws no panel, and a failed one says so", () => {
