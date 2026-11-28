@@ -1,0 +1,210 @@
+"""Tests for the deterministic teaching curriculum and 'Questions You'll Be Asked' packet (`asbuilt.teach`)."""
+
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from asbuilt.state import PlanError
+from asbuilt.teach import QUESTION_IDS, build, main
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def write_files(root: Path, files: dict[str, str]) -> None:
+    """Write `{relative_path: text}` under `root`, creating parent directories."""
+    for rel, text in files.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+
+class TeachTest(unittest.TestCase):
+    def test_asbuilt_repo_teaches_its_own_secrets_network_writes_libraries_and_architecture(self):
+        packet = build(REPO_ROOT)
+        self.assertEqual(json.loads(json.dumps(packet, ensure_ascii=False)), packet)
+        self.assertEqual(packet["project"], "asbuilt")
+        self.assertEqual(set(packet["modes"]), {"vibe", "pro"})
+        self.assertEqual(tuple(q["id"] for q in packet["questions"]), QUESTION_IDS)
+
+        by_id = {q["id"]: q for q in packet["questions"]}
+        all_boxes = set(packet["box_ids"])
+        self.assertGreater(len(all_boxes), 50)
+
+        # Every box ID referenced by any question card must exist in the charted boxes (D-002).
+        for q in packet["questions"]:
+            for bid in q["box_ids"]:
+                self.assertIn(bid, all_boxes, f"{q['id']} referenced unknown box {bid}")
+
+        # Q1: Secrets & environment settings (connections.py reads ASBUILT_MODEL & OPENROUTER_API_KEY).
+        secrets = by_id["secrets"]
+        self.assertIn("OPENROUTER_API_KEY", secrets["named_keys"])
+        self.assertIn("ASBUILT_MODEL", secrets["named_keys"])
+        self.assertGreaterEqual(secrets["counts"]["total"], 2)
+        self.assertIn("OPENROUTER_API_KEY", secrets["vibe_summary"])
+        self.assertIn("OPENROUTER_API_KEY", secrets["pro_summary"])
+
+        # Q2: Network calls & commands (connections.py calls openrouter / subprocess claude).
+        net = by_id["network_failures"]
+        self.assertGreaterEqual(net["counts"]["total"], 2)
+        self.assertGreaterEqual(net["counts"]["caught"], 1)
+        ways = {item["way"] for item in net["items"]}
+        self.assertTrue({"send", "command"} <= ways, ways)
+
+        # Q3: Data entry points, writes, and models.
+        data_q = by_id["data_and_writes"]
+        self.assertGreater(data_q["counts"]["entry_components"], 0)
+        self.assertGreater(data_q["counts"]["write_boxes"], 0)
+
+        # Q4: Libraries (pyproject.toml + package.json).
+        libs = by_id["libraries"]
+        pkg_names = {item["name"] for item in libs["items"]}
+        self.assertTrue({"tree-sitter", "elkjs", "roughjs"} <= pkg_names)
+        self.assertGreater(libs["counts"]["runtime"], 0)
+
+        # Q5: Architecture (Python + JS components & shared helpers).
+        arch = by_id["architecture"]
+        self.assertGreater(arch["counts"]["components"], 5)
+        self.assertGreater(arch["counts"]["shared_files"], 0)
+        langs = {c["language"] for c in arch["components"]}
+        self.assertEqual(langs, {"python", "javascript"})
+
+    def test_network_failures_distinguishes_caught_with_timeout_from_uncaught_without_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "net-demo")
+            write_files(
+                root,
+                {
+                    "client.py": (
+                        "import requests\n\n"
+                        "def safe_fetch():\n"
+                        "    try:\n"
+                        '        return requests.get("https://api.example.com/status", timeout=5)\n'
+                        "    except requests.RequestException:\n"
+                        "        return None\n\n"
+                        "def risky_fetch():\n"
+                        '    return requests.post("https://api.example.com/save", data="x")\n'
+                    ),
+                },
+            )
+            packet = build(root)
+            net = next(q for q in packet["questions"] if q["id"] == "network_failures")
+            self.assertEqual(net["counts"]["total"], 2)
+            self.assertEqual(net["counts"]["caught"], 1)
+            self.assertEqual(net["counts"]["uncaught"], 1)
+            self.assertEqual(net["counts"]["no_timeout"], 1)
+
+            by_box = {item["box_name"]: item for item in net["items"]}
+            safe = by_box["safe_fetch()"]
+            self.assertTrue(safe["caught"])
+            self.assertEqual(safe["timeout"], "passed")
+            self.assertEqual(safe["host"], "api.example.com")
+            self.assertIn("try block", safe["vibe"])
+            self.assertIn("timeout", safe["vibe"])
+
+            risky = by_box["risky_fetch()"]
+            self.assertFalse(risky["caught"])
+            self.assertEqual(risky["timeout"], "absent")
+            self.assertTrue(risky["sends"])
+            self.assertIn("Not wrapped in a try block", risky["vibe"])
+            self.assertIn("No timeout is set", risky["vibe"])
+
+    def test_secrets_input_writes_and_models_are_captured_with_exact_spans(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "app")
+            write_files(
+                root,
+                {
+                    "pyproject.toml": '[project]\nname = "voice-app"\ndependencies = ["openai>=1.0"]\n',
+                    "app.py": (
+                        "import os\n"
+                        "from pathlib import Path\n"
+                        "import openai\n\n"
+                        "def ask_user():\n"
+                        '    key = os.environ["OPENAI_API_KEY"]\n'
+                        '    prompt = input("Ask: ")\n'
+                        "    client = openai.OpenAI(api_key=key)\n"
+                        '    Path("out.txt").write_text(prompt)\n'
+                        "    return client\n\n"
+                        "def unused_helper():\n"
+                        "    return 1\n\n"
+                        'if __name__ == "__main__":\n'
+                        "    ask_user()\n"
+                    ),
+                },
+            )
+            packet = build(root)
+            by_id = {q["id"]: q for q in packet["questions"]}
+
+            secrets = by_id["secrets"]
+            self.assertEqual(secrets["named_keys"], ["OPENAI_API_KEY"])
+            self.assertEqual(secrets["items"][0]["span"], "app.py:5-10")
+
+            data_q = by_id["data_and_writes"]
+            self.assertEqual(data_q["counts"]["entry_components"], 1)
+            self.assertEqual(data_q["counts"]["input_boxes"], 1)
+            self.assertEqual(data_q["counts"]["write_boxes"], 1)
+            self.assertEqual(data_q["counts"]["model_boxes"], 1)
+
+            arch = by_id["architecture"]
+            self.assertEqual([u["box_name"] for u in arch["no_path_found"]], ["unused_helper()"])
+            self.assertIn("does not prove they are dead code", arch["vibe_summary"])
+
+    def test_javascript_project_populates_secrets_and_network_questions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "web")
+            write_files(
+                root,
+                {
+                    "package.json": json.dumps(
+                        {
+                            "name": "web-client",
+                            "dependencies": {"axios": "^1.7.0"},
+                            "devDependencies": {"vitest": "^2.0.0"},
+                        }
+                    ),
+                    "index.ts": (
+                        "export async function loadProfile() {\n"
+                        "  const token = process.env.API_TOKEN;\n"
+                        '  return fetch("https://api.example.org/me", { headers: { Authorization: token } });\n'
+                        "}\n"
+                    ),
+                },
+            )
+            packet = build(root)
+            by_id = {q["id"]: q for q in packet["questions"]}
+            self.assertEqual(by_id["secrets"]["named_keys"], ["API_TOKEN"])
+            self.assertEqual(by_id["network_failures"]["counts"]["total"], 1)
+            self.assertEqual(by_id["network_failures"]["items"][0]["host"], "api.example.org")
+            self.assertEqual(by_id["libraries"]["counts"]["runtime"], 1)
+            self.assertEqual(by_id["libraries"]["counts"]["dev"], 1)
+
+    def test_cli_prints_json_and_returns_exit_2_on_missing_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "simple")
+            write_files(root, {"run.py": "def hi():\n    return 1\n"})
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main([str(root)])
+            self.assertEqual(code, 0)
+            parsed = json.loads(out.getvalue())
+            self.assertEqual(parsed["project"], "simple")
+            self.assertEqual(tuple(q["id"] for q in parsed["questions"]), QUESTION_IDS)
+
+            out_err, err_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_err), contextlib.redirect_stderr(err_err):
+                bad_code = main([str(Path(tmp, "does-not-exist"))])
+            self.assertEqual(bad_code, 2)
+            self.assertEqual(out_err.getvalue(), "")
+            self.assertIn("asbuilt.teach:", err_err.getvalue())
+
+    def test_empty_folder_raises_plan_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(PlanError):
+                build(Path(tmp))
+
+
+if __name__ == "__main__":
+    unittest.main()

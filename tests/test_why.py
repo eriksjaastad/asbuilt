@@ -1,0 +1,142 @@
+"""Tests for recovering the historical 'why' from DECISIONS.md and git history (`asbuilt.why`)."""
+
+import contextlib
+import io
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from asbuilt.state import PlanError
+from asbuilt.teach import build as build_teach
+from asbuilt.why import build, main, parse_decisions_text
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class WhyTest(unittest.TestCase):
+    def test_parse_decisions_text_extracts_ids_titles_summaries_and_refs(self):
+        sample = (
+            "# Project Decisions\n\n"
+            "## D-001 Local first (Erik, 2026-10-15)\n"
+            "Runs locally on the user's machine with zero cloud setup. Follow-up in #8100.\n\n"
+            "## D-002 Structure from parsing only (2026-10-15, PR #6)\n"
+            "- Every box and arrow comes from tree-sitter parsing.\n"
+            "- A model never invents structure (#8200).\n"
+        )
+        parsed = parse_decisions_text(sample)
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0]["id"], "D-001")
+        self.assertEqual(parsed[0]["title"], "Local first (Erik, 2026-10-15)")
+        self.assertEqual(parsed[0]["summary"], "Runs locally on the user's machine with zero cloud setup.")
+        self.assertEqual(parsed[0]["refs"], ["#8100"])
+
+        self.assertEqual(parsed[1]["id"], "D-002")
+        self.assertEqual(parsed[1]["refs"], ["#6", "#8200"])
+        self.assertIn("tree-sitter parsing", parsed[1]["summary"])
+
+    def test_asbuilt_repo_recovers_decisions_and_git_commits(self):
+        result = build(
+            REPO_ROOT,
+            file_ids=["README.md", "src/asbuilt/overview.py", "src/asbuilt/security.py"],
+        )
+        self.assertTrue(result["is_git_repo"])
+        self.assertEqual(result["decisions_file"], "DECISIONS.md")
+        decision_ids = {d["id"] for d in result["decisions"]}
+        self.assertTrue({"D-001", "D-002", "D-027", "D-028"} <= decision_ids)
+        self.assertGreater(len(result["recent_commits"]), 0)
+        self.assertGreater(len(result["file_history"]["README.md"]), 0)
+        self.assertIn("DECISIONS.md", result["vibe_summary"])
+
+    def test_temp_git_repo_links_commits_decisions_and_pr_refs_to_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "demo-repo")
+            root.mkdir()
+            (root / "DECISIONS.md").write_text(
+                "## D-010 Use environment variables for secrets (#404)\n"
+                "Never hardcode API keys in source files.\n",
+                encoding="utf-8",
+            )
+            (root / "auth.py").write_text(
+                "import os\n\ndef get_key():\n    return os.getenv('SECRET_KEY')\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "-C", str(root), "init"], check=True, capture_output=True)
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.email", "test@example.com"],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.name", "Tester"],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(["git", "-C", str(root), "add", "auth.py"], check=True, capture_output=True)
+            subprocess.run(
+                ["git", "-C", str(root), "commit", "-m", "feat: Read SECRET_KEY from env per D-010 (#404)"],
+                check=True,
+                capture_output=True,
+            )
+
+            why_data = build(root, file_ids=["auth.py"])
+            self.assertTrue(why_data["is_git_repo"])
+            self.assertEqual(len(why_data["decisions"]), 1)
+            self.assertEqual(why_data["decisions"][0]["id"], "D-010")
+            self.assertEqual(why_data["decisions"][0]["refs"], ["#404"])
+
+            auth_commits = why_data["file_history"]["auth.py"]
+            self.assertEqual(len(auth_commits), 1)
+            self.assertEqual(auth_commits[0]["refs"], ["#404"])
+            self.assertEqual(auth_commits[0]["decisions"], ["D-010"])
+            self.assertIn("Read SECRET_KEY", auth_commits[0]["subject"])
+
+            # Verify teach.build includes the recovered why payload automatically.
+            teach_packet = build_teach(root)
+            self.assertIn("why", teach_packet)
+            self.assertEqual(teach_packet["why"]["decisions"][0]["id"], "D-010")
+            self.assertEqual(
+                teach_packet["why"]["file_history"]["auth.py"][0]["decisions"],
+                ["D-010"],
+            )
+
+    def test_non_git_folder_without_decisions_succeeds_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "plain-folder")
+            root.mkdir()
+            (root / "app.py").write_text("def run():\n    return 1\n", encoding="utf-8")
+            result = build(root, file_ids=["app.py"])
+            self.assertFalse(result["is_git_repo"])
+            self.assertIsNone(result["decisions_file"])
+            self.assertEqual(result["decisions"], [])
+            self.assertEqual(result["recent_commits"], [])
+            self.assertEqual(result["file_history"], {"app.py": []})
+            self.assertIn("No DECISIONS.md file or git commit history", result["vibe_summary"])
+
+    def test_cli_outputs_json_and_fails_with_exit_2_on_missing_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "cli-dir")
+            root.mkdir()
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main([str(root)])
+            self.assertEqual(code, 0)
+            parsed = json.loads(out.getvalue())
+            self.assertFalse(parsed["is_git_repo"])
+
+            out_bad, err_bad = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_bad), contextlib.redirect_stderr(err_bad):
+                bad_code = main([str(Path(tmp, "missing"))])
+            self.assertEqual(bad_code, 2)
+            self.assertEqual(out_bad.getvalue(), "")
+            self.assertIn("asbuilt.why:", err_bad.getvalue())
+
+    def test_missing_path_raises_plan_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(PlanError):
+                build(Path(tmp, "no-such-path"))
+
+
+if __name__ == "__main__":
+    unittest.main()
