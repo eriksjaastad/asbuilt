@@ -27,6 +27,7 @@ FUNCTIONS: {boxes}
 
 
 def _coded(plan):
+    """All boxes in `plan` that carry source text in `asbuilt.text`."""
     found, todo = [], [plan]
     while todo:
         box = todo.pop()

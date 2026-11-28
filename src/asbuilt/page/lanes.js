@@ -12,6 +12,7 @@
 export const LANES = "\0lanes ";
 const GAP = 16; // between two lanes: the width of the rail that keeps them apart
 const EDGE = "[top=0,left=14,bottom=0,right=14]"; // round a knot's lanes, so an arrow never runs along a group's side
+// Zero out the given `sides` in an ELK padding string so stacked parts of one split group meet without extra inner padding.
 const trim = (padding, sides) => sides.reduce((p, side) => p.replace(new RegExp(`${side}=\\d+`), `${side}=0`), padding);
 
 // The sets of ids that can each reach the other along `next` (a map from an id to the ids after it), two or more to a set.
@@ -33,6 +34,7 @@ function knots(next) {
   return found;
 }
 
+/** Split any two-box mutual dependency knot in `prepared` into side-by-side lanes for ELK, or return null if none exist. */
 export function lanes(prepared, turned = false) {
   const graph = structuredClone(prepared);
   const [hidden, parts, holder] = [new Set(), new Map(), new Map()];

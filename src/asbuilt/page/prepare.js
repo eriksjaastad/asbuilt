@@ -19,10 +19,12 @@ export const noteOf = (box) => box.labels?.[1]?.text ?? "";
 // under its id, an arrow with no label, a bare-string note is dropped) or make ELK fail naming nothing, so check()
 // refuses them.
 const readable = (labels) => Array.isArray(labels) && labels.every((l) => typeof l?.text === "string");
+// Throw a user-facing Error naming `where` in the plan and `why` it cannot be drawn.
 const fail = (where, why) => {
   throw new Error(`${where}: ${why}`);
 };
 
+// Validate `box` and its children recursively, assign leaf/container sizes, and collect edges into `arrows`.
 function check(box, where, ids, arrows) {
   if (typeof box !== "object" || box === null || Array.isArray(box)) fail(where, "is not an object");
   // Name the box when it has a name: in a real plan, counting children by index to find it is slow.
@@ -51,6 +53,7 @@ function check(box, where, ids, arrows) {
   box.children?.forEach((kid, i) => check(kid, `${where}.children[${i}]`, ids, arrows));
 }
 
+/** Validate `plan` without mutating it and return a deep clone sized and structured for ELK layout. */
 export function prepare(plan) {
   const root = structuredClone(plan);
   const [arrows, ids] = [[], new Set()];

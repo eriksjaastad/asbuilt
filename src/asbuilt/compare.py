@@ -20,11 +20,13 @@ from asbuilt.plan import parse, read_bytes
 from asbuilt.state import PlanError
 
 
+# Quote `text` as compact JSON so refusal messages match prepare.js's JSON.stringify output.
 def _q(text):  # as JSON.stringify writes it
     return json.dumps(text, ensure_ascii=False, separators=(",", ":"))
 
 
 def _above_zero(v):
+    """True when `v` is a finite int or float strictly greater than 0 (excluding booleans)."""
     return (
         isinstance(v, (int, float))
         and not isinstance(v, bool)
@@ -34,6 +36,7 @@ def _above_zero(v):
 
 
 def _refuse_unwritable(plan, name):
+    """Raise a PlanError if `plan` contains non-finite floats or lone UTF-16 surrogates."""
     todo = [(plan, "plan")]
     while todo:
         item, where = todo.pop()
@@ -207,6 +210,7 @@ def _mark(key, old, new, ends=None, at=None):
 
 
 def _marked(item, mark):
+    """Return a copy of box or arrow `item` with `asbuilt.mark` set to `mark` and an empty `why`."""
     prev = item.get("asbuilt") if isinstance(item.get("asbuilt"), dict) else {}
     return {**item, "asbuilt": {**prev, "mark": mark, "why": ""}}
 

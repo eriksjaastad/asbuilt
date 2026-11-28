@@ -1,6 +1,8 @@
-// Arrows (from layout.js) as rough.js lines through their bend points, with a head at the target end.
+// Browser pipeline step: render laid-out arrows (from layout.js) as rough.js lines through their
+// bend points, with a two-barb head at the target end and any comparison cue (from compare.py).
 import { cued, cueOf, drawn, esc, INK, seedOf } from "./shapes.js";
 
+/** Return an SVG `<g data-arrow="...">` string for each laid-out arrow in `list` using rough.js `gen`. */
 export const arrows = (list, gen) =>
   list.map((a) => {
     const cue = cueOf(a.mark);

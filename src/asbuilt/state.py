@@ -1,3 +1,5 @@
+"""Build the single-line JSON state message sent to the browser over `/events`."""
+
 import contextlib
 import json
 import traceback
@@ -12,11 +14,13 @@ class PlanError(Exception):
     """A problem with the plan that its reader describes in words meant for the person."""
 
 
+# Format `text` as an `{"ok": false, "error": ...}` JSON message for the page.
 def _error(text):
     return json.dumps({"ok": False, "error": text})
 
 
 def _message(source):
+    """Call `source()` and serialize its plan with `LOOKS_FOR`, or return an error payload on PlanError or bad numbers."""
     try:
         plan = source()
     except PlanError as exc:

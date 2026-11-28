@@ -1,7 +1,13 @@
+"""Localhost HTTP server for the live chart page, SSE event stream, component overview, and AI Teacher."""
+
 import http.server
 import json
 import sys
 from pathlib import Path
+
+from asbuilt import teach, teacher
+from asbuilt.connections import ConnectionFailed
+from asbuilt.state import PlanError
 
 PAGE = Path(__file__).with_name("page")
 FILES = (  # exactly what the page loads, as paths under the page folder
@@ -10,20 +16,32 @@ FILES = (  # exactly what the page loads, as paths under the page folder
 ).split()
 OVERVIEW_FILES = ("overview.html", "overview.js")
 TYPES = {".html": "text/html", ".js": "text/javascript"}
+MAX_POST_BYTES = 64_000
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    """Serve only the page's static files, `/events` SSE stream, `/overview.json`, `/teach.json`, and `/teacher` on localhost."""
+
+    def _write_json(self, status: int, body: dict | bytes) -> None:
+        """Write a JSON response with `status` and `Content-Type: application/json; charset=utf-8`."""
+        raw = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(raw)
+
     def do_GET(self):
+        """Route GET requests for `/overview.json`, `/teach.json`, `/events`, and allowlisted static assets."""
         # The request line as sent: self.path has leading slashes folded away.
         path = self.requestline.split()[1].partition("?")[0]
         if path == "/overview.json":
             if self.server.overview_json is None:
                 return self.send_error(404)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(self.server.overview_json)
-            return
+            return self._write_json(200, self.server.overview_json)
+        if path == "/teach.json":
+            if self.server.teach_json is None:
+                return self.send_error(404)
+            return self._write_json(200, self.server.teach_json)
         if path == "/events":
             if self.server.hub is None:
                 return self.send_error(404)
@@ -36,7 +54,61 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(file.read_bytes())
 
+    def do_POST(self):
+        """Handle POST `/teacher` requests for interactive explanations and Teach-Back verification."""
+        path = self.requestline.split()[1].partition("?")[0]
+        if path != "/teacher" or self.server.teach_packet is None:
+            return self.send_error(404)
+        # Another site open in the browser may POST here: a JSON content type forces the
+        # browser to ask first (this server never answers yes), and a sent Origin must be ours.
+        kind = (self.headers.get("Content-Type") or "").partition(";")[0].strip().lower()
+        origin = self.headers.get("Origin")
+        if kind != "application/json" or (
+            origin is not None and origin not in {f"http://{h}" for h in self.server.hosts}
+        ):
+            return self.send_error(403)
+        length = 0
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = -1
+        if length <= 0 or length > MAX_POST_BYTES:
+            return self._write_json(400, {"error": "invalid request body size"})
+        data = None
+        try:
+            raw = self.rfile.read(length)
+            data = json.loads(raw.decode("utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            data = None
+        if not isinstance(data, dict):
+            return self._write_json(400, {"error": "request body must be a JSON object"})
+
+        action = data.get("action", "explain")
+        question_id = data.get("question_id", "secrets")
+        try:
+            if action == "teach_back":
+                result = teacher.check_teach_back(
+                    self.server.teach_packet,
+                    question_id,
+                    data.get("student_text", ""),
+                    connection=self.server.teacher_connection,
+                )
+            elif action == "explain":
+                result = teacher.explain(
+                    self.server.teach_packet,
+                    question_id,
+                    style=data.get("style", "analogy"),
+                    follow_up=data.get("follow_up"),
+                    connection=self.server.teacher_connection,
+                )
+            else:
+                return self._write_json(400, {"error": f"unknown action {action!r}"})
+        except (PlanError, ConnectionFailed) as exc:
+            return self._write_json(400, {"error": str(exc)})
+        return self._write_json(200, result)
+
     def events(self):
+        """Stream newer state messages from the hub as Server-Sent Events with periodic keep-alives."""
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -60,20 +132,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """Say nothing per request: the command line prints the address once."""
 
     def end_headers(self):
+        """Attach `Cache-Control: no-store` so the browser always reads fresh assets and state."""
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
 
 class Server(http.server.ThreadingHTTPServer):
+    """Localhost-bound HTTP server that serves the live chart page and streams plan updates from a Hub."""
+
     daemon_threads = True
 
     def __init__(self, port, hub, keep_alive=15):
+        """Bind to `127.0.0.1:port` and serve the chart page backed by `hub`."""
         self.files = {"/" if n == "index.html" else f"/{n}": PAGE / n for n in FILES}
         self._start(port)
         self.hub, self.keep_alive = hub, keep_alive
         self.overview_json = None
+        self.teach_packet = None
+        self.teach_json = None
+        self.teacher_connection = None
 
     def _start(self, port):
+        """Verify all static page assets exist, refuse port 80, and bind the server to 127.0.0.1."""
         for file in self.files.values():
             if not file.is_file():
                 raise FileNotFoundError(f"{file} is missing from the installed package")
@@ -92,9 +172,9 @@ class Server(http.server.ThreadingHTTPServer):
 
 
 class OverviewServer(Server):
-    """Serve the component overview page and its /overview.json payload on localhost only."""
+    """Serve the component overview page, `/overview.json`, `/teach.json`, and POST `/teacher` on localhost only."""
 
-    def __init__(self, port, payload):
+    def __init__(self, port, payload, teach_packet=None, teacher_connection=None):
         self.files = {
             "/" if n == "overview.html" else f"/{n}": PAGE / n for n in OVERVIEW_FILES
         }
@@ -105,3 +185,12 @@ class OverviewServer(Server):
             if isinstance(payload, bytes)
             else json.dumps(payload, ensure_ascii=False).encode("utf-8")
         )
+        if teach_packet is None and isinstance(payload, dict):
+            teach_packet = teach.from_overview(payload)
+        self.teach_packet = teach_packet
+        self.teach_json = (
+            json.dumps(teach_packet, ensure_ascii=False).encode("utf-8")
+            if isinstance(teach_packet, dict)
+            else None
+        )
+        self.teacher_connection = teacher_connection

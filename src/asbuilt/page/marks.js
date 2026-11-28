@@ -10,6 +10,7 @@ const childrenOf = (box) => (Array.isArray(box?.children) ? box.children.filter(
 const edgesOf = (box) => (Array.isArray(box?.edges) ? box.edges.filter(isBox) : []);
 const badgesOf = (box) => (Array.isArray(box?.asbuilt?.badges) ? box.asbuilt.badges : []);
 
+// Map each child box id in `plan` to its immediate parent box id.
 const index = (plan) => {
   const parent = new Map();
   const walk = (box, from) => {
@@ -21,6 +22,7 @@ const index = (plan) => {
   return parent;
 };
 
+// Recursively copy `box`, keeping only boxes in `keep` and arrows whose endpoints are both in `match`.
 const copy = (box, keep, match) => {
   if (!isBox(box) || !keep.has(box.id)) return null;
   const children = childrenOf(box).map((child) => copy(child, keep, match)).filter(Boolean);

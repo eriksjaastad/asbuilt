@@ -27,6 +27,7 @@ for (const button of markButtons) button.textContent = SAYS[button.dataset.mark]
 
 const isBox = (box) => box !== null && typeof box === "object" && !Array.isArray(box);
 
+// Collect all non-root box ids and arrow ids in `box`'s subtree.
 const listed = (box) => {
   const [boxes, arrows] = [[], []];
   const walk = (node, top) => {
@@ -41,6 +42,7 @@ const listed = (box) => {
   return { boxes, arrows };
 };
 
+// The currently active pipeline focus box id if it still exists in `plan`, else null.
 const focusId = () => (focus !== null && plan && find(plan, focus) ? focus : null);
 
 // One reading of the current view: the pipeline when one is on, then the chosen marks.
@@ -54,6 +56,7 @@ function picture() {
   return { base, draw, empty, line: empty ? carries([...chosen], reached, looks) : "" };
 }
 
+// Update the toolbar mark filter chip counts, disabled states, and hidden-boxes explanation note.
 function sayHidden() {
   const view = picture();
   const tally = markCounts(view.base);
@@ -77,6 +80,7 @@ function sayHidden() {
   marksNote.textContent = showing([...chosen], hidden, arrows, looks);
 }
 
+// Refresh the side code panel and pipeline/whole-chart buttons for the currently selected `open` box.
 function showCode() {
   const box = plan && open !== null ? find(plan, open) : null;
   const body = html(box);

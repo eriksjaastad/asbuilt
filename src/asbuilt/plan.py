@@ -1,3 +1,5 @@
+"""Read and parse an ELK plan file from disk with size, regular-file, and duplicate-key guards."""
+
 import json
 import os
 import stat
@@ -32,6 +34,7 @@ def read_bytes(path):
 
 
 def _object(pairs, name):
+    """Build a dict from JSON key-value `pairs`, refusing any object that repeats a key."""
     seen = set()
     for key, _ in pairs:
         if key in seen:  # json would keep the last one and draw a quietly wrong chart

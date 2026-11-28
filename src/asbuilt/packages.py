@@ -46,20 +46,24 @@ _SKIP_PREFIXES = ("-", "http://", "https://", "git+", "file:", "./", "../", "/")
 _MAX_SUMMARY_LEN = 160
 
 def _pypi_url(name: str) -> str:
+    """The PyPI project page URL for `name`."""
     return f"https://pypi.org/project/{quote(name, safe='')}/"
 
 
 def _npm_url(name: str) -> str:
+    """The npm package page URL for `name` (preserving scoped `@scope/pkg` slashes)."""
     return f"https://www.npmjs.com/package/{quote(name, safe='@/')}"
 
 
 def _norm_key(registry: str, name: str) -> tuple[str, str]:
+    """Deduplication key `(registry, canonical_name)`, applying PEP 503 normalization for PyPI."""
     if registry == "pypi":
         return (registry, _PEP503_NORMALIZE_RE.sub("-", name).lower())
     return (registry, name.lower())
 
 
 def _clean_summary(raw: str) -> str:
+    """Collapse whitespace in `raw` to one line and cap it at `_MAX_SUMMARY_LEN` characters."""
     single_line = " ".join(raw.split())
     if len(single_line) > _MAX_SUMMARY_LEN:
         return single_line[: _MAX_SUMMARY_LEN - 3].rstrip() + "..."
@@ -67,6 +71,7 @@ def _clean_summary(raw: str) -> str:
 
 
 def _read_local_npm_summary(manifest_dir: Path, name: str) -> str:
+    """Read the installed package `description` from `node_modules/<name>/package.json`, or `""`."""
     pkg_json_path = manifest_dir / "node_modules" / Path(name) / "package.json"
     if not pkg_json_path.is_file():
         return ""
@@ -80,6 +85,7 @@ def _read_local_npm_summary(manifest_dir: Path, name: str) -> str:
 
 
 def _read_local_pypi_summary(manifest_dir: Path, name: str) -> str:
+    """Read the installed package `Summary:` header from `.venv/lib/python*/site-packages/*.dist-info/METADATA`, or `""`."""
     venv_lib = manifest_dir / ".venv" / "lib"
     if not venv_lib.is_dir():
         return ""
@@ -139,6 +145,7 @@ def _parse_pep508(line: str) -> tuple[str, str] | None:
 
 
 def _read_toml(path: Path) -> dict | None:
+    """Parse `path` as UTF-8 TOML and return its top-level dict, or None on any read/parse error."""
     parsed: object = None
     try:
         raw = path.read_text(encoding="utf-8-sig")  # a BOM is not part of the text
@@ -149,6 +156,7 @@ def _read_toml(path: Path) -> dict | None:
 
 
 def _read_json(path: Path) -> dict | None:
+    """Parse `path` as UTF-8 JSON and return its top-level dict, or None on any read/parse error."""
     parsed: object = None
     try:
         raw = path.read_text(encoding="utf-8-sig")  # a BOM is not part of the text
@@ -169,6 +177,7 @@ def _read_lines(path: Path) -> list[str] | None:
 
 
 def _locate_manifest_dir(folder: Path) -> Path | None:
+    """Walk up from `folder` to the nearest directory containing a manifest file, stopping at `.git`."""
     start = Path(folder).resolve()
     if not start.exists():
         return None
@@ -278,6 +287,7 @@ def _npm_link(name: str, spec: str) -> str | None:
 
 
 def _parse_package_json(data: dict, not_read: list) -> tuple[str | None, list[dict]]:
+    """Read package name and dependency sections from `package.json` `data`, noting workspaces or invalid entries in `not_read`."""
     raw_name = data.get("name")
     project_name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else None
     entries: list[dict] = []
@@ -306,6 +316,7 @@ def _parse_package_json(data: dict, not_read: list) -> tuple[str | None, list[di
 
 
 def _dedupe_and_sort(entries: list[dict]) -> list[dict]:
+    """Merge duplicate package entries across manifests (runtime wins over dev) and sort by dev, registry, and name."""
     seen: dict[tuple[str, str], dict] = {}
     for entry in entries:
         key = _norm_key(entry["registry"], entry["name"])
@@ -374,6 +385,7 @@ def find(folder: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Print declared packages as JSON and report unreadable or unparsed entries on stderr."""
     parser = argparse.ArgumentParser(
         prog="python -m asbuilt.packages",
         description="List declared Python and JavaScript packages for a project.",

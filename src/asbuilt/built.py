@@ -430,6 +430,7 @@ def _place(files):
 
 
 def _dots(node):
+    """The identifier tuple inside a dotted_name node (e.g. `pkg.sub` -> `("pkg", "sub")`)."""
     return tuple(c.text.decode() for c in node.named_children if c.type == "identifier")
 
 

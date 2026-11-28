@@ -123,6 +123,7 @@ _LOCAL_BINDINGS: dict = {}
 
 
 def _fn_local(fn):
+    """Map every name bound inside function `fn` to its single unconditional string literal, or None."""
     key = fn.text
     local = _LOCAL_BINDINGS.get(key)
     if local is None:
@@ -185,6 +186,7 @@ def _label(fun):
 
 
 def _shown(fun, bits):
+    """Format callee `fun` with visible argument `bits`, or `(...)` when no argument is shown."""
     name = _label(fun) or "call"
     return f"{name}({', '.join(bits)})" if bits else f"{name}(...)"
 
@@ -267,6 +269,7 @@ def _module_call(fun, scope):
 
 
 def _timeout_index(path):
+    """The 0-based positional index of the `timeout` parameter for `path`, or None if keyword-only."""
     last = path[-1]
     if path[:1] == ("socket",) and last == "create_connection":
         return 1
@@ -353,6 +356,7 @@ def call_way(path):
 
 
 def _env_how(path):
+    """How an `os.environ` method touches the environment: `remove`, `default`, `write`, or `read`."""
     last = path[-1]
     if last == "pop":
         return "remove"
@@ -376,6 +380,7 @@ def _within(node, *kinds):
 
 
 def _is_target(node):
+    """True when `node` sits on the left-hand side of an assignment or augmented assignment."""
     parent = node.parent
     if parent is None:
         return False
@@ -535,6 +540,7 @@ def facts(node, module, consts=None):
 
 
 def _plain(fact):
+    """One everyday sentence describing what `fact` does."""
     at, kind = fact["at"], fact["kind"]
     if kind == "input":
         return f"This reads what a person types: {at}."
@@ -566,6 +572,7 @@ def _plain(fact):
 
 
 def _timeout_line(fact):
+    """The expert sentence for a call's timeout (`passed`, `none`, or `absent`), or `""` when unknown."""
     state = fact.get("timeout")
     if state == "passed":
         return "A timeout is passed."
@@ -577,6 +584,7 @@ def _timeout_line(fact):
 
 
 def _expert(fact):
+    """One code-level sentence describing `fact`, including timeout, `try`, and loop context."""
     at = fact["at"]
     if fact["kind"] == "input":
         return f"{at} reads what a person types."

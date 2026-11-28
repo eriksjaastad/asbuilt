@@ -22,6 +22,7 @@ _MAX_QUOTE = 160
 
 
 def _module(node):
+    """Walk up from `node` to the enclosing module root node."""
     root = node
     while root.parent is not None:
         root = root.parent
@@ -29,6 +30,7 @@ def _module(node):
 
 
 def _methods(node):
+    """Yield `node` if it is a function, or each top-level method inside a class definition."""
     if node.type == "function_definition":
         yield node
         return
@@ -44,6 +46,7 @@ def _methods(node):
 
 
 def _doc(stmt):
+    """True when `stmt` is a standalone string expression statement (such as a docstring)."""
     child = (
         next(iter(stmt.named_children), None)
         if stmt.type == "expression_statement"
@@ -53,6 +56,7 @@ def _doc(stmt):
 
 
 def _block(node):
+    """The body block of `node` (`consequence` for an `if_statement`, else `body`)."""
     for field in ("consequence", "body"):
         found = node.child_by_field_name(field)
         if found is not None:
@@ -61,6 +65,7 @@ def _block(node):
 
 
 def _callee(node):
+    """The bare function or method name called by `node`, or None."""
     if node is None:
         return None
     if node.type == "identifier":
@@ -95,12 +100,14 @@ def _self_attr(node):
 
 
 def _items(node):
+    """Unpack a tuple/list pattern or expression into its children, or wrap a single node in a list."""
     if node is not None and node.type in _LISTS:
         return list(node.named_children)
     return [node]
 
 
 def _jsonish(text):
+    """True when `text` parses as a JSON object or array."""
     value = None
     try:
         value = json.loads(text)
@@ -110,12 +117,14 @@ def _jsonish(text):
 
 
 def _exc(name):
+    """True when `name` looks like an exception class (`Exception`, `*Error`, `*Exception`, `*Failed`)."""
     return bool(name) and (
         name == "Exception" or name.endswith(("Error", "Exception", "Failed"))
     )
 
 
 def _join(items, word):
+    """Join `items` with commas and `word` (`and` or `or`) before the final item."""
     if len(items) == 1:
         return items[0]
     if len(items) == 2:
@@ -123,10 +132,12 @@ def _join(items, word):
     return ", ".join(items[:-1]) + f", {word} " + items[-1]
 
 
+# Join `items` with `or` in English list form.
 def _or(items):
     return _join(items, "or")
 
 
+# Join `items` with `and` in English list form.
 def _and(items):
     return _join(items, "and")
 
@@ -155,6 +166,7 @@ def _fact_name(node, facts):
 
 
 def _contains(outer, inner):
+    """True when `inner`'s byte span lies inside `outer`'s byte span."""
     return (
         outer is not None
         and inner is not None
@@ -183,6 +195,7 @@ def _escapes(node, fn):
 
 
 def _param_default(node, bound):
+    """A parameter's default command string (literal, tuple/list first string, or module constant), or None."""
     if node.type not in ("default_parameter", "typed_default_parameter"):
         return None
     value = node.named_children[-1]
@@ -197,6 +210,7 @@ def _param_default(node, bound):
 
 
 def _from_param(value, defaults):
+    """The parameter default string assigned from `value` (or `list(param)` / `tuple(param)`), or None."""
     if value is None:
         return None
     if value.type == "identifier" and value.text.decode() in defaults:
@@ -297,6 +311,7 @@ def _command_stdout(expr, assigns, scope):
 
 
 def _network(expr, scope):
+    """True when `expr` contains a call that reaches out over the network (`send` or `connect`)."""
     found = False
 
     def walk(cur):
@@ -376,6 +391,7 @@ def _return_claim(fn, scope, facts):
 
 
 def _bearer(node, assigns, facts):
+    """Environment variable names interpolated into a `"Bearer ..."` f-string under `node`."""
     found = []
     if node.type == "string" and "Bearer" in node.text.decode():
         for child in node.named_children:
@@ -394,7 +410,10 @@ def _bearer(node, assigns, facts):
 
 
 class _Story:
+    """Facts gathered across one function or class box before turning them into plain sentences."""
+
     def __init__(self, name):
+        """Initialize empty story fields for box `name`."""
         self.name = name
         self.exception = False
         self.sends = False
@@ -418,6 +437,7 @@ class _Story:
 
 
 def _return_line(story):
+    """The plain sentence for what `story` always returns, or None."""
     claim = story.returns
     if not claim:
         return None
@@ -437,6 +457,7 @@ def _return_line(story):
 
 
 def _choice_line(story):
+    """The plain sentence when `story` dispatches between callees based on an environment variable."""
     if not story.choices:
         return None
     same = len({item[2] for item in story.choices}) == 1
@@ -466,6 +487,7 @@ def _phrase(cond, keys):
 
 
 def _finish(text):
+    """Append a final period to `text` unless it already ends with sentence punctuation."""
     if text.endswith(('."', '!"', '?"', ".", "!", "?")):
         return text
     return text + "."
@@ -511,6 +533,7 @@ def _failure(story):
 
 
 def _sentences(story):
+    """Assemble up to three everyday sentences from `story` in priority order."""
     pending = []
     if story.given:
         skip = f" and does not read {story.skipped_env}" if story.skipped_env else ""
@@ -570,6 +593,7 @@ def _condition(cond, assigns, facts, params):
 
 
 def _guard(node, fn, assigns, facts, params):
+    """The enclosing `if not <env>:` condition guarding `node` inside `fn`, or None."""
     cur = node.parent
     while (
         cur is not None
@@ -609,6 +633,7 @@ def _builtin_error(name):
 
 
 def _class_node(module, name):
+    """The top-level `class_definition` node named `name` in `module`, or None."""
     for child in module.named_children if module is not None else ():
         node = (
             child.child_by_field_name("definition")
@@ -624,6 +649,7 @@ def _class_node(module, name):
 
 
 def _init_method(cls):
+    """The `__init__` method node inside class `cls`, or None."""
     for node in _methods(cls):
         label = node.child_by_field_name("name")
         if label is not None and label.text.decode() == "__init__":
@@ -632,6 +658,7 @@ def _init_method(cls):
 
 
 def _param_names(fn):
+    """The parameter names of `fn`, excluding `self` and `cls`."""
     head = fn.child_by_field_name("parameters")
     names = []
     for child in head.named_children if head is not None else ():
@@ -760,6 +787,7 @@ def _fstring(node, words):
 
 
 def _string_value(node, words, local_strings):
+    """A proven string from a literal, constant f-string, concatenated literal, or known string variable."""
     if node is None:
         return None
     if node.type == "concatenated_string":
@@ -838,6 +866,7 @@ def _quoted_message(expr, words, local_strings, module, scope):
 
 
 def _stmt_exit(stmt, fn):
+    """How `stmt` exits `fn`: `raise`, `return`, `fall`, or `mixed`."""
     node = (
         stmt.named_children[0]
         if stmt.type == "expression_statement" and stmt.named_children
@@ -871,6 +900,7 @@ def _stmt_exit(stmt, fn):
 
 
 def _seq(stmts, fn):
+    """How a sequence of statements `stmts` exits `fn`: the first non-`fall` exit, or `fall`."""
     for stmt in stmts:
         if _doc(stmt):
             continue
@@ -881,11 +911,13 @@ def _seq(stmts, fn):
 
 
 def _always_raises(fn):
+    """True when every path through `fn`'s body ends in an uncaught raise."""
     body = _block(fn)
     return body is not None and _seq(body.named_children, fn) == "raise"
 
 
 def _returned_call(block):
+    """The callee name of the first `return call(...)` statement in `block`, or None."""
     for stmt in block.named_children if block is not None else ():
         if stmt.type != "return_statement":
             continue
@@ -897,6 +929,7 @@ def _returned_call(block):
 
 
 def _read_if(node, story, params, assigns, facts):
+    """Record pass-through callback guards (`if param is not None: return param(...)`) and env-value dispatch branches on `story`."""
     cond = node.child_by_field_name("condition")
     body = _block(node)
     if cond is None:
@@ -925,6 +958,7 @@ def _read_if(node, story, params, assigns, facts):
 
 
 def _function(fn, scope, words, bound, story, attrs):
+    """Inspect one function or method `fn` and populate `story` with its proven raises, commands, keys, and returns."""
     facts = security_facts(fn, scope, words)
     head = fn.child_by_field_name("parameters")
     defaults, params = {}, set()
