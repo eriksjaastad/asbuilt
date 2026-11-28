@@ -223,3 +223,18 @@ uv run asbuilt path/to/project
 uv run python -m asbuilt.overview path/to/project
 uv run python -m asbuilt.packages path/to/project
 ```
+
+## Browser-only static page (zero install for testers, zero upload)
+
+Build a self-contained static folder where someone can open the page in their browser, choose a
+project folder from their computer, and read its component overview and five teaching questions
+inside that browser tab—with no Python install, no server execution, and no project data leaving
+their machine (the page enforces `connect-src 'self'` and works with Wi-Fi off):
+
+```
+uv run python -m asbuilt.browser dist/browser-site
+```
+
+Every WebAssembly and Pyodide runtime file written to `dist/browser-site/runtime/` is checked
+against its pinned SHA-256 digest before being saved. Pass `--runtime-dir PATH` to copy those
+runtime files from a local folder offline.
