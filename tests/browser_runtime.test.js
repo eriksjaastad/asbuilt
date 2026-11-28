@@ -155,6 +155,51 @@ test("browser page with the real runtime charts exactly what the command line ch
     await page.setInputFiles("#folder-input", big);
     await page.getByText("huge.js: larger than 512 KB, so not read in the browser").first().waitFor({ timeout: 120_000 });
     assert.match(await page.textContent("#overview-root"), /1 file/);
+
+    // The public-repository page, with GitHub stood in by routes serving the same sample project:
+    // the share link alone charts it, only GitHub's two hosts are asked, and the chart matches.
+    await context.setOffline(false);
+    const { readdirSync, statSync } = await import("node:fs");
+    const walk = (dir, pre = "") =>
+      readdirSync(join(dir, pre)).flatMap((n) => {
+        const rel = pre ? `${pre}/${n}` : n;
+        return statSync(join(dir, rel)).isDirectory() ? walk(dir, rel) : [{ type: "blob", path: rel, size: statSync(join(dir, rel)).size }];
+      });
+    const hosts = new Set();
+    const gh = await browser.newContext();
+    await gh.route("https://api.github.com/**", (route) => {
+      hosts.add("api.github.com");
+      const url = route.request().url();
+      const body = url.endsWith("/repos/someone/demo") ? { default_branch: "main" } : { tree: walk(project), truncated: false };
+      route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(body) });
+    });
+    await gh.route("https://raw.githubusercontent.com/**", (route) => {
+      hosts.add("raw.githubusercontent.com");
+      const rel = decodeURIComponent(new URL(route.request().url()).pathname.split("/").slice(4).join("/"));
+      route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: readFileSync(join(project, rel)) });
+    });
+    gh.on("request", (r) => {
+      const host = new URL(r.url()).hostname;
+      if (host !== "127.0.0.1") hosts.add(host);
+    });
+    const repoPage = await gh.newPage();
+    await repoPage.goto(`${origin}/repo.html?repo=someone/demo`);
+    await repoPage.locator('[data-action="select-question"]').first().waitFor({ timeout: 120_000 });
+    assert.deepEqual([...hosts].sort(), ["api.github.com", "raw.githubusercontent.com"]);
+    assert.match(await repoPage.textContent("#repo-share"), /repo\.html\?repo=someone\/demo/);
+    const fromRepo = await repoPage.evaluate(async () => {
+      const r = await import("./repo.js");
+      const b = await import("./browser.js");
+      return b.createWorkerClient().chart(await r.fetchRepo("someone/demo"));
+    });
+    const expected = comparable(cliCharts(project));
+    const actual = comparable(fromRepo);
+    // The folder is named after the repository here, and .git/HEAD is not in a GitHub tree.
+    expected.overview.files = expected.overview.files.filter((f) => !f.id.startsWith(".git"));
+    assert.deepEqual(actual.overview.files, expected.overview.files);
+    assert.deepEqual(actual.overview.boxes, expected.overview.boxes);
+    assert.deepEqual(actual.teach.questions, expected.teach.questions);
+    assert.match(fromRepo.teach.why.vibe_summary, /could not read this project's git history/);
   } finally {
     await browser.close();
     server.close();

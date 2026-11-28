@@ -246,6 +246,12 @@ because browsers refuse to start the page's background worker from a file. To tr
 python3 -m http.server --directory dist/browser-site 8000
 ```
 
+The same site has `repo.html` for public GitHub repositories: type `owner/name`, and the visitor's
+browser downloads the repository straight from GitHub (`api.github.com` for the file list,
+`raw.githubusercontent.com` for the files) and charts it in the tab. No server of ours is involved.
+`repo.html?repo=owner/name` is a link anyone can open to see that chart. GitHub allows 60 lookups an
+hour per network without signing in, and a chart uses two.
+
 What the browser version cannot read: git history (there is no `git` in a browser tab) and package
 descriptions (they come from installed packages, which are skipped). The page says so. Python is
 parsed with Pyodide's tree-sitter 0.23.2 and tree-sitter-python 0.23.4, and JavaScript/TypeScript
