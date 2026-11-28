@@ -132,13 +132,13 @@ def _join(items, word):
     return ", ".join(items[:-1]) + f", {word} " + items[-1]
 
 
-# Join `items` with `or` in English list form.
 def _or(items):
+    """Join `items` with `or` in English list form."""
     return _join(items, "or")
 
 
-# Join `items` with `and` in English list form.
 def _and(items):
+    """Join `items` with `and` in English list form."""
     return _join(items, "and")
 
 

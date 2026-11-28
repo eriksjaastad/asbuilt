@@ -253,12 +253,18 @@ def _direct_calls(node, local, attrs=None, body=None):
 
 
 def _passes(node):
-    """True when the body is a single return of one call. Parentheses and await may wrap that call.
-    A second call, a second statement, or a return of anything else does not match."""
+    """True when the body is a single return of one call, after an optional docstring and comments.
+    Parentheses and await may wrap that call. A second call, a second statement, or a return of
+    anything else does not match."""
     if node.type != "function_definition":
         return False
     body = node.child_by_field_name("body")
-    stmts = [] if body is None else body.named_children
+    stmts = [] if body is None else [c for c in body.named_children if c.type != "comment"]
+    # A leading docstring documents the function; it doesn't stop it passing a call's result on.
+    # An f-string with a {field} runs code, so it is not a docstring.
+    doc = stmts[0].named_children if stmts and stmts[0].type == "expression_statement" else []
+    if [c.type for c in doc] == ["string"] and not any(c.type == "interpolation" for c in doc[0].named_children):
+        stmts = stmts[1:]
     if len(stmts) != 1 or stmts[0].type != "return_statement":
         return False
     expr = next(iter(stmts[0].named_children), None)
