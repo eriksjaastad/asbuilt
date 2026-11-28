@@ -403,7 +403,11 @@ def _parse_teach_back_reply(reply: str, allowed_boxes: set[str], question: dict,
     if not isinstance(coach, str) or not coach.strip():
         raise PlanError("teach-back coach_reply is empty or not a string")
     box_ids = _validate_box_ids(said.get("box_ids"), allowed_boxes, "teach-back reply")
-    if wrong or not correct:
+    # A fact the model did not judge counts as left out, so skipping one can never make "solid".
+    missing += [i for i in known if i not in correct and i not in wrong and i not in missing]
+    if not known:
+        verdict = "not_checked"  # nothing parsed to check the explanation against
+    elif wrong or not correct:
         verdict = "needs_review"
     elif missing:
         verdict = "partial"

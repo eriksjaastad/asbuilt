@@ -185,6 +185,13 @@ class TeacherTest(unittest.TestCase):
         self.assertEqual(partial["verdict"], "partial")
         nothing = check_teach_back(self.packet, "secrets", "x", connection=self.live())
         self.assertEqual(nothing["verdict"], "needs_review")
+        skipped = check_teach_back(self.packet, "secrets", "x", connection=self.live(correct_fact_ids=["F1"]))
+        self.assertEqual((skipped["verdict"], skipped["what_to_add"]),
+                         ("partial", ["touches the environment in fire_kiln() (kiln.py:4-9)"]))
+        empty = Path(self.tmp.name, "plain-app")
+        write_files(empty, {"main.py": "def main():\n    return 1\n"})
+        bare = check_teach_back(teach.build(empty), "secrets", "x", connection=self.live())
+        self.assertEqual(bare["verdict"], "not_checked")
 
     def test_live_teach_back_refuses_invented_facts_boxes_and_old_free_text_verdicts(self):
         bad = [
