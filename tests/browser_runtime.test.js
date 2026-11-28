@@ -1,0 +1,163 @@
+// The browser page with the REAL runtime (Pyodide + web-tree-sitter), not stubs: it must chart a
+// project exactly as the command line does (D-002), with Wi-Fi off and no request leaving the tab.
+//
+// The runtime is about 16 MB, so this test needs it on disk: set ASBUILT_BROWSER_RUNTIME to a folder
+// holding the files `python -m asbuilt.browser` downloads (for example dist/browser-site/runtime).
+// Without it the test is skipped and says so; a skip is not a pass.
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import http from "node:http";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import test from "node:test";
+import { chromium } from "playwright-core";
+import { READY } from "../src/asbuilt/page/browser.js";
+
+const RUNTIME = process.env.ASBUILT_BROWSER_RUNTIME;
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".zip": "application/zip",
+  ".whl": "application/zip",
+};
+
+function write(root, rel, text) {
+  const full = join(root, rel);
+  mkdirSync(full.slice(0, full.lastIndexOf("/")), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function bundle(functions) {
+  return "var é=1;" + Array.from({ length: functions }, (_, i) => `function f${i}(a){return a+${i}}`).join(";") + "\n";
+}
+
+function sampleProject(root) {
+  write(root, "pyproject.toml", '[project]\nname = "demo"\ndependencies = ["requests>=2"]\n');
+  write(root, "demo/__init__.py", "");
+  write(root, "demo/__main__.py", "from demo.app import run\n\nrun()\n");
+  write(
+    root,
+    "demo/app.py",
+    'import os\nimport subprocess\n\nfrom demo.vendor.helpers import tidy\n\n\ndef run():\n    """Read the key and call out."""\n' +
+      '    key = os.environ.get("DEMO_KEY", "")\n    try:\n        subprocess.run(["echo", tidy(key)], check=True, timeout=5)\n' +
+      "    except subprocess.CalledProcessError:\n        return None\n    return key\n",
+  );
+  write(root, "demo/vendor/__init__.py", "");
+  write(root, "demo/vendor/helpers.py", "def tidy(text):\n    return text.strip()\n");
+  write(root, "package.json", '{"name": "web", "dependencies": {"react": "^18"}}\n');
+  // Non-ASCII before and inside the code: byte columns must match the command line's.
+  write(
+    root,
+    "web/main.js",
+    '// café ☕ 🚀\nimport { greet } from "./greet.js";\nconst naïve = "naïve 🚀";\nexport async function load() {\n  const r = await fetch("/api/" + naïve);\n  return greet(await r.text());\n}\nload();\n',
+  );
+  write(root, "web/greet.js", "export function greet(name) {\n  return `héllo ${name}`;\n}\n");
+  write(root, "web/view.tsx", "export function View({ who }: { who: string }) {\n  return <p>{who}</p>;\n}\n");
+  // One long minified-style line with non-ASCII text: this took minutes before the column fix.
+  write(root, "web/bundle.js", bundle(3000));
+  write(root, ".git/HEAD", "ref: refs/heads/main\n");
+}
+
+function cliCharts(projectDir) {
+  const code =
+    "import json,sys\nfrom pathlib import Path\nfrom asbuilt import overview, why, teach\n" +
+    "root=Path(sys.argv[1]); p=overview.build(root)\n" +
+    "w=why.build(root, file_ids=[f['id'] for f in p.get('files') or []])\n" +
+    "print(json.dumps({'overview': p, 'teach': teach.from_overview(p, why_payload=w)}))\n";
+  return JSON.parse(execFileSync("uv", ["run", "--frozen", "--offline", "python", "-c", code, projectDir], { maxBuffer: 1 << 28 }));
+}
+
+// Differences the browser is allowed to have, because it withholds and says so: the git history
+// (no git in a tab) and package descriptions (installed packages are not read).
+function comparable({ overview, teach }) {
+  const o = structuredClone(overview);
+  const t = structuredClone(teach);
+  delete t.why;
+  for (const pkg of o.packages || []) delete pkg.summary;
+  t.questions = t.questions.filter((q) => q.id !== "libraries");
+  return { overview: o, teach: t };
+}
+
+test("browser page with the real runtime charts exactly what the command line charts, offline", { skip: RUNTIME ? false : "set ASBUILT_BROWSER_RUNTIME to the runtime folder to run this test", timeout: 300_000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), "asbuilt-runtime-"));
+  const site = join(root, "site");
+  const project = join(root, "demo");
+  sampleProject(project);
+  execFileSync("uv", ["run", "--frozen", "--offline", "python", "-m", "asbuilt.browser", site, "--runtime-dir", RUNTIME], { timeout: 120_000 });
+
+  const server = http.createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    try {
+      const body = readFileSync(join(site, path === "/" ? "index.html" : path));
+      res.writeHead(200, { "Content-Type": MIME[extname(path) || ".html"] || "application/octet-stream" });
+      res.end(body);
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true, args: ["--use-mock-keychain"] });
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.getByText(READY).waitFor({ timeout: 120_000 });
+
+    const requests = [];
+    context.on("request", (r) => requests.push(r.url()));
+    await context.setOffline(true);
+    const started = Date.now();
+    await page.setInputFiles("#folder-input", project);
+    await page.locator('[data-action="select-question"]').first().waitFor({ timeout: 120_000 }).catch(async (err) => {
+      throw new Error(`${err.message}\npage said: ${(await page.textContent("#overview-root")).trim().slice(-300)}`);
+    });
+    const seconds = (Date.now() - started) / 1000;
+    assert.deepEqual(requests, [], "nothing may be requested once the page is ready");
+    assert.ok(seconds < 60, `charting took ${seconds}s`);
+
+    // The same chart, through the page's own worker, as data.
+    const charted = await page.evaluate(async () => {
+      const m = await import("./browser.js");
+      const input = document.getElementById("folder-input");
+      return m.createWorkerClient().chart(await m.collectProjectFiles(input.files));
+    }).catch((err) => ({ error: String(err) }));
+    // A second worker needs the runtime again; reading it from the HTTP cache is allowed only online.
+    if (charted.error) {
+      await context.setOffline(false);
+      Object.assign(charted, await page.evaluate(async () => {
+        const m = await import("./browser.js");
+        return m.createWorkerClient().chart(await m.collectProjectFiles(document.getElementById("folder-input").files));
+      }));
+      delete charted.error;
+    }
+
+    assert.deepEqual(comparable(charted), comparable(cliCharts(project)));
+    const ids = charted.overview.files.map((f) => f.id);
+    assert.ok(ids.includes("demo/vendor/helpers.py"), "a Python vendor/ folder is charted, as on the command line");
+    assert.ok(ids.includes("web/main.js") && ids.includes("web/view.tsx"));
+    const history = charted.teach.why.vibe_summary;
+    assert.match(history, /could not read this project's git history/);
+    assert.doesNotMatch(history, /No DECISIONS\.md file or git commit history was found/);
+
+    // A file too big for a browser tab is left out and named; the rest still charts. (1.3 MB of
+    // minified code crashed the tab before the 512 KB limit.)
+    const big = join(root, "big");
+    write(big, "small.js", "export function ok() {\n  return 1;\n}\n");
+    write(big, "huge.js", bundle(40000));
+    await context.setOffline(true);
+    await page.setInputFiles("#folder-input", big);
+    await page.getByText("huge.js: larger than 512 KB, so not read in the browser").first().waitFor({ timeout: 120_000 });
+    assert.match(await page.textContent("#overview-root"), /1 file/);
+  } finally {
+    await browser.close();
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

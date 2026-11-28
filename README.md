@@ -223,3 +223,36 @@ uv run asbuilt path/to/project
 uv run python -m asbuilt.overview path/to/project
 uv run python -m asbuilt.packages path/to/project
 ```
+
+## Browser-only static page (zero install for testers, zero upload)
+
+Build a self-contained static folder where someone can open the page in their browser, choose a
+project folder from their computer, and read its component overview and five teaching questions
+inside that browser tab—with no Python install, no server execution, and no project data leaving
+their machine. Once the page says it is ready, it works with Wi-Fi off, which anyone can check.
+
+```
+uv run python -m asbuilt.browser dist/browser-site
+```
+
+Every WebAssembly and Pyodide runtime file written to `dist/browser-site/runtime/` is checked
+against its pinned SHA-256 digest before being saved. Pass `--runtime-dir PATH` to copy those
+runtime files from a local folder offline.
+
+Serve the folder from any static web server; opening `index.html` straight from disk does not work,
+because browsers refuse to start the page's background worker from a file. To try it locally:
+
+```
+python3 -m http.server --directory dist/browser-site 8000
+```
+
+What the browser version cannot read: git history (there is no `git` in a browser tab) and package
+descriptions (they come from installed packages, which are skipped). The page says so. Python is
+parsed with Pyodide's tree-sitter 0.23.2 and tree-sitter-python 0.23.4, and JavaScript/TypeScript
+with web-tree-sitter 0.25.3 and the same grammar versions the command line pins.
+
+The page's Content-Security-Policy limits the page itself to its own address. A browser does not
+apply that `<meta>` policy to the background worker that reads the project; the promise that nothing
+leaves the tab rests on the worker's code, which sends nothing, and on the test that charts a
+project offline and checks that no request is made. A host can add the same policy as a header for
+`browser_worker.js`.
