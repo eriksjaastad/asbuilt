@@ -154,6 +154,25 @@ class TeacherTest(unittest.TestCase):
             self.assertNotIn(":", names, qid)  # names, not raw ids like kiln.py:fire_kiln:4
         self.assertNotRegex(teacher._STYLE_GUIDANCE["visual"], r"\bchart\b")
 
+    def test_the_walk_names_a_function_only_when_the_packet_says_its_name(self):
+        """Ids can carry line and column suffixes (a.js:f:3:7): parsing one would name "3"."""
+        for ids, named in (
+            (["a.js:f:3:7", "cli.py:main:5"], None),
+            (["net.py:fetch:9"], "fetch"),
+        ):
+            packet = json.loads(json.dumps(self.packet))
+            question = next(q for q in packet["questions"] if q["id"] == "architecture")
+            question["box_ids"] = ids
+            question["items"] = [{"box_id": ids[0], "box_name": named}] if named else []
+            packet["box_ids"] = ids
+            lesson = explain(packet, "architecture", style="visual")["lesson"]
+            self.assertIn("marked function cards below", lesson)
+            if named:
+                self.assertIn(f"one at a time: {named}.", lesson)
+            else:
+                self.assertIn("one at a time. Each", lesson)
+                self.assertNotRegex(lesson, r"\b(3|5|7)\b")
+
     def test_offline_teach_back_never_confirms_even_a_wrong_or_negated_answer(self):
         # Naming a fact is not stating it correctly: each of these names facts and gets it wrong.
         wrong = [

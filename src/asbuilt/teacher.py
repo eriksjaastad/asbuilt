@@ -209,11 +209,14 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
         # The page has no chart, only function cards it marks: name those, and only those it can draw.
         drawn = set(packet.get("box_ids") or [])
         names = {i.get("box_id"): i.get("box_name") for i in question.get("items") or [] if i.get("box_name")}
-        marked = [names.get(b) or b.rsplit(":", 2)[-2] for b in question.get("box_ids") or [] if b in drawn]
-        marked = list(dict.fromkeys(marked))
+        marked = [b for b in question.get("box_ids") or [] if b in drawn]
+        # Never parse a name out of an id (some carry line and column suffixes): name a function only
+        # when the packet says its name, else point at the cards without naming them.
+        known = list(dict.fromkeys(names[b] for b in marked if b in names))
+        listed = f": {', '.join(known[:4])}" if marked and len(known) == len(set(marked)) else ""
         # The answer is already on the page above the lesson: the walk names where to look, not a repeat.
         base_lesson = (
-            f"Open the marked function cards below and read them one at a time: {', '.join(marked[:4])}. "
+            f"Open the marked function cards below and read them one at a time{listed}. "
             "Each one is a place in your code where this happens."
             if marked
             else "No function in this project is marked for this question, so there is nothing to walk through here."
