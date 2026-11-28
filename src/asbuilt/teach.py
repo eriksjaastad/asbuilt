@@ -60,7 +60,7 @@ def _sorted_boxes(boxes: dict) -> list[dict]:
     )
 
 
-def _secrets_question(boxes: list[dict]) -> dict:
+def _secrets_question(boxes: list[dict], unread: str = "") -> dict:
     """Build Q1 (`secrets`): where environment settings and API keys are read or changed."""
     items = []
     named_keys = []
@@ -93,9 +93,9 @@ def _secrets_question(boxes: list[dict]) -> dict:
 
     if not items:
         vibe_summary = (
-            "As-Built found no environment variable reads (such as os.environ or process.env) in the charted code. "
+            "As-Built found no environment variable reads (such as os.environ or process.env) in the code it read. "
             "If this project uses API keys or passwords, check that they are not hardcoded directly as text in a file."
-        )
+        ) + unread
         pro_summary = "0 parser-proven environment touches (os.environ, os.getenv, process.env, Deno.env.get)."
     else:
         key_list = ", ".join(named_keys) if named_keys else "unnamed environment keys"
@@ -135,7 +135,7 @@ def _secrets_question(boxes: list[dict]) -> dict:
     }
 
 
-def _network_failures_question(boxes: list[dict]) -> dict:
+def _network_failures_question(boxes: list[dict], unread: str = "") -> dict:
     """Build Q2 (`network_failures`): what happens when an external network call or command fails."""
     items = []
     caught_count = 0
@@ -196,9 +196,8 @@ def _network_failures_question(boxes: list[dict]) -> dict:
 
     if not items:
         vibe_summary = (
-            "As-Built found no external network requests or shell commands in the charted code. "
-            "This code runs locally without calling outside servers or external programs."
-        )
+            "As-Built found no external network requests or shell commands in the code it read."
+        ) + unread
         pro_summary = "0 parser-proven network requests, socket connections, or subprocess commands."
     else:
         parts = [
@@ -438,7 +437,7 @@ def _libraries_question(payload: dict) -> dict:
     }
 
 
-def _architecture_question(payload: dict, boxes: list[dict]) -> dict:
+def _architecture_question(payload: dict, boxes: list[dict], unread: str = "") -> dict:
     """Build Q5 (`architecture`): how components, shared helpers, and unreached code fit together."""
     components_list = []
     shared_list = []
@@ -498,8 +497,11 @@ def _architecture_question(payload: dict, boxes: list[dict]) -> dict:
             "with no direct call path from a known entry point. That does not prove they are dead code "
             "(frameworks or dynamic callbacks might call them), so they are good places to ask your agent about."
         )
-    else:
+    elif components_list and not not_proven_list and not unread:
+        # Only when something was proven to run, nothing was left unproven, and every file was read.
         vibe_parts.append("Every charted function or class is reachable from a known entry point.")
+    if unread:
+        vibe_parts.append(unread.strip())
 
     pro_summary = (
         f"{len(payload.get('files') or [])} files, {len(boxes)} boxes, "
@@ -554,12 +556,19 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
     """Build the deterministic teaching curriculum packet from an existing `overview.build` `payload`."""
     boxes_dict = payload.get("boxes") or {}
     sorted_b = _sorted_boxes(boxes_dict)
+    problems = _safe_problems(payload)
+    # An absence ("no network calls") is only as good as what was read: say when it wasn't everything.
+    unread = (
+        " Some of the project could not be read, so there may be more than this (see the problems list)."
+        if problems or payload.get("skipped") or payload.get("not_read") or payload.get("js_error")
+        else ""
+    )
     questions = [
-        _secrets_question(sorted_b),
-        _network_failures_question(sorted_b),
+        _secrets_question(sorted_b, unread),
+        _network_failures_question(sorted_b, unread),
         _data_and_writes_question(payload, sorted_b),
         _libraries_question(payload),
-        _architecture_question(payload, sorted_b),
+        _architecture_question(payload, sorted_b, unread),
     ]
     result = {
         "project": payload.get("project", ""),
@@ -568,7 +577,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
             "pro": "Exact code signatures, file:line spans, and parser-proven rules for technical review.",
         },
         "questions": questions,
-        "problems": _safe_problems(payload),
+        "problems": problems,
         "box_ids": [b["id"] for b in sorted_b],
     }
     if why_payload is not None:

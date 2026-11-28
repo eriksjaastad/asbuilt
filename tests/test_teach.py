@@ -181,6 +181,28 @@ class TeachTest(unittest.TestCase):
             self.assertEqual(by_id["libraries"]["counts"]["runtime"], 1)
             self.assertEqual(by_id["libraries"]["counts"]["dev"], 1)
 
+    def test_an_absence_is_only_claimed_for_what_was_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "app")
+            write_files(root, {"main.py": "def main():\n    return 1\n"})
+            (root / "broken.py").write_bytes(b"\xff\xfe not python \x00")
+            packet = build(root)
+        questions = {q["id"]: q for q in packet["questions"]}
+        self.assertTrue(packet["problems"])
+        for qid in ("secrets", "network_failures", "architecture"):
+            summary = questions[qid]["vibe_summary"]
+            self.assertIn("could not be read", summary, qid)
+            self.assertNotIn("runs locally", summary, qid)
+            self.assertNotIn("Every charted function", summary, qid)
+
+    def test_reachability_is_not_claimed_when_nothing_was_proven_to_run(self):
+        from asbuilt.teach import from_overview
+
+        payload = {"project": "demo", "packages": [], "components": None, "files": ["a.py"],
+                   "boxes": {}, "skipped": []}
+        architecture = from_overview(payload)["questions"][-1]
+        self.assertNotIn("reachable", architecture["vibe_summary"])
+
     def test_cli_prints_json_and_returns_exit_2_on_missing_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "simple")

@@ -135,6 +135,20 @@ class WhyTest(unittest.TestCase):
             self.assertEqual(out_bad.getvalue(), "")
             self.assertIn("asbuilt.why:", err_bad.getvalue())
 
+    def test_a_git_failure_is_reported_not_read_as_an_empty_history(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / "a.py").write_text("x = 1\n", encoding="utf-8")
+            refused = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership in repository\n")
+            with mock.patch("asbuilt.why.subprocess.run", return_value=refused):
+                got = build(root)
+        self.assertEqual(got["git_error"], "fatal: detected dubious ownership in repository")
+        self.assertIn("could not read this project's git history", got["vibe_summary"])
+        self.assertNotIn("Writing commit messages", got["vibe_summary"])
+
     def test_missing_path_raises_plan_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(PlanError):

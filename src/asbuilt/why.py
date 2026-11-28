@@ -7,7 +7,7 @@ coding agent's reasoning disappears when its terminal session closes (`D-028`). 
 recovers the real written reasons from two local sources without ever calling an AI model
 or guessing:
 1. **Decision documents (`DECISIONS.md`):** Extracts decision entries (`## D-NNN ...`) with
-   their ID, title, date/author metadata, first summary sentence, and any card/PR numbers
+   their ID, title, first summary sentence, and any card/PR numbers
    (`#1234`, `PR #12`) mentioned in the heading or body.
 2. **Git commit history (`git log`):** Reads the recent commit subjects touching the repository
    and each charted file, extracting commit hashes, dates, subjects, and referenced card/PR
@@ -142,13 +142,15 @@ def _read_decisions_file(root: Path) -> tuple[str | None, list[dict]]:
     return None, []
 
 
-def _run_git_log(repo_root: Path, max_commits: int) -> tuple[bool, list[dict]]:
-    """Run `git log` in `repo_root` and return `(is_git_repo, commits_with_files)`."""
+def _run_git_log(repo_root: Path, max_commits: int) -> tuple[bool, list[dict], str | None]:
+    """Run `git log` in `repo_root`: `(is_git_repo, commits_with_files, why git could not be read)`."""
     if not (repo_root / ".git").exists():
-        return False, []
+        return False, [], None
     fmt = f"{_GIT_COMMIT_MARKER}%h{_GIT_FIELD_SEP}%cs{_GIT_FIELD_SEP}%s"
     cmd = [
         "git",
+        "-c",
+        "core.quotePath=false",  # name non-ASCII files as they are, so their history still matches
         "-C",
         str(repo_root),
         "log",
@@ -156,7 +158,7 @@ def _run_git_log(repo_root: Path, max_commits: int) -> tuple[bool, list[dict]]:
         f"--pretty=format:{fmt}",
         "--name-only",
     ]
-    proc = None
+    proc, failed = None, None
     try:
         proc = subprocess.run(
             cmd,
@@ -167,10 +169,12 @@ def _run_git_log(repo_root: Path, max_commits: int) -> tuple[bool, list[dict]]:
             timeout=5,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
-        proc = None
-    if proc is None or proc.returncode != 0:
-        return False, []
+    except (OSError, subprocess.SubprocessError) as exc:
+        failed = f"git could not run: {type(exc).__name__}"
+    if proc is not None and proc.returncode != 0:
+        failed = (proc.stderr.strip().splitlines() or [f"git log exited {proc.returncode}"])[0]
+    if failed is not None or proc is None:
+        return True, [], failed or "git could not run"
 
     commits = []
     for chunk in proc.stdout.split(_GIT_COMMIT_MARKER):
@@ -198,7 +202,7 @@ def _run_git_log(repo_root: Path, max_commits: int) -> tuple[bool, list[dict]]:
                 "files": touched,
             }
         )
-    return True, commits
+    return True, commits, None
 
 
 def _match_file_commits(
@@ -260,7 +264,7 @@ def build(
         rel_prefix = target_dir.relative_to(repo_root).as_posix()
 
     decisions_file, decisions = _read_decisions_file(repo_root)
-    is_git_repo, raw_commits = _run_git_log(repo_root, max_commits=max_commits)
+    is_git_repo, raw_commits, git_error = _run_git_log(repo_root, max_commits=max_commits)
 
     recent_commits = [
         {
@@ -286,8 +290,11 @@ def build(
         )
     if recent_commits:
         vibe_parts.append(
-            f"Recovered {len(raw_commits)} recent git commit{'s' if len(raw_commits) != 1 else ''} explaining why files changed."
+            f"Read {len(raw_commits)} recent git commit message{'s' if len(raw_commits) != 1 else ''} about what changed."
         )
+    if git_error:
+        # A failed read is not an empty history: never tell someone with commits to start writing them.
+        vibe_parts.append(f"As-Built could not read this project's git history ({git_error}).")
     if not vibe_parts:
         vibe_parts.append(
             "No DECISIONS.md file or git commit history was found for this path yet. "
@@ -301,6 +308,7 @@ def build(
 
     return {
         "is_git_repo": is_git_repo,
+        "git_error": git_error,
         "decisions_file": decisions_file,
         "decisions": decisions,
         "recent_commits": recent_commits,
