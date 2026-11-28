@@ -42,8 +42,8 @@ _STYLE_GUIDANCE = {
         "that maps directly to the proven boxes and facts. Keep paragraphs short and dyslexia-friendly."
     ),
     "visual": (
-        "Teach as a spatial walkthrough across the chalkboard chart: describe which box starts the work, "
-        "where the arrow carries the data next, and what happens at the boundary."
+        "Teach as a spatial walkthrough of the marked function cards on the page: describe which function "
+        "starts the work, which one it hands the data to next, and what happens at the edge of the program."
     ),
     "pseudocode": (
         "Teach as a numbered, plain-English step-by-step pseudocode story ('Step 1: ... Step 2: ...') "
@@ -206,13 +206,18 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
         steps = [f"Step 1 (Concept): {question['concept']}", f"Step 2 (In this project): {question['vibe_summary']}"]
         base_lesson = " ".join(steps)
     else:  # visual
-        boxes = question.get("box_ids") or []
-        spotlight = (
-            f"Follow the highlighted boxes on the chalkboard chart ({', '.join(boxes[:4])})."
-            if boxes
-            else "Look across the overview chart."
+        # The page has no chart, only function cards it marks: name those, and only those it can draw.
+        drawn = set(packet.get("box_ids") or [])
+        names = {i.get("box_id"): i.get("box_name") for i in question.get("items") or [] if i.get("box_name")}
+        marked = [names.get(b) or b.rsplit(":", 2)[-2] for b in question.get("box_ids") or [] if b in drawn]
+        marked = list(dict.fromkeys(marked))
+        # The answer is already on the page above the lesson: the walk names where to look, not a repeat.
+        base_lesson = (
+            f"Open the marked function cards below and read them one at a time: {', '.join(marked[:4])}. "
+            "Each one is a place in your code where this happens."
+            if marked
+            else "No function in this project is marked for this question, so there is nothing to walk through here."
         )
-        base_lesson = f"{question['vibe_summary']} {spotlight}"
 
     if follow_up and follow_up.strip():
         base_lesson += f" (Addressing your question {follow_up.strip()!r} from parser facts: {question['pro_summary']})"

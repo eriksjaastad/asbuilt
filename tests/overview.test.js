@@ -408,6 +408,8 @@ test("the Vibe/Pro switch changes the answer and default style, and the choice i
   assert.ok(html.includes('data-mode="vibe" aria-pressed="true"'));
   assert.ok(html.includes("referencing API_KEY") && html.includes("The idea:"));
   assert.ok(html.includes('<option value="analogy" selected>'));
+  // This page has no chart: no explanation style may promise one (Erik's first test).
+  assert.ok(!/\bchart\b/i.test(html.match(/<select[\s\S]*?<\/select>/)[0]));
 
   click({ "data-action": "set-mode", "data-mode": "pro" });
   html = root.innerHTML;

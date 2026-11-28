@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from asbuilt import teach
+from asbuilt import teach, teacher
 from asbuilt.state import PlanError
 from asbuilt.teacher import STYLES, check_teach_back, explain, main
 
@@ -137,6 +137,22 @@ class TeacherTest(unittest.TestCase):
             lesson = explain(self.packet, qid, style="analogy")["lesson"]
             self.assertNotIn(question["vibe_summary"], lesson, qid)
             self.assertEqual("marked functions below" in lesson, bool(question["box_ids"]), qid)
+
+    def test_no_lesson_or_prompt_mentions_a_chart_the_page_does_not_show(self):
+        """Erik's first test: the visual lesson sent him to a "chalkboard chart" that is not there."""
+        drawn = set(self.packet["box_ids"])
+        for qid in teach.QUESTION_IDS:
+            question = next(q for q in self.packet["questions"] if q["id"] == qid)
+            for style in STYLES:
+                lesson = explain(self.packet, qid, style=style)["lesson"]
+                self.assertNotRegex(lesson.lower(), r"\bchart\b", (qid, style))
+            visual = explain(self.packet, qid, style="visual")["lesson"]
+            marked = [b for b in question["box_ids"] if b in drawn]
+            self.assertEqual("marked function cards below" in visual, bool(marked), qid)
+            self.assertNotIn(question["vibe_summary"], visual, qid)  # the answer is already above it
+            names = visual.split("one at a time: ")[-1].split(". Each")[0] if marked else ""
+            self.assertNotIn(":", names, qid)  # names, not raw ids like kiln.py:fire_kiln:4
+        self.assertNotRegex(teacher._STYLE_GUIDANCE["visual"], r"\bchart\b")
 
     def test_offline_teach_back_never_confirms_even_a_wrong_or_negated_answer(self):
         # Naming a fact is not stating it correctly: each of these names facts and gets it wrong.
