@@ -521,6 +521,37 @@ function renderGroup(info, boxes, kind) {
 }
 
 export const QUESTIONS_TITLE = "Questions you'll be asked";
+export const MODES = [
+  ["vibe", "Vibe coder"],
+  ["pro", "Pro"],
+];
+
+// The remembered mode: a per-viewer convenience, so a blocked or empty storage just means "vibe".
+export const modeStore = {
+  get() {
+    try {
+      return globalThis.localStorage?.getItem("asbuilt-mode") === "pro" ? "pro" : "vibe";
+    } catch {
+      return "vibe";
+    }
+  },
+  set(mode) {
+    try {
+      globalThis.localStorage?.setItem("asbuilt-mode", mode);
+    } catch {
+      // A private window or blocked storage: the switch still works for this visit.
+    }
+  },
+};
+
+function renderModes(mode) {
+  return `<div class="ov-modes" role="group" aria-label="How to explain">${MODES.map(
+    ([value, label]) =>
+      `<button type="button" class="ov-tab" data-action="set-mode" data-mode="${value}" aria-pressed="${
+        mode === value ? "true" : "false"
+      }">${esc(label)}</button>`
+  ).join("")}</div>`;
+}
 
 /** The panel of questions a technical person may ask, from `/teach.json` (`teach`), or a notice when it failed. */
 export function renderQuestions(teach, state = {}) {
@@ -534,6 +565,7 @@ export function renderQuestions(teach, state = {}) {
   const items = list(teach.questions).filter((q) => q && typeof q.id === "string");
   return `<aside class="ov-sidebar ov-questions" aria-label="${esc(QUESTIONS_TITLE)}">
     <h2>${esc(QUESTIONS_TITLE)}</h2>
+    ${renderModes(state.mode)}
     <p class="ov-card-meta">What someone technical may ask you, answered from the code As-Built read.</p>
     <ol class="ov-question-list">${items
       .map(
@@ -611,11 +643,12 @@ export function renderCheck(result) {
 }
 
 // The explain and teach-back controls for question `q`, with the latest results in `talk`.
-function renderTeacher(q, talk = {}) {
+function renderTeacher(q, talk = {}, mode = "vibe") {
+  const style = talk.style || (mode === "pro" ? "pro" : "analogy");
   return `<section class="ov-teacher" aria-label="Learn this">
     <h3>Learn this</h3>
     <label>Explain it <select name="style">${STYLES.map(
-      ([value, label]) => `<option value="${value}"${talk.style === value ? " selected" : ""}>${esc(label)}</option>`
+      ([value, label]) => `<option value="${value}"${style === value ? " selected" : ""}>${esc(label)}</option>`
     ).join("")}</select></label>
     <button type="button" data-action="explain" data-question="${esc(q.id)}">Explain this</button>
     ${renderLesson(talk.lesson)}
@@ -627,7 +660,7 @@ function renderTeacher(q, talk = {}) {
 }
 
 // One question opened: its plain answer, the idea behind it, and the function cards it points at.
-function renderQuestion(q, boxes, talk) {
+function renderQuestion(q, boxes, talk, mode = "vibe") {
   const ids = list(q.box_ids).filter((id) => boxes[id]);
   const cards = ids.length
     ? `<h3>Where this is in your code</h3>
@@ -636,9 +669,13 @@ function renderQuestion(q, boxes, talk) {
   return `
     ${back(`<strong>${esc(QUESTIONS_TITLE)}</strong>`)}
     <div class="ov-detail-header"><h2>${esc(q.question)}</h2></div>
-    <p class="ov-answer">${esc(q.vibe_summary)}</p>
-    <p class="ov-concept"><strong>The idea:</strong> ${esc(q.concept)}</p>
-    ${renderTeacher(q, talk)}
+    ${
+      mode === "pro"
+        ? `<p class="ov-answer mono" data-mode="pro">${esc(q.pro_summary || q.vibe_summary)}</p>`
+        : `<p class="ov-answer" data-mode="vibe">${esc(q.vibe_summary)}</p>
+    <p class="ov-concept"><strong>The idea:</strong> ${esc(q.concept)}</p>`
+    }
+    ${renderTeacher(q, talk, mode)}
     ${cards}
   `;
 }
@@ -646,7 +683,7 @@ function renderQuestion(q, boxes, talk) {
 // Dispatch the main column view according to the current navigation `state`.
 function renderMain(data, state, teach, talk) {
   const question = state.question && list(teach?.questions).find((q) => q?.id === state.question);
-  if (question) return renderQuestion(question, data?.boxes && typeof data.boxes === "object" ? data.boxes : {}, talk?.[question.id]);
+  if (question) return renderQuestion(question, data?.boxes && typeof data.boxes === "object" ? data.boxes : {}, talk?.[question.id], state.mode);
   const found = sections(data);
   const section = found.find((s) => s.key === state.section);
   if (!section) return `<p class="ov-empty">No components were charted.</p>`;
@@ -684,7 +721,7 @@ function renderMain(data, state, teach, talk) {
 
 /** Build the default top-level navigation state for `data` (selecting the first available language section). */
 export function initialState(data, section = sections(data)[0]?.key ?? null) {
-  return { section, tab: null, component: null, shared: null, file: null, question: null };
+  return { section, tab: null, component: null, shared: null, file: null, question: null, mode: "vibe" };
 }
 
 /** Render the full project overview HTML (header, main drill-down view, and packages sidebar) for `data` and `state`. */
@@ -736,8 +773,8 @@ export async function postTeacher(body) {
 }
 
 /** Mount the interactive overview page into DOM element `root` and wire click navigation over `data`. */
-export function createApp(root, data, teach = undefined, post = postTeacher) {
-  let state = initialState(data);
+export function createApp(root, data, teach = undefined, post = postTeacher, modes = modeStore) {
+  let state = { ...initialState(data), mode: modes.get() };
   let lit = new Set(); // stays lit after Back, so the boxes are still marked while walking the components
   const talk = {}; // per question: chosen style, typed text, latest lesson and check
 
@@ -745,13 +782,19 @@ export function createApp(root, data, teach = undefined, post = postTeacher) {
 
   const field = (name) => root.querySelector?.(`[name="${name}"]`)?.value;
 
-  // Keep what the user typed and chose before the page is rebuilt, so no redraw loses it.
+  // Keep what the user typed before the page is rebuilt, so no redraw loses it.
   function save() {
     if (!shown) return;
-    const style = field("style");
     const text = field("teach_back");
-    talk[shown] = { ...talk[shown], ...(style !== undefined && { style }), ...(text !== undefined && { text }) };
+    if (text !== undefined) talk[shown] = { ...talk[shown], text };
   }
+
+  // A style the user picked sticks to that question; until then the mode chooses the default.
+  root.addEventListener("change", (event) => {
+    if (shown && event.target?.getAttribute?.("name") === "style") {
+      talk[shown] = { ...talk[shown], style: event.target.value };
+    }
+  });
 
   function draw() {
     save();
@@ -793,11 +836,15 @@ export function createApp(root, data, teach = undefined, post = postTeacher) {
       ask(value("data-question"), "check", { action: "teach_back", student_text: text });
       return;
     }
-    if (action === "select-question") {
+    if (action === "set-mode") {
+      const mode = value("data-mode") === "pro" ? "pro" : "vibe";
+      modes.set(mode);
+      state = { ...state, mode };
+    } else if (action === "select-question") {
       state = { ...state, question: value("data-question") };
       lit = litBoxes(teach, state);
     } else if (action === "select-section") {
-      state = { ...initialState(data, value("data-section")), question: null };
+      state = { ...initialState(data, value("data-section")), mode: state.mode };
     } else if (action === "select-tab") {
       state = { ...state, tab: value("data-tab"), component: null, shared: null, file: null, question: null };
     } else if (action === "open-component") {

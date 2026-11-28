@@ -12,6 +12,7 @@ import {
   PACKAGES_TITLE,
   QUESTIONS_TITLE,
   createApp,
+  modeStore,
   postTeacher,
   renderCheck,
   esc,
@@ -212,7 +213,9 @@ function fakeRoot() {
   const root = { innerHTML: "", addEventListener: (type, fn) => listeners.set(type, fn) };
   const click = (attrs) =>
     listeners.get("click")({ target: { closest: () => ({ getAttribute: (k) => attrs[k] ?? null }) } });
-  return { root, click };
+  const change = (name, value) =>
+    listeners.get("change")?.({ target: { value, getAttribute: (k) => (k === "name" ? name : null) } });
+  return { root, click, change };
 }
 
 function sampleTeach() {
@@ -339,9 +342,10 @@ test("overlapping teacher requests never leave an answer stuck, and a double cli
 test("what the user typed and chose survives leaving the question and coming back", () => {
   const data = samplePythonData();
   const fields = { style: "pro", teach_back: "my <own> words" };
-  const { root, click } = formRoot(fields);
-  createApp(root, data, sampleTeach(), async () => ({}));
+  const { root, click, change } = formRoot(fields);
+  createApp(root, data, sampleTeach(), async () => ({}), { get: () => "vibe", set() {} });
   click({ "data-action": "select-question", "data-question": "secrets" });
+  change("style", "pro");
   click({ "data-action": "select-question", "data-question": "libraries" }); // leaving saves secrets' form
   fields.style = "analogy";
   fields.teach_back = "";
@@ -386,6 +390,48 @@ test("a verdict shows only when the model judged it; anything else reads as unch
     const html = renderCheck(result);
     assert.match(html, /can't tell whether your explanation is right/, JSON.stringify(result));
     assert.doesNotMatch(html, /judged|function/, JSON.stringify(result));
+  }
+});
+
+test("the Vibe/Pro switch changes the answer and default style, and the choice is remembered", () => {
+  const data = samplePythonData();
+  const teach = sampleTeach();
+  teach.questions[0].pro_summary = "1 parser-proven environment touch; literal keys: <API_KEY>.";
+  let saved = "vibe";
+  const store = { get: () => saved, set: (m) => (saved = m) };
+  const { root, click } = fakeRoot();
+  createApp(root, data, teach, async () => ({}), store);
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  let html = root.innerHTML;
+  assert.ok(html.includes('data-mode="vibe" aria-pressed="true"'));
+  assert.ok(html.includes("referencing API_KEY") && html.includes("The idea:"));
+  assert.ok(html.includes('<option value="analogy" selected>'));
+
+  click({ "data-action": "set-mode", "data-mode": "pro" });
+  html = root.innerHTML;
+  assert.equal(saved, "pro");
+  assert.ok(html.includes('data-mode="pro" aria-pressed="true"'));
+  assert.ok(html.includes("literal keys: &lt;API_KEY&gt;."));
+  assert.equal(html.includes("The idea:"), false);
+  assert.ok(html.includes('<option value="pro" selected>'));
+
+  // A new visit opens in the remembered mode; an unknown value falls back to vibe.
+  const again = fakeRoot();
+  createApp(again.root, data, teach, async () => ({}), store);
+  assert.ok(again.root.innerHTML.includes('data-mode="pro" aria-pressed="true"'));
+  click({ "data-action": "set-mode", "data-mode": "<evil>" });
+  assert.equal(saved, "vibe");
+});
+
+test("the remembered mode survives storage that throws or is missing", () => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("blocked"); } });
+    assert.equal(modeStore.get(), "vibe");
+    modeStore.set("pro"); // does not throw
+  } finally {
+    if (real) Object.defineProperty(globalThis, "localStorage", real);
+    else delete globalThis.localStorage;
   }
 });
 
@@ -693,6 +739,11 @@ test("asbuilt DIR shows the questions you'll be asked, and one lights its functi
     assert.doesNotMatch(said, /got these facts right|Spot on|correct/i);
     await page.locator('[data-action="back"]').click();
     assert.equal(await page.locator('[data-question="secrets"]').getAttribute("aria-pressed"), "false");
+    await page.locator('[data-action="set-mode"][data-mode="pro"]').click();
+    await page.reload();
+    await page.locator('[data-mode="pro"][aria-pressed="true"]').waitFor();
+    await page.locator('[data-question="secrets"]').click();
+    assert.ok((await page.locator('.ov-answer[data-mode="pro"]').innerText()).includes("API_KEY"));
     assert.deepEqual(errors, []);
   } finally {
     run.kill();
