@@ -31,17 +31,19 @@ class RepoError extends Error {}
 async function getJson(fetchFn, url) {
   const res = await fetchFn(url, { headers: { Accept: "application/vnd.github+json" } });
   if (res.status === 404) throw new RepoError("As-Built can only read public repositories, and GitHub says this one is private or does not exist.");
-  if (res.status === 403 || res.status === 429) {
+  // Only a spent quota is "used up": GitHub also answers 403 for other refusals.
+  if ((res.status === 403 || res.status === 429) && res.headers.get("X-RateLimit-Remaining") === "0") {
     const reset = Number(res.headers.get("X-RateLimit-Reset"));
     const when = reset ? ` after ${new Date(reset * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : " in a while";
     throw new RepoError(`GitHub allows 60 lookups an hour from your network, and they are used up. Try again${when}.`);
   }
-  if (!res.ok) throw new RepoError(`GitHub answered HTTP ${res.status}.`);
+  if (!res.ok) throw new RepoError(`GitHub refused this request (HTTP ${res.status}).`);
   return res.json();
 }
 
-const rawUrl = (raw, repo, ref, path) =>
-  `${raw}/${repo}/${encodeURIComponent(ref)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+// Each segment is escaped on its own: a branch like feature/x stays a path, as GitHub expects.
+const segments = (text) => text.split("/").map(encodeURIComponent).join("/");
+const rawUrl = (raw, repo, ref, path) => `${raw}/${repo}/${segments(ref)}/${segments(path)}`;
 
 /**
  * Fetch a public repository's charted files into the shape `collectProjectFiles` returns, applying

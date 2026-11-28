@@ -27,9 +27,9 @@ function fakeGitHub(tree, { status = 200, headers = {}, files = {}, truncated = 
       json: async () => body,
       arrayBuffer: async () => new TextEncoder().encode(body).buffer,
     });
-    if (url === "https://api.github.com/repos/o/app") return status === 200 ? reply(200, { default_branch: "dev main" }) : reply(status, {});
+    if (url === "https://api.github.com/repos/o/app") return status === 200 ? reply(200, { default_branch: "dev main/x" }) : reply(status, {});
     if (url.startsWith("https://api.github.com/repos/o/app/git/trees/")) return reply(200, { tree, truncated });
-    const path = decodeURIComponent(url.replace("https://raw.githubusercontent.com/o/app/dev%20main/", ""));
+    const path = decodeURIComponent(url.replace("https://raw.githubusercontent.com/o/app/dev%20main/x/", ""));
     return path in files ? reply(200, files[path]) : reply(404, "");
   };
   fetchFn.asked = asked;
@@ -64,7 +64,8 @@ test("fetchRepo downloads exactly what the folder page would read, and names wha
   assert.equal(got.folderName, "app");
   assert.equal(got.hasGit, true, "a GitHub repository has history the browser cannot read: never say it has none");
   // Branch and path segments are escaped, so a space or # in a name can't change the URL.
-  assert.ok(fetchFn.asked.includes("https://raw.githubusercontent.com/o/app/dev%20main/web/a%20b%231.js"));
+  // A slash in the branch stays a path separator, as raw.githubusercontent.com expects.
+  assert.ok(fetchFn.asked.includes("https://raw.githubusercontent.com/o/app/dev%20main/x/web/a%20b%231.js"));
   assert.ok(!fetchFn.asked.some((u) => u.includes("node_modules") || u.includes("big.js")));
 });
 
@@ -78,7 +79,12 @@ test("fetchRepo says when GitHub listed only part of a repository, or there were
 test("fetchRepo explains a private or missing repository and a used-up rate limit in plain words", async () => {
   await assert.rejects(fetchRepo("o/app", { fetchFn: fakeGitHub([], { status: 404 }) }), /only read public repositories/);
   await assert.rejects(
-    fetchRepo("o/app", { fetchFn: fakeGitHub([], { status: 403, headers: { "X-RateLimit-Reset": "1767225600" } }) }),
+    fetchRepo("o/app", { fetchFn: fakeGitHub([], { status: 403, headers: { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1767225600" } }) }),
     /60 lookups an hour .* Try again after /,
+  );
+  // A 403 with quota left is some other refusal: never blame the rate limit for it.
+  await assert.rejects(
+    fetchRepo("o/app", { fetchFn: fakeGitHub([], { status: 403, headers: { "X-RateLimit-Remaining": "41" } }) }),
+    (err) => /refused this request \(HTTP 403\)/.test(err.message) && !/lookups/.test(err.message),
   );
 });
