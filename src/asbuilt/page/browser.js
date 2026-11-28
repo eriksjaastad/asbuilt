@@ -4,23 +4,29 @@
 
 import { createApp, esc } from "./overview.js";
 
-export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+// A browser tab has far less memory than a computer: a minified bundle above this crashed the tab.
+export const MAX_FILE_BYTES = 512 * 1024;
+export const READY = "Ready. You can turn Wi-Fi off now.";
+export const READY_LOST = "The reader stopped. Reload the page with Wi-Fi on to start it again.";
 
+// Exactly the folders the CLI skips for every language (`built._SKIP_DIRS`; tests/test_browser.py
+// checks the copy). Folders only JavaScript skips (test, vendor, coverage) are still sent, because the
+// Python side charts them; the JavaScript parser skips them itself and the page lists them as skipped.
 export const SKIPPED_DIRS = new Set([
-  "node_modules",
-  "venv",
-  "env",
-  ".venv",
   "__pycache__",
+  "__tests__",
   "build",
   "dist",
+  "env",
+  "node_modules",
   "site-packages",
   "tests",
-  "test",
-  "__tests__",
-  "vendor",
-  "coverage",
+  "venv",
 ]);
+
+// Folders only the JavaScript parser skips (`javascript.SKIP`); a root folder with one of these names
+// is renamed so the parser does not skip the whole project.
+const JS_ONLY_SKIPPED = new Set(["test", "vendor", "coverage"]);
 
 export const CHARTED_EXTENSIONS = new Set([
   ".py",
@@ -58,7 +64,8 @@ function safeFolderName(raw) {
     .trim()
     .replace(/[^A-Za-z0-9._-]/g, "-")
     .replace(/^[.-]+/, "");
-  if (!cleaned || SKIPPED_DIRS.has(cleaned.toLowerCase())) {
+  const lower = cleaned.toLowerCase();
+  if (!cleaned || SKIPPED_DIRS.has(lower) || JS_ONLY_SKIPPED.has(lower)) {
     return "project";
   }
   return cleaned;
@@ -95,9 +102,13 @@ export async function collectProjectFiles(fileList) {
   const skippedDirs = new Set();
   const unreadFiles = [];
   const files = [];
+  // `.git` itself is never read (no history, no remote URLs or tokens); only its presence is passed on,
+  // so the page says the history was not read instead of saying there is none.
+  let hasGit = false;
 
   for (const { file, parts } of normalized) {
     const dirParts = parts.slice(0, -1);
+    if (dirParts[0] === ".git" || (parts.length === 1 && parts[0] === ".git")) hasGit = true;
     const baseName = parts[parts.length - 1];
     let skipped = false;
     for (let i = 0; i < dirParts.length; i++) {
@@ -118,13 +129,13 @@ export async function collectProjectFiles(fileList) {
     const relPath = parts.join("/");
     const size = typeof file.size === "number" ? file.size : 0;
     if (size > MAX_FILE_BYTES) {
-      unreadFiles.push(`${relPath}: larger than 2 MB, so not read in the browser`);
+      unreadFiles.push(`${relPath}: larger than 512 KB, so not read in the browser`);
       continue;
     }
     try {
       const buf = await file.arrayBuffer();
       if (buf.byteLength > MAX_FILE_BYTES) {
-        unreadFiles.push(`${relPath}: larger than 2 MB, so not read in the browser`);
+        unreadFiles.push(`${relPath}: larger than 512 KB, so not read in the browser`);
         continue;
       }
       files.push({ path: relPath, bytes: new Uint8Array(buf) });
@@ -138,11 +149,15 @@ export async function collectProjectFiles(fileList) {
     files,
     skippedDirs: [...skippedDirs].sort(),
     unreadFiles,
+    hasGit,
   };
 }
 
 /** Wrap a Web Worker instance with promise-based `chart(collected)` and `askTeacher(body)` calls. */
-export function createWorkerClient(makeWorker = () => new Worker(new URL("./browser_worker.js", import.meta.url), { type: "module" })) {
+export function createWorkerClient(
+  makeWorker = () => new Worker(new URL("./browser_worker.js", import.meta.url), { type: "module" }),
+  onCrash = () => {},
+) {
   let worker = null;
   let nextId = 1;
   const pending = new Map();
@@ -170,6 +185,7 @@ export function createWorkerClient(makeWorker = () => new Worker(new URL("./brow
       worker = null;
       dead?.terminate?.();
       failAll(event?.message || "Browser parser worker crashed (for example, stack limit exceeded)");
+      onCrash();
     };
     return worker;
   }
@@ -201,10 +217,14 @@ export function createWorkerClient(makeWorker = () => new Worker(new URL("./brow
 }
 
 /** Wire the folder picker button and `<input webkitdirectory>` to the Worker and `overview.js`. */
-export function mountBrowserApp(doc = document, client = createWorkerClient()) {
+export function mountBrowserApp(doc = document, client = null) {
   const button = doc.getElementById("pick-folder");
   const input = doc.getElementById("folder-input");
   const statusEl = doc.getElementById("runtime-status");
+  // A crashed worker loses the loaded parser; starting a new one downloads it again.
+  client ??= createWorkerClient(undefined, () => {
+    if (statusEl) statusEl.textContent = READY_LOST;
+  });
   const overviewRoot = doc.getElementById("overview-root");
   if (!button || !input || !overviewRoot) return;
 
@@ -214,7 +234,7 @@ export function mountBrowserApp(doc = document, client = createWorkerClient()) {
     client
       .warmup()
       .then(() => {
-        if (statusEl) statusEl.textContent = "Parser ready (safe to turn Wi-Fi off)";
+        if (statusEl) statusEl.textContent = READY;
       })
       .catch((err) => {
         if (statusEl) statusEl.textContent = `Local parser failed to load: ${String(err?.message || err)}`;
@@ -230,7 +250,7 @@ export function mountBrowserApp(doc = document, client = createWorkerClient()) {
     if (!input.files || input.files.length === 0) return;
     const runId = ++activeRun;
     button.disabled = true;
-    overviewRoot.innerHTML = `<p class="ov-empty" role="status">Reading and charting your project locally in this browser tab…</p>`;
+    overviewRoot.innerHTML = `<p class="ov-empty" role="status">Reading your project in this browser tab. A big project can take a minute.</p>`;
     try {
       const collected = await collectProjectFiles(input.files);
       if (runId !== activeRun) return;

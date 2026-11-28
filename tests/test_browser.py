@@ -31,6 +31,18 @@ def _populate_fake_runtime(folder: Path) -> list[dict]:
 
 
 class BrowserBuildTest(unittest.TestCase):
+    def test_page_skips_exactly_the_folders_the_cli_skips_for_every_language(self):
+        """browser.js keeps its own copy of the rule; a folder it drops silently loses charted code."""
+        import re
+
+        from asbuilt import built, javascript
+
+        js = (browser.PAGE_DIR / "browser.js").read_text(encoding="utf-8")
+        block = re.search(r"export const SKIPPED_DIRS = new Set\(\[(.*?)\]\)", js, re.DOTALL).group(1)
+        self.assertEqual(set(re.findall(r'"([^"]+)"', block)), set(built._SKIP_DIRS))
+        only_js = re.search(r"const JS_ONLY_SKIPPED = new Set\(\[(.*?)\]\)", js, re.DOTALL).group(1)
+        self.assertEqual(set(re.findall(r'"([^"]+)"', only_js)), javascript.SKIP - built._SKIP_DIRS)
+
     def test_bundle_python_sources_includes_only_allowlisted_modules(self):
         bundled = browser.bundle_python_sources()
         self.assertEqual(tuple(bundled.keys()), browser.PYTHON_MODULES)

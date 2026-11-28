@@ -144,6 +144,25 @@ def _wasm_safe_note(source):
 
 
 _built_mod._note = _wasm_safe_note
+
+from asbuilt import javascript as _js_mod
+from asbuilt.state import PlanError as _PlanError
+
+_ORIG_JS_FILE = _js_mod._file
+_TOO_BIG = set()
+
+
+def _browser_js_file(name, data):
+    # A browser tab has far less memory than the command line. One huge file must not sink the
+    # whole chart: it is left out and named, like any file As-Built could not read.
+    try:
+        return _ORIG_JS_FILE(name, data)
+    except (MemoryError, RecursionError):
+        _TOO_BIG.add(name)
+        raise _PlanError(f"{name}: too large to read in the browser")
+
+
+_js_mod._file = _browser_js_file
 _LATEST_TEACH = None
 
 
@@ -152,7 +171,13 @@ def _run_chart(root_path_str, unread_json):
     root = Path(root_path_str)
     try:
         unread = json.loads(unread_json)
+        _TOO_BIG.clear()
         payload = _ov_mod.build(root)
+        if _TOO_BIG:
+            def _relabel(line):
+                name = line.split(":", 1)[0]
+                return f"{name}: too large to read in the browser" if name in _TOO_BIG else line
+            payload["not_read"] = [_relabel(x) for x in payload.get("not_read") or []]
         if unread:
             payload["not_read"] = list(payload.get("not_read") or []) + list(unread)
         file_ids = [f["id"] for f in payload.get("files") or []]
@@ -233,7 +258,6 @@ async function initRuntime() {
   globalThis.wtsParseFlat = (langName, u8Proxy) => {
     const bytes = u8Proxy.toJs ? u8Proxy.toJs() : new Uint8Array(u8Proxy);
     const text = new TextDecoder("utf-8").decode(bytes);
-    const encoder = new TextEncoder();
     const charToByte = new Int32Array(text.length + 1);
     let bOff = 0;
     for (let i = 0; i < text.length; i++) {
@@ -250,13 +274,12 @@ async function initRuntime() {
     }
     charToByte[text.length] = bOff;
 
-    const lines = text.split("\n");
-    const anyNonAscii = bOff !== text.length;
-    const lineByteCol = (row, utf16Col) => {
-      if (!anyNonAscii || utf16Col === 0) return utf16Col;
-      const line = lines[row] || "";
-      return encoder.encode(line.slice(0, utf16Col)).length;
-    };
+    // Byte column = the node's byte offset minus its line's starting byte offset: O(1) per node.
+    const lineStartByte = [0];
+    for (let i = 0; i < text.length; i++) {
+      if (text.charCodeAt(i) === 10) lineStartByte.push(charToByte[i + 1]);
+    }
+    const byteCol = (row, utf16Index) => charToByte[utf16Index] - (lineStartByte[row] ?? 0);
 
     const parser = new Parser();
     let tree = null;
@@ -264,12 +287,10 @@ async function initRuntime() {
       parser.setLanguage(langs[langName]);
       tree = parser.parse(text);
 
+      // One pre-order walk with a tree cursor: O(1) per node. Asking a node for child(i) walks its
+      // siblings each time, which made a wide file (a minified bundle) take minutes.
       const flat = [];
-      const stack = [[tree.rootNode, -1, null]];
-      // Pre-order iterative traversal using reverse push so children appear in exact source order.
-      while (stack.length > 0) {
-        const [node, parentIdx, fieldName] = stack.pop();
-        const myIdx = flat.length;
+      const emit = (node, parentIdx, fieldName) => {
         flat.push([
           node.id,
           node.type,
@@ -278,18 +299,36 @@ async function initRuntime() {
           charToByte[node.startIndex],
           charToByte[node.endIndex],
           node.startPosition.row,
-          lineByteCol(node.startPosition.row, node.startPosition.column),
+          byteCol(node.startPosition.row, node.startIndex),
           node.endPosition.row,
-          lineByteCol(node.endPosition.row, node.endPosition.column),
+          byteCol(node.endPosition.row, node.endIndex),
           parentIdx,
           fieldName,
         ]);
-        const count = node.childCount;
-        for (let i = count - 1; i >= 0; i--) {
-          const ch = node.child(i);
-          const fn = node.fieldNameForChild(i) || null;
-          stack.push([ch, myIdx, fn]);
+        return flat.length - 1;
+      };
+      const cursor = tree.walk();
+      try {
+        const path = [emit(cursor.currentNode, -1, null)];
+        for (;;) {
+          if (cursor.gotoFirstChild()) {
+            path.push(emit(cursor.currentNode, path[path.length - 1], cursor.currentFieldName || null));
+            continue;
+          }
+          let moved = false;
+          while (path.length > 1) {
+            path.pop();
+            if (cursor.gotoNextSibling()) {
+              path.push(emit(cursor.currentNode, path[path.length - 1], cursor.currentFieldName || null));
+              moved = true;
+              break;
+            }
+            cursor.gotoParent();
+          }
+          if (!moved) break;
         }
+      } finally {
+        cursor.delete();
       }
       return JSON.stringify(flat);
     } finally {
@@ -334,6 +373,9 @@ globalThis.onmessage = async (event) => {
       for (const skipped of project.skippedDirs || []) {
         ensureDir(pyodide.FS, `${runDir}/${skipped}`);
       }
+      // An empty .git marks the project as a git repo without reading it: git cannot run here, so
+      // As-Built says the history could not be read rather than that there is none.
+      if (project.hasGit) ensureDir(pyodide.FS, `${runDir}/.git`);
       for (const file of project.files || []) {
         const full = `${runDir}/${file.path}`;
         const slash = full.lastIndexOf("/");

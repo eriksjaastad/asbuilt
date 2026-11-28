@@ -92,13 +92,13 @@
     <section class="br-picker-bar" aria-label="Choose local project folder">
       <div class="br-picker-copy">
         <p class="br-picker-heading">Open a project folder in your browser</p>
-        <p class="br-picker-sub">Everything runs inside this browser tab. Your code and file names never leave your computer—even works with Wi-Fi off.</p>
-        <p class="br-picker-note">Reads Python, JavaScript/TypeScript, package manifests, and DECISIONS.md locally. Git commit history requires the local CLI.</p>
+        <p class="br-picker-sub">Everything runs inside this browser tab. Your code and file names never leave your computer. Once it says ready, you can turn Wi-Fi off and it still works.</p>
+        <p class="br-picker-note">Reads Python, JavaScript and TypeScript on a computer (phones can't open folders). In the browser it doesn't read your git history or your installed packages' descriptions; the installed version does.</p>
       </div>
       <div>
         <button id="pick-folder" class="br-pick-btn" type="button">Choose project folder</button>
         <input id="folder-input" type="file" webkitdirectory directory multiple hidden>
-        <p id="runtime-status" class="br-picker-note" aria-live="polite">Preparing local parser…</p>
+        <p id="runtime-status" class="br-picker-note" aria-live="polite">Getting ready…</p>
       </div>
     </section>
     <div id="overview-root">

@@ -6,8 +6,13 @@ Produces a static directory at `OUT_DIR` that runs As-Built's Python and
 JavaScript/TypeScript parsers, component finder, and teaching curriculum
 entirely inside the user's browser tab via a Web Worker (Pyodide +
 web-tree-sitter WASM). A user picks a project folder locally; no server
-executes code, no files or filenames are uploaded, and the page enforces
-`connect-src 'self'` so it continues working with the internet turned off.
+executes code and no files or filenames are uploaded. Once loaded it works with the internet off.
+The page's `<meta>` CSP (`connect-src 'self'`) covers the page, not its module worker; the
+worker sends nothing, and tests/browser_runtime.test.js charts a project offline to prove it.
+
+Version skew, kept honest by tests/browser_runtime.test.js: Python is parsed with Pyodide's
+tree-sitter 0.23.2 / tree-sitter-python 0.23.4 (the CLI pins 0.26.0 / 0.25.0), and JS/TS through
+web-tree-sitter 0.25.3 with the CLI's grammar versions. Bumping any of them needs that test rerun.
 
 Every WebAssembly and runtime asset is verified against its pinned SHA-256
 digest before being written atomically into `OUT_DIR/runtime/`.

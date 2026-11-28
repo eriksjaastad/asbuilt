@@ -1,6 +1,6 @@
 // Tests for the browser-only static folder-charting page:
 // 1. Unit tests for `collectProjectFiles` (path stripping, skipping `node_modules`/`.git`/`tests`
-//    before `arrayBuffer()`, and reporting oversized >2 MB source files instead of hiding them).
+//    before `arrayBuffer()`, and reporting oversized >512 KB source files instead of hiding them).
 // 2. Real headless Chromium test serving the static site, switching the browser context completely
 //    OFFLINE (`context.setOffline(true)`), picking a folder with private sentinel code, charting it,
 //    opening the five teaching questions, running Explain and Teach-Back, and proving ZERO network
@@ -47,7 +47,7 @@ function uncalledFile(webkitRelativePath) {
   };
 }
 
-test("collectProjectFiles strips the root folder, never reads skipped/dot folders, and names >2 MB source files", async () => {
+test("collectProjectFiles strips the root folder, never reads skipped/dot folders, and names >512 KB source files", async () => {
   const collected = await collectProjectFiles([
     fakeFile("my-secret-app/pyproject.toml", '[project]\nname = "my-secret-app"\n'),
     fakeFile("my-secret-app/src/app.py", "def run():\n    return 1\n"),
@@ -66,7 +66,8 @@ test("collectProjectFiles strips the root folder, never reads skipped/dot folder
     ["pyproject.toml", "src/app.py", "DECISIONS.md"]
   );
   assert.deepEqual(collected.skippedDirs, ["node_modules", "sub/tests"]);
-  assert.deepEqual(collected.unreadFiles, ["huge.py: larger than 2 MB, so not read in the browser"]);
+  assert.deepEqual(collected.unreadFiles, ["huge.py: larger than 512 KB, so not read in the browser"]);
+  assert.equal(collected.hasGit, true, ".git is never read, but its presence is passed on");
 
   // Choosing a folder whose own name is in SKIPPED_DIRS (e.g. `test` or `build`) or starts with dots
   // falls back to `"project"` so `built.python_dir_links` never rejects the root folder itself.
@@ -74,6 +75,21 @@ test("collectProjectFiles strips the root folder, never reads skipped/dot folder
   assert.equal(skippedRoot.folderName, "project");
   const dottedRoot = await collectProjectFiles([fakeFile(".../app.py", "def run():\n    return 1\n")]);
   assert.equal(dottedRoot.folderName, "project");
+});
+
+test("collectProjectFiles sends folders only JavaScript skips, so Python files there are still charted", async () => {
+  const collected = await collectProjectFiles([
+    fakeFile("app/main.py", "import helpers\n"),
+    fakeFile("app/vendor/helpers.py", "def h():\n    return 1\n"),
+    fakeFile("app/test/fixtures.py", "X = 1\n"),
+    fakeFile("app/coverage/report.py", "Y = 2\n"),
+  ]);
+  assert.deepEqual(
+    collected.files.map((f) => f.path).sort(),
+    ["coverage/report.py", "main.py", "test/fixtures.py", "vendor/helpers.py"]
+  );
+  assert.deepEqual(collected.skippedDirs, []);
+  assert.equal(collected.hasGit, false);
 });
 
 test("static browser-only page charts a picked folder with internet off and sends zero network requests with project content", { timeout: 60_000 }, async () => {
@@ -269,7 +285,7 @@ export class Parser { static async init() {} setLanguage() {} parse() { return {
     });
 
     await page.goto(`http://127.0.0.1:${port}/`);
-    await page.getByText("Parser ready (safe to turn Wi-Fi off)").waitFor();
+    await page.getByText("Ready. You can turn Wi-Fi off now.").waitFor();
 
     // Disconnect the browser from the network BEFORE the user ever picks their project folder!
     await context.setOffline(true);
