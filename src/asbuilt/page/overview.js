@@ -580,7 +580,7 @@ export function renderQuestions(teach, state = {}) {
 
 export const STYLES = [
   ["analogy", "With an everyday comparison"],
-  ["visual", "As a walk across the chart"],
+  ["visual", "By walking through the marked functions"],
   ["pseudocode", "As numbered steps"],
   ["pro", "For an engineer"],
 ];

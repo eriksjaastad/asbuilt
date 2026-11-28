@@ -163,14 +163,15 @@
     }
 
     .ov-answer,
-    .ov-concept {
-      max-width: 65ch;
+    .ov-concept,
+    .ov-teacher p {
+      max-width: 75ch;
     }
 
+    /* The box spans the column so it doesn't leave an empty gap beside it; its text stays readable. */
     .ov-teacher {
       display: grid;
       gap: 8px;
-      max-width: 65ch;
       margin: 16px 0;
       padding: 16px;
       background: var(--paper-card);
