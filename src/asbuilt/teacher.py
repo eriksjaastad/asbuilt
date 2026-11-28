@@ -178,13 +178,24 @@ def _deterministic_check_question(question: dict) -> str:
         items = question.get("items") or []
         if items:
             first = items[0]
-            return f"If the call in {first['box_name']} ({first['span']}) fails or hangs, what happens next in your code?"
+            return f"If the call in {first['box_name']}, {_where(first)}, fails or hangs, what happens next in your code?"
         return "In your own words, what happens when a program has no external network calls?"
     if qid == "data_and_writes":
         return "In your own words, what are the front doors (entry points) of this project, and where does it write files or call an AI model?"
     if qid == "libraries":
         return "In your own words, what is the difference between the runtime packages and the dev packages in this project?"
     return "In your own words, what are the main components of this project, and what does 'no path from an entry point' mean?"
+
+
+def _where(item: dict) -> str:
+    """Where `item` is, in words: "at lines 725-877 of app/connections.py", never "app/connections.py:725-877"."""
+    lines = item.get("lines") or []
+    file = item.get("file") or ""
+    if len(lines) == 2 and lines[0] != lines[1]:
+        return f"at lines {lines[0]}-{lines[1]} of {file}"
+    if lines:
+        return f"at line {lines[0]} of {file}"
+    return f"in {file}"
 
 
 def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: str | None) -> dict:
@@ -318,20 +329,20 @@ def _facts(question: dict) -> list[dict]:
         for key in question.get("named_keys") or []:
             pairs.append((key, f"reads environment variable {key}"))
         for item in (question.get("items") or [])[:3]:
-            pairs.append((item["box_name"], f"touches the environment in {item['box_name']} ({item['span']})"))
+            pairs.append((item["box_name"], f"touches the environment in {item['box_name']}, {_where(item)}"))
     elif qid == "network_failures":
         for item in (question.get("items") or [])[:3]:
             caught = {True: "inside a try block", False: "not inside a try block"}.get(item.get("caught"))
             timeout = {"passed": "with a timeout", "none": "with no timeout", "absent": "with no timeout"}.get(item.get("timeout"))
             how = ", ".join(x for x in (caught, timeout) if x)
-            pairs.append((item["box_name"], f"calls out in {item['box_name']} ({item['span']})" + (f", {how}" if how else "")))
+            pairs.append((item["box_name"], f"calls out in {item['box_name']}, {_where(item)}" + (f", {how}" if how else "")))
             if item.get("host"):
                 pairs.append((item["host"], f"contacts host {item['host']}"))
     elif qid == "data_and_writes":
         for entry in (question.get("entries") or [])[:3]:
             pairs.append((entry["name"], f"entry component {entry['name']} ({entry['kind']})"))
         for wr in (question.get("writes") or [])[:3]:
-            pairs.append((wr["box_name"], f"writes files in {wr['box_name']} ({wr['span']})"))
+            pairs.append((wr["box_name"], f"writes files in {wr['box_name']}, {_where(wr)}"))
     elif qid == "libraries":
         for item in (question.get("items") or [])[:4]:
             pairs.append((item["name"], f"package {item['name']} ({item['registry']})"))
