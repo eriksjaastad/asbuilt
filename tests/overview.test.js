@@ -10,6 +10,7 @@ import {
   NO_PATH_HINT,
   NO_PATH_LABEL,
   PACKAGES_TITLE,
+  QUESTIONS_TITLE,
   createApp,
   esc,
   initialState,
@@ -211,6 +212,57 @@ function fakeRoot() {
     listeners.get("click")({ target: { closest: () => ({ getAttribute: (k) => attrs[k] ?? null }) } });
   return { root, click };
 }
+
+function sampleTeach() {
+  return {
+    questions: [
+      {
+        id: "secrets",
+        question: "Where do the secrets and configuration settings live?",
+        concept: "Environment variables live on the computer, not in the code.",
+        vibe_summary: "Your code touches the environment in 1 place, referencing API_KEY.",
+        box_ids: ["cli.py:run:3", "gone.py:missing:1"],
+      },
+      { id: "libraries", question: "Which <libraries>?", concept: "c", vibe_summary: "v", box_ids: [] },
+    ],
+  };
+}
+
+test("a question opens its answer and lights its boxes, which stay lit while walking the components", () => {
+  const data = samplePythonData();
+  const { root, click } = fakeRoot();
+  createApp(root, data, sampleTeach());
+  assert.ok(root.innerHTML.includes(esc(QUESTIONS_TITLE)));
+  assert.ok(root.innerHTML.includes("Which &lt;libraries&gt;?"));
+  assert.equal(root.innerHTML.includes("<libraries>"), false);
+
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  let html = root.innerHTML;
+  assert.ok(html.includes("referencing API_KEY"));
+  assert.ok(html.includes("Environment variables live on the computer"));
+  assert.ok(html.includes('class="ov-fn-card ov-lit" data-box-id="cli.py:run:3"'));
+  assert.equal(html.includes("gone.py"), false, "a box the overview does not have is never drawn");
+  assert.ok(html.includes('data-question="secrets" aria-pressed="true"'));
+
+  click({ "data-action": "back" });
+  click({ "data-action": "select-tab", "data-tab": "group:commands" });
+  click({ "data-action": "open-component", "data-component": "demo" });
+  click({ "data-action": "open-file", "data-file": "cli.py" });
+  assert.ok(root.innerHTML.includes('class="ov-fn-card ov-lit" data-box-id="cli.py:run:3"'));
+
+  click({ "data-action": "select-question", "data-question": "libraries" });
+  html = root.innerHTML;
+  assert.ok(html.includes("No function or class in the code As-Built read is part of this answer."));
+  assert.equal(html.includes("ov-lit"), false);
+});
+
+test("no questions packet draws no panel, and a failed one says so", () => {
+  const data = samplePythonData();
+  assert.equal(renderOverview(data).includes(esc(QUESTIONS_TITLE)), false);
+  const failed = renderOverview(data, initialState(data), { error: "<HTTP 500>" });
+  assert.ok(failed.includes("Could not load the questions: &lt;HTTP 500&gt;"));
+  assert.ok(failed.includes('role="alert"'));
+});
 
 test("esc escapes HTML characters and safeUrl rejects non-http(s) URLs", () => {
   assert.equal(esc('<script>alert("x")&\'</script>'), "&lt;script&gt;alert(&quot;x&quot;)&amp;&#39;&lt;/script&gt;");
@@ -455,6 +507,47 @@ test("asbuilt DIR on a React project lists an unrendered component under no path
     await page.goto(await address);
     await page.locator('[data-tab="no_path_found"]').first().click();
     await page.getByText("Experience", { exact: false }).first().waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    run.kill();
+    await browser?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The questions panel in a real browser: a question opens and lights the function it points at.
+// Headless; no window opens.
+test("asbuilt DIR shows the questions you'll be asked, and one lights its function", { timeout: 60_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "asbuilt-questions-"));
+  writeFileSync(join(dir, "run.py"), 'import os\n\ndef main():\n    return os.environ.get("API_KEY")\n\nif __name__ == "__main__":\n    main()\n');
+  const run = spawn("uv", ["run", "-q", "asbuilt", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal });
+  let err = "";
+  run.stderr.on("data", (part) => (err += part));
+  const address = new Promise((resolve, reject) => {
+    let out = "";
+    run.stdout.on("data", (part) => {
+      out += part;
+      const found = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
+      if (found) resolve(found[0]);
+    });
+    run.on("exit", (code) => reject(new Error(`asbuilt exited ${code} before printing its address: ${err}`)));
+    run.on("error", reject);
+  });
+  address.catch(() => {});
+  let browser;
+  try {
+    browser = await chromium.launch({ args: ["--use-mock-keychain"] });
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(await address);
+    await page.getByRole("complementary", { name: QUESTIONS_TITLE }).waitFor();
+    await page.locator('[data-question="secrets"]').click();
+    const card = page.locator('.ov-fn-card.ov-lit[data-box-id="run.py:main:3"]');
+    await card.waitFor();
+    assert.ok((await page.locator(".ov-answer").innerText()).includes("API_KEY"));
+    await page.locator('[data-action="back"]').click();
+    assert.equal(await page.locator('[data-question="secrets"]').getAttribute("aria-pressed"), "false");
     assert.deepEqual(errors, []);
   } finally {
     run.kill();
