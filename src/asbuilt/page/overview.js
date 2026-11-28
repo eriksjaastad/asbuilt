@@ -520,8 +520,51 @@ function renderGroup(info, boxes, kind) {
   return cards ? `<div class="ov-grid">${cards}</div>` : `<p class="ov-empty">No components in this group.</p>`;
 }
 
+export const QUESTIONS_TITLE = "Questions you'll be asked";
+
+/** The panel of questions a technical person may ask, from `/teach.json` (`teach`), or a notice when it failed. */
+export function renderQuestions(teach, state = {}) {
+  if (teach === undefined || teach === null) return "";
+  if (teach.error) {
+    return `<aside class="ov-sidebar ov-questions" aria-label="${esc(QUESTIONS_TITLE)}">
+      <h2>${esc(QUESTIONS_TITLE)}</h2>
+      <p class="ov-error" role="alert">Could not load the questions: ${esc(teach.error)}</p>
+    </aside>`;
+  }
+  const items = list(teach.questions).filter((q) => q && typeof q.id === "string");
+  return `<aside class="ov-sidebar ov-questions" aria-label="${esc(QUESTIONS_TITLE)}">
+    <h2>${esc(QUESTIONS_TITLE)}</h2>
+    <p class="ov-card-meta">What someone technical may ask you, answered from the code As-Built read.</p>
+    <ol class="ov-question-list">${items
+      .map(
+        (q) => `<li><button type="button" class="ov-question" data-action="select-question" data-question="${esc(
+          q.id
+        )}" aria-pressed="${state.question === q.id ? "true" : "false"}">${esc(q.question)}</button></li>`
+      )
+      .join("")}</ol>
+  </aside>`;
+}
+
+// One question opened: its plain answer, the idea behind it, and the function cards it points at.
+function renderQuestion(q, boxes) {
+  const ids = list(q.box_ids).filter((id) => boxes[id]);
+  const cards = ids.length
+    ? `<h3>Where this is in your code</h3>
+       <div class="ov-fn-list">${ids.map((id) => renderFunctionCard(boxes[id], boxes)).join("")}</div>`
+    : `<p class="ov-empty">No function or class in the code As-Built read is part of this answer.</p>`;
+  return `
+    ${back(`<strong>${esc(QUESTIONS_TITLE)}</strong>`)}
+    <div class="ov-detail-header"><h2>${esc(q.question)}</h2></div>
+    <p class="ov-answer">${esc(q.vibe_summary)}</p>
+    <p class="ov-concept"><strong>The idea:</strong> ${esc(q.concept)}</p>
+    ${cards}
+  `;
+}
+
 // Dispatch the main column view according to the current navigation `state`.
-function renderMain(data, state) {
+function renderMain(data, state, teach) {
+  const question = state.question && list(teach?.questions).find((q) => q?.id === state.question);
+  if (question) return renderQuestion(question, data?.boxes && typeof data.boxes === "object" ? data.boxes : {});
   const found = sections(data);
   const section = found.find((s) => s.key === state.section);
   if (!section) return `<p class="ov-empty">No components were charted.</p>`;
@@ -559,26 +602,45 @@ function renderMain(data, state) {
 
 /** Build the default top-level navigation state for `data` (selecting the first available language section). */
 export function initialState(data, section = sections(data)[0]?.key ?? null) {
-  return { section, tab: null, component: null, shared: null, file: null };
+  return { section, tab: null, component: null, shared: null, file: null, question: null };
 }
 
 /** Render the full project overview HTML (header, main drill-down view, and packages sidebar) for `data` and `state`. */
-export function renderOverview(data, state = initialState(data)) {
-  return `
+export function renderOverview(data, state = initialState(data), teach = undefined, lit = new Set()) {
+  const marked = new Set([...lit].map((id) => esc(id)));
+  return light(`
     ${renderHeader(data)}
     <div class="ov-layout">
-      <main class="ov-main">${renderMain(data, state)}</main>
-      ${renderPackages(data?.packages, data?.packages_unreadable, data?.packages_read, data?.packages_not_read)}
+      <main class="ov-main">${renderMain(data, state, teach)}</main>
+      <div class="ov-side">
+        ${renderQuestions(teach, state)}
+        ${renderPackages(data?.packages, data?.packages_unreadable, data?.packages_read, data?.packages_not_read)}
+      </div>
     </div>
-  `;
+  `, marked);
+}
+
+// Mark the function cards whose (escaped) box id is in `marked`, wherever they are drawn.
+function light(html, marked) {
+  if (!marked.size) return html;
+  return html.replace(/class="ov-fn-card" data-box-id="([^"]*)"/g, (whole, id) =>
+    marked.has(id) ? `class="ov-fn-card ov-lit" data-box-id="${id}"` : whole
+  );
+}
+
+/** The box ids a chosen question points at, to light up wherever their cards are drawn. */
+export function litBoxes(teach, state) {
+  const q = state.question && list(teach?.questions).find((item) => item?.id === state.question);
+  return new Set(list(q?.box_ids));
 }
 
 /** Mount the interactive overview page into DOM element `root` and wire click navigation over `data`. */
-export function createApp(root, data) {
+export function createApp(root, data, teach = undefined) {
   let state = initialState(data);
+  let lit = new Set(); // stays lit after Back, so the boxes are still marked while walking the components
 
   function draw() {
-    root.innerHTML = renderOverview(data, state);
+    root.innerHTML = renderOverview(data, state, teach, lit);
   }
 
   root.addEventListener("click", (event) => {
@@ -586,19 +648,23 @@ export function createApp(root, data) {
     if (!target) return;
     const action = target.getAttribute("data-action");
     const value = (name) => target.getAttribute(name);
-    if (action === "select-section") {
-      state = initialState(data, value("data-section"));
+    if (action === "select-question") {
+      state = { ...state, question: value("data-question") };
+      lit = litBoxes(teach, state);
+    } else if (action === "select-section") {
+      state = { ...initialState(data, value("data-section")), question: null };
     } else if (action === "select-tab") {
-      state = { ...state, tab: value("data-tab"), component: null, shared: null, file: null };
+      state = { ...state, tab: value("data-tab"), component: null, shared: null, file: null, question: null };
     } else if (action === "open-component") {
-      state = { ...state, component: value("data-component"), shared: null, file: null };
+      state = { ...state, component: value("data-component"), shared: null, file: null, question: null };
     } else if (action === "open-shared") {
-      state = { ...state, shared: value("data-shared"), component: null, file: null };
+      state = { ...state, shared: value("data-shared"), component: null, file: null, question: null };
     } else if (action === "open-file") {
-      state = { ...state, file: value("data-file") };
+      state = { ...state, file: value("data-file"), question: null };
     } else if (action === "back") {
-      // One level up: file -> component -> group -> the groups.
-      if (state.file) state = { ...state, file: null };
+      // One level up: question -> where you were; file -> component -> group -> the groups.
+      if (state.question) state = { ...state, question: null };
+      else if (state.file) state = { ...state, file: null };
       else if (state.component || state.shared) state = { ...state, component: null, shared: null };
       else state = { ...state, tab: null };
     } else {
@@ -608,6 +674,18 @@ export function createApp(root, data) {
   });
 
   draw();
+}
+
+// The questions packet, undefined when this server has none (404), or {error} when loading it failed.
+async function loadTeach() {
+  try {
+    const response = await fetch("/teach.json", { cache: "no-store" });
+    if (response.status === 404) return undefined;
+    if (!response.ok) return { error: `Server returned HTTP ${response.status}` };
+    return await response.json();
+  } catch (err) {
+    return { error: String(err?.message || err) };
+  }
 }
 
 /** Fetch `/overview.json` from the local server and mount the overview app into `root`. */
@@ -621,7 +699,7 @@ export async function boot(root) {
     if (data?.project && typeof document !== "undefined") {
       document.title = `As-Built — ${data.project}`;
     }
-    createApp(root, data);
+    createApp(root, data, await loadTeach());
   } catch (err) {
     root.innerHTML = `<div class="ov-error">Could not load project overview: ${esc(err?.message || err)}</div>`;
   }
