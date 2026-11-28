@@ -11,7 +11,7 @@ import warnings
 from pathlib import Path
 
 import asbuilt
-from asbuilt.built import _text, main, python_file
+from asbuilt.built import CHAR_CAP, _text, main, python_file
 from asbuilt.compare import compare
 
 HEADS = [b""] * 7 + [b"# coding: %s\n" % c for c in b"latin-1 utf-7 utf-16 hex".split()]
@@ -321,6 +321,18 @@ class SourceTextTest(unittest.TestCase):
         short = ["def edge():"] + [f"    x = {i}" for i in range(40)]
         edge = python_file("t.py", ("\n".join(short) + "\n").encode())["children"][0]["asbuilt"]
         self.assertEqual(edge["rest"], "the rest is in the file, line 41.")
+
+    def test_minified_code_keeps_a_bounded_slice_of_its_one_line(self):
+        """One-line bundles: every box used to carry the whole line, so a chart grew to 284 MB."""
+        from asbuilt import javascript
+
+        line = "var e=1;" + ";".join(f"function f{i}(a){{return a+{i}}}" for i in range(3000))
+        boxes = javascript._file("web/bundle.js", (line + "\n").encode())[0]["children"]
+        self.assertEqual(len(boxes), 3000)
+        info = boxes[0]["asbuilt"]
+        self.assertEqual(len(info["text"]), CHAR_CAP)
+        self.assertTrue(line.startswith(info["text"]))
+        self.assertEqual(info["rest"], f"cut at {CHAR_CAP:,} characters; the rest is in the file, line 1.")
 
 
 def _ends(root_name, files):

@@ -36,6 +36,7 @@ from asbuilt.state import PlanError
 
 PYTHON = tree_sitter.Parser(tree_sitter.Language(tree_sitter_python.language()))
 CAP = 40  # lines of a definition kept on the box; the rest stays in the file, named, not summarized
+CHAR_CAP = 8_000  # characters kept on the box, for minified code where one line is a whole program
 PASSES = "This function calls one other function and returns whatever that returns."
 
 
@@ -271,6 +272,13 @@ def _source(text, start, end):
     real span either way, so a cut box still says where the rest is."""
     shown = end if end - start + 1 <= CAP else start + CAP - 1
     info = {"lines": [start, end], "text": "\n".join(text.split("\n")[start - 1 : shown])}
+    if len(info["text"]) > CHAR_CAP:
+        # Minified code puts a whole program on one line: without this every box in it would carry
+        # that line, and the chart of one bundle grew to hundreds of megabytes.
+        info["text"] = info["text"][:CHAR_CAP]
+        where = f"line {start}" if start == end else f"lines {start}-{end}"
+        info["rest"] = f"cut at {CHAR_CAP:,} characters; the rest is in the file, {where}."
+        return info
     if shown < end:
         info["rest"] = (
             f"the rest is in the file, line {end}."
