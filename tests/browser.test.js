@@ -87,6 +87,7 @@ test("static browser-only page charts a picked folder with internet off and send
     "uv",
     [
       "run",
+      "--frozen",
       "--offline",
       "python",
       "-c",
