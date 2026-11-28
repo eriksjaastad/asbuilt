@@ -50,7 +50,8 @@ _STYLE_GUIDANCE = {
         "with zero raw syntax jargon."
     ),
     "pro": (
-        "Teach at an experienced engineer code-review level: cite exact function signatures, file:line spans, "
+        "Teach at an experienced engineer code-review level: cite exact function signatures, their files and "
+        "line numbers in words, like \"lines 725-877 of app/net.py\", "
         "try/catch boundaries, and timeout behavior."
     ),
 }

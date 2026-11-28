@@ -170,6 +170,19 @@ class TeacherTest(unittest.TestCase):
             self.assertNotRegex(text, raw, qid)
             seen += len(re.findall(r"\bat lines? \d+", text))
         self.assertGreater(seen, 0, "the fixture must exercise at least one location sentence")
+        # A live model sees the packet and the style guidance: neither may hand it the raw form to copy.
+        prompts = []
+
+        def capture(prompt):
+            prompts.append(prompt)
+            return json.dumps({"lesson": "ok", "analogy": "a", "check_question": "q?", "box_ids": []})
+
+        for qid in teach.QUESTION_IDS:
+            for style in STYLES:
+                explain(self.packet, qid, style=style, connection=capture)
+        self.assertTrue(prompts)
+        for prompt in prompts:
+            self.assertNotRegex(prompt, raw)
 
     def test_the_walk_names_a_function_only_when_the_packet_says_its_name(self):
         """Ids can carry line and column suffixes (a.js:f:3:7): parsing one would name "3"."""
