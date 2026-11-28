@@ -11,7 +11,7 @@ import warnings
 from pathlib import Path
 
 import asbuilt
-from asbuilt.built import CHAR_CAP, _text, main, python_file
+from asbuilt.built import CHAR_CAP, PASSES, _text, main, python_file
 from asbuilt.compare import compare
 
 HEADS = [b""] * 7 + [b"# coding: %s\n" % c for c in b"latin-1 utf-7 utf-16 hex".split()]
@@ -185,11 +185,11 @@ class PassThroughTest(unittest.TestCase):
             "async def f():\n    return other()\n",
             "def f():\n    return (other())\n",
             "async def f():\n    return await other(1)\n",
+            'def f():\n    """doc"""\n    return other()\n',  # a docstring is not a second statement (#9230)
         ]
         skips = [
             "def f():\n    return g(h())\n",
             "async def f():\n    return await g(h())\n",
-            'def f():\n    """doc"""\n    return other()\n',
             "def f():\n    return other() + 1\n",
             "def f():\n    return\n",
             "class C:\n    def f(self):\n        return other()\n",
@@ -321,6 +321,22 @@ class SourceTextTest(unittest.TestCase):
         short = ["def edge():"] + [f"    x = {i}" for i in range(40)]
         edge = python_file("t.py", ("\n".join(short) + "\n").encode())["children"][0]["asbuilt"]
         self.assertEqual(edge["rest"], "the rest is in the file, line 41.")
+
+    def test_a_docstring_or_comment_does_not_hide_a_pass_through(self):
+        """#9230: a documented one-liner still only passes a call's result on."""
+        cases = {
+            'def f(x):\n    """Doc."""\n    return g(x)\n': PASSES,
+            "def f(x):\n    # why\n    return g(x)\n": PASSES,
+            "async def f(x):\n    'single quoted doc'\n    return (await g(x))\n": PASSES,
+            # A string that isn't first is a statement, and a second statement means it does more.
+            'def f(x):\n    y = 1\n    """not a docstring"""\n    return g(x)\n': None,
+            'def f(x):\n    """Doc."""\n    """Second string."""\n    return g(x)\n': None,
+            'def f(x):\n    """Doc."""\n    return g(h(x))\n': None,
+            'def f(x):\n    """Doc."""\n    return x\n': None,
+        }
+        for source, expected in cases.items():
+            info = python_file("t.py", source.encode())["children"][0]["asbuilt"]
+            self.assertEqual(info.get("proven"), expected, source)
 
     def test_minified_code_keeps_a_bounded_slice_of_its_one_line(self):
         """One-line bundles: every box used to carry the whole line, so a chart grew to 284 MB."""
