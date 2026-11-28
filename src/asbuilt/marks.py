@@ -307,8 +307,8 @@ def layer(fn, scope):
     return inner
 
 
+# True when `path` is under one of the environment-reading targets (`os.environ`, `os.getenv`).
 def _env(path):
-    """True when `path` is under one of the environment-reading targets (`os.environ`, `os.getenv`)."""
     return _under(path, _ENV)
 
 

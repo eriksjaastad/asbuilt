@@ -14,8 +14,8 @@ class PlanError(Exception):
     """A problem with the plan that its reader describes in words meant for the person."""
 
 
+# Format `text` as an `{"ok": false, "error": ...}` JSON message for the page.
 def _error(text):
-    """Format `text` as an `{"ok": false, "error": ...}` JSON message for the page."""
     return json.dumps({"ok": False, "error": text})
 
 

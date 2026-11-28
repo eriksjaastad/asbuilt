@@ -20,8 +20,8 @@ from asbuilt.plan import parse, read_bytes
 from asbuilt.state import PlanError
 
 
+# Quote `text` as compact JSON so refusal messages match prepare.js's JSON.stringify output.
 def _q(text):  # as JSON.stringify writes it
-    """Quote `text` as compact JSON so refusal messages match prepare.js's JSON.stringify output."""
     return json.dumps(text, ensure_ascii=False, separators=(",", ":"))
 
 
