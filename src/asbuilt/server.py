@@ -59,6 +59,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.requestline.split()[1].partition("?")[0]
         if path != "/teacher" or self.server.teach_packet is None:
             return self.send_error(404)
+        # Another site open in the browser may POST here: a JSON content type forces the
+        # browser to ask first (this server never answers yes), and a sent Origin must be ours.
+        kind = (self.headers.get("Content-Type") or "").partition(";")[0].strip().lower()
+        origin = self.headers.get("Origin")
+        if kind != "application/json" or (
+            origin is not None and origin not in {f"http://{h}" for h in self.server.hosts}
+        ):
+            return self.send_error(403)
         length = 0
         try:
             length = int(self.headers.get("Content-Length") or "0")

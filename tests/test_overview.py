@@ -2,6 +2,7 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import re
 import tempfile
 import threading
@@ -458,6 +459,39 @@ class OverviewServerTest(unittest.TestCase):
                 code = cli.main([str(empty), "--port", "0"])
             self.assertEqual(code, 2)
             self.assertIn("asbuilt:", err.getvalue())
+
+
+class TeacherEndpointTest(unittest.TestCase):
+    def test_only_a_same_site_json_post_reaches_the_teacher(self):
+        payload = {"project": "demo", "packages": [], "components": None,
+                   "files": [], "boxes": {}, "skipped": []}
+        self.enterContext(mock.patch.dict("os.environ"))
+        os.environ.pop("ASBUILT_MODEL", None)  # the default: no model is called
+        try:
+            server = OverviewServer(0, payload)
+        except PermissionError:
+            self.skipTest("sandbox blocks loopback sockets")
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        own = f"127.0.0.1:{server.server_port}"
+        body = json.dumps({"action": "explain", "question_id": "secrets"})
+
+        def post(headers):
+            conn = http.client.HTTPConnection(*server.server_address, timeout=5)
+            self.addCleanup(conn.close)
+            conn.request("POST", "/teacher", body=body, headers={"Host": own, **headers})
+            return conn.getresponse().status
+
+        json_type = {"Content-Type": "application/json"}
+        self.assertEqual(post(json_type), 200)
+        self.assertEqual(post({**json_type, "Origin": f"http://{own}"}), 200)
+        # What a page on another site can send without the browser asking first.
+        self.assertEqual(post({"Content-Type": "text/plain"}), 403)
+        self.assertEqual(post({"Content-Type": "text/plain", "Origin": "https://evil.example"}), 403)
+        self.assertEqual(post({**json_type, "Origin": "https://evil.example"}), 403)
+        self.assertEqual(post({**json_type, "Origin": "null"}), 403)
+        self.assertEqual(post({}), 403)
 
 
 if __name__ == "__main__":
