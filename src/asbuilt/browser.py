@@ -143,15 +143,15 @@ def bundle_python_sources() -> dict[str, str]:
     return bundle
 
 
-def render_index_html() -> bytes:
-    """Render the static `index.html` by splicing `overview.html`'s stylesheet into `browser.html`."""
+def render_index_html(template_name: str = "browser.html") -> bytes:
+    """Render a static page by splicing `overview.html`'s stylesheet into `template_name`."""
     overview_html = (PAGE_DIR / "overview.html").read_text(encoding="utf-8")
     match = _STYLE_BLOCK_RE.search(overview_html)
     if match is None:
         raise PlanError("overview.html is missing its <style> block")
-    template = (PAGE_DIR / "browser.html").read_text(encoding="utf-8")
+    template = (PAGE_DIR / template_name).read_text(encoding="utf-8")
     if _STYLE_PLACEHOLDER not in template:
-        raise PlanError("browser.html is missing the overview style placeholder")
+        raise PlanError(f"{template_name} is missing the overview style placeholder")
     rendered = template.replace(_STYLE_PLACEHOLDER, match.group(1), 1)
     return rendered.encode("utf-8")
 
@@ -169,11 +169,13 @@ def _check_out_dir(out_dir: Path) -> Path:
 
 
 def write_app_files(out_dir: Path) -> None:
-    """Write `index.html`, `overview.js`, `browser.js`, `browser_worker.js`, and `asbuilt_src.json` into `out_dir`."""
+    """Write `index.html`, `repo.html`, their scripts, and `asbuilt_src.json` into `out_dir`."""
     target = _check_out_dir(Path(out_dir))
     target.mkdir(parents=True, exist_ok=True)
     output.write_atomic(target / "index.html", render_index_html())
-    for asset in ("overview.js", "browser.js", "browser_worker.js"):
+    # The public-repository page: same reader, plus GitHub in its CSP; the folder page never gets it.
+    output.write_atomic(target / "repo.html", render_index_html("repo.html"))
+    for asset in ("overview.js", "browser.js", "browser_worker.js", "repo.js"):
         src = PAGE_DIR / asset
         if not src.is_file():
             raise PlanError(f"{asset} is missing from {PAGE_DIR}")

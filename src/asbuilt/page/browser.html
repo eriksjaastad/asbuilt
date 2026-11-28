@@ -58,6 +58,10 @@
       color: var(--ink-soft);
     }
 
+    .br-picker-copy a,
+    #repo-share a {
+      color: var(--accent-blue);
+    }
     .br-pick-btn {
       appearance: none;
       font: inherit;
@@ -93,7 +97,7 @@
       <div class="br-picker-copy">
         <p class="br-picker-heading">Open a project folder in your browser</p>
         <p class="br-picker-sub">Everything runs inside this browser tab. Your code and file names never leave your computer. Once it says ready, you can turn Wi-Fi off and it still works.</p>
-        <p class="br-picker-note">Reads Python, JavaScript and TypeScript on a computer (phones can't open folders). In the browser it doesn't read your git history or your installed packages' descriptions; the installed version does.</p>
+        <p class="br-picker-note">Reads Python, JavaScript and TypeScript on a computer. Phones can't open folders: <a href="./repo.html">chart a public GitHub repository</a> instead. In the browser it doesn't read your git history or your installed packages' descriptions; the installed version does.</p>
       </div>
       <div>
         <button id="pick-folder" class="br-pick-btn" type="button">Choose project folder</button>

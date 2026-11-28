@@ -62,6 +62,27 @@ class BrowserBuildTest(unittest.TestCase):
         self.assertIn('id="folder-input"', html)
         self.assertIn("webkitdirectory", html)
 
+    def test_only_the_repository_page_may_reach_github(self):
+        """The folder page promises nothing leaves the computer; only repo.html talks to GitHub."""
+        import re
+
+        def connect_src(html):
+            return re.search(r"connect-src ([^;]+);", html).group(1).split()
+
+        folder = browser.render_index_html().decode("utf-8")
+        repo = browser.render_index_html("repo.html").decode("utf-8")
+        self.assertEqual(connect_src(folder), ["'self'"])
+        self.assertEqual(
+            connect_src(repo), ["'self'", "https://api.github.com", "https://raw.githubusercontent.com"]
+        )
+        self.assertNotIn("/* __OVERVIEW_STYLES__ */", repo)
+        self.assertIn('id="repo-form"', repo)
+        self.assertIn('src="./repo.js"', repo)
+        with tempfile.TemporaryDirectory() as tmp:
+            browser.write_app_files(Path(tmp) / "site")
+            self.assertTrue((Path(tmp) / "site" / "repo.html").is_file())
+            self.assertTrue((Path(tmp) / "site" / "repo.js").is_file())
+
     def test_verify_sha256_accepts_exact_digest_and_refuses_mismatch(self):
         data = b"asbuilt-wasm-bytes"
         good = hashlib.sha256(data).hexdigest()

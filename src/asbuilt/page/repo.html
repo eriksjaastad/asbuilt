@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>As-Built — Chart a Public GitHub Repository</title>
+  <link rel="icon" href="data:,">
+  <style>
+/* __OVERVIEW_STYLES__ */
+
+    #browser-app {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px 28px 48px;
+    }
+
+    @media (max-width: 960px) {
+      #browser-app {
+        padding: 16px;
+      }
+    }
+
+    .br-picker-bar {
+      background: var(--paper-card);
+      border: 1.5px solid var(--rule-strong);
+      border-radius: 8px;
+      padding: 18px 20px;
+      margin-bottom: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .br-picker-copy {
+      max-width: 68ch;
+    }
+
+    .br-picker-heading {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .br-picker-sub {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .br-picker-note {
+      margin: 6px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-soft);
+    }
+
+    .br-picker-copy a,
+    #repo-share a {
+      color: var(--accent-blue);
+    }
+    .br-pick-btn {
+      appearance: none;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--paper);
+      background: var(--ink);
+      border: 1px solid var(--ink);
+      border-radius: 6px;
+      padding: 10px 18px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .br-pick-btn:hover {
+      background: #43413e;
+    }
+
+    .br-pick-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .br-pick-btn:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+    }
+    .br-repo-row {
+      display: flex;
+      gap: 8px;
+    }
+    .br-repo-row input {
+      font: inherit;
+      font-size: 14px;
+      min-width: 0;
+      flex: 1;
+      padding: 9px 10px;
+      color: var(--ink);
+      background: var(--paper);
+      border: 1px solid var(--rule-strong);
+      border-radius: 6px;
+    }
+    .br-repo-row input:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+    }
+    #repo-share {
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <main id="browser-app">
+    <section class="br-picker-bar" aria-label="Chart a public GitHub repository">
+      <div class="br-picker-copy">
+        <p class="br-picker-heading">Chart a public GitHub repository</p>
+        <p class="br-picker-sub">Your browser downloads the repository straight from GitHub and charts it in this tab. Nothing goes through a server of ours.</p>
+        <p class="br-picker-note">Public repositories only. Reads Python, JavaScript and TypeScript. It doesn't read git history or installed packages' descriptions. Have the code on your computer? <a href="./">Open a folder instead</a>; then nothing leaves your computer at all.</p>
+      </div>
+      <form id="repo-form" class="br-repo-form">
+        <label for="repo-input" class="br-picker-note">GitHub repository</label>
+        <div class="br-repo-row">
+          <input id="repo-input" name="repo" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="owner/name" required>
+          <button class="br-pick-btn" type="submit">Chart it</button>
+        </div>
+        <p id="runtime-status" class="br-picker-note" aria-live="polite">Getting ready…</p>
+        <p id="repo-share" class="br-picker-note"></p>
+      </form>
+    </section>
+    <div id="overview-root">
+      <p class="ov-empty">Type a public repository above, like psf/requests, to chart its components and see the five questions people ask about that code.</p>
+    </div>
+  </main>
+  <script type="module" src="./repo.js"></script>
+</body>
+</html>

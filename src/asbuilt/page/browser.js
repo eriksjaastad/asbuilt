@@ -59,7 +59,7 @@ function isChartedFile(baseName) {
   return CHARTED_FILENAMES.has(baseName) || CHARTED_EXTENSIONS.has(extOf(baseName));
 }
 
-function safeFolderName(raw) {
+export function safeFolderName(raw) {
   const cleaned = String(raw || "")
     .trim()
     .replace(/[^A-Za-z0-9._-]/g, "-")
@@ -70,6 +70,25 @@ function safeFolderName(raw) {
   }
   return cleaned;
 }
+
+/**
+ * Whether the browser reads the file at `parts` (path segments under the project root), and the
+ * skipped folder to report when a skipped folder is why not. One rule for picked folders and
+ * GitHub repositories alike, matching the command line's skips.
+ */
+export function pathVerdict(parts) {
+  const dirParts = parts.slice(0, -1);
+  const baseName = parts[parts.length - 1];
+  for (let i = 0; i < dirParts.length; i++) {
+    const seg = dirParts[i];
+    if (seg.startsWith(".")) return { read: false, skippedDir: null };
+    if (SKIPPED_DIRS.has(seg)) return { read: false, skippedDir: dirParts.slice(0, i + 1).join("/") };
+  }
+  if (baseName.startsWith(".")) return { read: false, skippedDir: null };
+  return { read: isChartedFile(baseName), skippedDir: null };
+}
+
+export const tooBig = (relPath) => `${relPath}: larger than 512 KB, so not read in the browser`;
 
 /**
  * Filter a browser FileList/Array of File objects into `{ folderName, files, skippedDirs, unreadFiles }`.
@@ -109,33 +128,20 @@ export async function collectProjectFiles(fileList) {
   for (const { file, parts } of normalized) {
     const dirParts = parts.slice(0, -1);
     if (dirParts[0] === ".git" || (parts.length === 1 && parts[0] === ".git")) hasGit = true;
-    const baseName = parts[parts.length - 1];
-    let skipped = false;
-    for (let i = 0; i < dirParts.length; i++) {
-      const seg = dirParts[i];
-      if (seg.startsWith(".")) {
-        skipped = true;
-        break;
-      }
-      if (SKIPPED_DIRS.has(seg)) {
-        skippedDirs.add(dirParts.slice(0, i + 1).join("/"));
-        skipped = true;
-        break;
-      }
-    }
-    if (skipped || baseName.startsWith(".")) continue;
-    if (!isChartedFile(baseName)) continue;
+    const verdict = pathVerdict(parts);
+    if (verdict.skippedDir) skippedDirs.add(verdict.skippedDir);
+    if (!verdict.read) continue;
 
     const relPath = parts.join("/");
     const size = typeof file.size === "number" ? file.size : 0;
     if (size > MAX_FILE_BYTES) {
-      unreadFiles.push(`${relPath}: larger than 512 KB, so not read in the browser`);
+      unreadFiles.push(tooBig(relPath));
       continue;
     }
     try {
       const buf = await file.arrayBuffer();
       if (buf.byteLength > MAX_FILE_BYTES) {
-        unreadFiles.push(`${relPath}: larger than 512 KB, so not read in the browser`);
+        unreadFiles.push(tooBig(relPath));
         continue;
       }
       files.push({ path: relPath, bytes: new Uint8Array(buf) });
