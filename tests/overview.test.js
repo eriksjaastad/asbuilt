@@ -12,6 +12,8 @@ import {
   PACKAGES_TITLE,
   QUESTIONS_TITLE,
   createApp,
+  postTeacher,
+  renderCheck,
   esc,
   initialState,
   renderHeader,
@@ -254,6 +256,137 @@ test("a question opens its answer and lights its boxes, which stay lit while wal
   html = root.innerHTML;
   assert.ok(html.includes("No function or class in the code As-Built read is part of this answer."));
   assert.equal(html.includes("ov-lit"), false);
+});
+
+// A root whose form fields read from `fields`, so a click can send what the user typed.
+function formRoot(fields) {
+  const made = fakeRoot();
+  made.root.querySelector = (sel) => {
+    const name = sel.match(/name="([^"]+)"/)?.[1];
+    return name in fields ? { value: fields[name] } : null;
+  };
+  return made;
+}
+
+test("explain and teach-back send the question, style and words, and draw what comes back", async () => {
+  const data = samplePythonData();
+  const fields = { style: "pseudocode", teach_back: "  run() reads API_KEY  " };
+  const { root, click } = formRoot(fields);
+  const sent = [];
+  const replies = {
+    explain: { source: "curriculum", lesson: "Step 1 <b>", analogy: "", check_question: "Where?" },
+    teach_back: { source: "curriculum", verdict: "not_checked", what_the_code_does: "It reads API_KEY.",
+                  you_named: ["reads environment variable API_KEY"], what_to_add: [] },
+  };
+  createApp(root, data, sampleTeach(), async (body) => (sent.push(body), replies[body.action]));
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  click({ "data-action": "explain", "data-question": "secrets" });
+  assert.ok(root.innerHTML.includes("Working on it"));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(root.innerHTML.includes("Step 1 &lt;b&gt;"));
+  assert.ok(root.innerHTML.includes("Written by As-Built from what it read in your code."));
+  click({ "data-action": "teach-back", "data-question": "secrets" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(sent, [
+    { question_id: "secrets", action: "explain", style: "pseudocode" },
+    { question_id: "secrets", action: "teach_back", student_text: "run() reads API_KEY" },
+  ]);
+  assert.ok(root.innerHTML.includes("can't tell whether your explanation is right"));
+  assert.ok(root.innerHTML.includes("run() reads API_KEY"), "the typed words stay in the box");
+
+  fields.teach_back = "   ";
+  click({ "data-action": "teach-back", "data-question": "secrets" });
+  assert.equal(sent.length, 2, "nothing is sent for an empty explanation");
+  assert.ok(root.innerHTML.includes("write your explanation first"));
+});
+
+test("offline teach-back never shows a verdict; a model's verdict names who judged it", () => {
+  const offline = renderCheck({ verdict: "not_checked", what_the_code_does: "x", you_named: ["F"], what_to_add: ["G"] });
+  assert.match(offline, /can't tell whether your explanation is right/);
+  assert.doesNotMatch(offline, /got these facts right|judged|correct|Spot on/i);
+  assert.ok(offline.includes("Facts you named:") && offline.includes("Facts you didn&#39;t mention:"));
+  // An unknown verdict is treated as unchecked, never as a pass.
+  assert.match(renderCheck({ verdict: "perfect", what_the_code_does: "x" }), /can't tell/);
+  const model = renderCheck({ source: "model", verdict: "needs_review", what_you_nailed: [], what_to_fix: ["reads <K>"],
+                              what_to_add: [], coach_reply: "Close.", what_the_code_does: "x" });
+  assert.ok(model.includes("Your AI model judged something wrong or missing."));
+  assert.ok(model.includes("As-Built did not check its wording."));
+  assert.ok(model.includes("reads &lt;K&gt;"));
+  assert.match(renderCheck({ error: "<boom>" }), /Could not check this: &lt;boom&gt;/);
+});
+
+test("overlapping teacher requests never leave an answer stuck, and a double click sends once", async () => {
+  const data = samplePythonData();
+  const { root, click } = formRoot({ style: "analogy", teach_back: "it reads API_KEY" });
+  const waiting = [];
+  createApp(root, data, sampleTeach(), (body) => new Promise((resolve) => waiting.push({ body, resolve })));
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  click({ "data-action": "explain", "data-question": "secrets" });
+  click({ "data-action": "explain", "data-question": "secrets" });
+  click({ "data-action": "teach-back", "data-question": "secrets" });
+  assert.deepEqual(waiting.map((w) => w.body.action), ["explain", "teach_back"], "the second Explain is not sent");
+  // Replies in the opposite order to the requests.
+  waiting[1].resolve({ source: "curriculum", verdict: "not_checked", what_the_code_does: "It reads API_KEY." });
+  await new Promise((r) => setTimeout(r, 0));
+  waiting[0].resolve({ source: "curriculum", lesson: "The lesson." });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(root.innerHTML.includes("The lesson."));
+  assert.ok(root.innerHTML.includes("can't tell whether your explanation is right"));
+  assert.equal(root.innerHTML.includes("Working on it"), false);
+  assert.equal(root.innerHTML.includes("Checking…"), false);
+});
+
+test("what the user typed and chose survives leaving the question and coming back", () => {
+  const data = samplePythonData();
+  const fields = { style: "pro", teach_back: "my <own> words" };
+  const { root, click } = formRoot(fields);
+  createApp(root, data, sampleTeach(), async () => ({}));
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  click({ "data-action": "select-question", "data-question": "libraries" }); // leaving saves secrets' form
+  fields.style = "analogy";
+  fields.teach_back = "";
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  assert.ok(root.innerHTML.includes('<option value="pro" selected>'));
+  assert.ok(root.innerHTML.includes("my &lt;own&gt; words</textarea>"));
+});
+
+test("postTeacher sends same-site JSON and turns every failure into a plain error", async () => {
+  const real = globalThis.fetch;
+  const calls = [];
+  const reply = (status, body) => async (url, opts) => {
+    calls.push({ url, opts });
+    return { ok: status < 400, status, json: async () => (body instanceof Error ? Promise.reject(body) : body) };
+  };
+  try {
+    globalThis.fetch = reply(200, { lesson: "ok" });
+    assert.deepEqual(await postTeacher({ action: "explain" }), { lesson: "ok" });
+    assert.equal(calls[0].url, "/teacher");
+    assert.equal(calls[0].opts.headers["Content-Type"], "application/json");
+    globalThis.fetch = reply(400, { error: "unknown question" });
+    assert.deepEqual(await postTeacher({}), { error: "unknown question" });
+    globalThis.fetch = reply(500, new Error("not json"));
+    assert.deepEqual(await postTeacher({}), { error: "Server returned HTTP 500" });
+    globalThis.fetch = reply(403, { error: { nested: true } });
+    assert.deepEqual(await postTeacher({}), { error: "Server returned HTTP 403" });
+    globalThis.fetch = reply(200, "a string");
+    assert.deepEqual(await postTeacher({}), { error: "the server sent no answer" });
+    globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+    assert.deepEqual(await postTeacher({}), { error: "Failed to fetch" });
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("a verdict shows only when the model judged it; anything else reads as unchecked", () => {
+  for (const result of [
+    { source: "curriculum", verdict: "solid", what_the_code_does: "x" },
+    { source: "model", verdict: "constructor", what_the_code_does: "x" },
+    { source: "model", verdict: "toString", what_the_code_does: "x" },
+  ]) {
+    const html = renderCheck(result);
+    assert.match(html, /can't tell whether your explanation is right/, JSON.stringify(result));
+    assert.doesNotMatch(html, /judged|function/, JSON.stringify(result));
+  }
 });
 
 test("no questions packet draws no panel, and a failed one says so", () => {
@@ -520,7 +653,9 @@ test("asbuilt DIR on a React project lists an unrendered component under no path
 test("asbuilt DIR shows the questions you'll be asked, and one lights its function", { timeout: 60_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "asbuilt-questions-"));
   writeFileSync(join(dir, "run.py"), 'import os\n\ndef main():\n    return os.environ.get("API_KEY")\n\nif __name__ == "__main__":\n    main()\n');
-  const run = spawn("uv", ["run", "-q", "asbuilt", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal });
+  const offline = { ...process.env };
+  delete offline.ASBUILT_MODEL; // the default: no model is ever called
+  const run = spawn("uv", ["run", "-q", "asbuilt", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal, env: offline });
   let err = "";
   run.stderr.on("data", (part) => (err += part));
   const address = new Promise((resolve, reject) => {
@@ -546,6 +681,16 @@ test("asbuilt DIR shows the questions you'll be asked, and one lights its functi
     const card = page.locator('.ov-fn-card.ov-lit[data-box-id="run.py:main:3"]');
     await card.waitFor();
     assert.ok((await page.locator(".ov-answer").innerText()).includes("API_KEY"));
+    await page.locator('[data-action="explain"]').click();
+    await page.locator(".ov-lesson").waitFor();
+    assert.ok((await page.locator(".ov-lesson").innerText()).includes("Written by As-Built"));
+    await page.locator("#ov-teach-back").fill("main does not read API_KEY at all");
+    await page.locator('[data-action="teach-back"]').click();
+    const check = page.locator('.ov-check[data-verdict="not_checked"]');
+    await check.waitFor();
+    const said = await check.innerText();
+    assert.ok(said.includes("can't tell whether your explanation is right"), said);
+    assert.doesNotMatch(said, /got these facts right|Spot on|correct/i);
     await page.locator('[data-action="back"]').click();
     assert.equal(await page.locator('[data-question="secrets"]').getAttribute("aria-pressed"), "false");
     assert.deepEqual(errors, []);

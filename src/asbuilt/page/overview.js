@@ -545,8 +545,89 @@ export function renderQuestions(teach, state = {}) {
   </aside>`;
 }
 
+export const STYLES = [
+  ["analogy", "With an everyday comparison"],
+  ["visual", "As a walk across the chart"],
+  ["pseudocode", "As numbered steps"],
+  ["pro", "For an engineer"],
+];
+
+const strings = (items) => list(items).filter((x) => typeof x === "string");
+
+function bullets(title, items) {
+  const rows = strings(items);
+  return rows.length ? `<p><strong>${esc(title)}</strong></p><ul>${rows.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+}
+
+// Who wrote these words: As-Built from the parsed code, or the user's AI model (which As-Built did not check).
+function sourceLine(result) {
+  return result?.source === "model"
+    ? `<p class="ov-card-meta">Written by your AI model from As-Built's facts. As-Built did not check its wording.</p>`
+    : `<p class="ov-card-meta">Written by As-Built from what it read in your code.</p>`;
+}
+
+/** The lesson `explain` returned, or the error that stopped it. */
+export function renderLesson(result) {
+  if (!result) return "";
+  if (result.error) return `<p class="ov-error" role="alert">Could not explain this: ${esc(result.error)}</p>`;
+  if (result.pending) return `<p class="ov-card-meta" role="status">Working on it…</p>`;
+  return `<div class="ov-lesson">
+    ${sourceLine(result)}
+    <p>${esc(result.lesson)}</p>
+    ${result.analogy ? `<p><em>${esc(result.analogy)}</em></p>` : ""}
+    ${result.check_question ? `<p><strong>Try explaining it back:</strong> ${esc(result.check_question)}</p>` : ""}
+  </div>`;
+}
+
+const VERDICT_TEXT = {
+  solid: "Your AI model judged every fact you gave as right.",
+  partial: "Your AI model judged what you said as right, with some facts left out.",
+  needs_review: "Your AI model judged something wrong or missing. Look again at the facts below.",
+};
+
+/** A teach-back result. Offline (`not_checked`) it never says right or wrong: it shows what the code does. */
+export function renderCheck(result) {
+  if (!result) return "";
+  if (result.error) return `<p class="ov-error" role="alert">Could not check this: ${esc(result.error)}</p>`;
+  if (result.pending) return `<p class="ov-card-meta" role="status">Checking…</p>`;
+  // Only a model's judgement is ever shown as a verdict; anything else reads as unchecked, never as a pass.
+  if (result.source !== "model" || !Object.hasOwn(VERDICT_TEXT, result.verdict)) {
+    return `<div class="ov-check" data-verdict="not_checked">
+      <p><strong>As-Built can't tell whether your explanation is right.</strong> It can show you what your code does, so compare your words with this:</p>
+      <p class="ov-answer">${esc(result.what_the_code_does)}</p>
+      ${bullets("Facts you named:", result.you_named)}
+      ${bullets("Facts you didn't mention:", result.what_to_add)}
+    </div>`;
+  }
+  return `<div class="ov-check" data-verdict="${esc(result.verdict)}">
+    ${sourceLine(result)}
+    <p><strong>${esc(VERDICT_TEXT[result.verdict])}</strong></p>
+    ${bullets("You got these facts right:", result.what_you_nailed)}
+    ${bullets("Check these again:", result.what_to_fix)}
+    ${bullets("You left these out:", result.what_to_add)}
+    ${result.coach_reply ? `<p>${esc(result.coach_reply)}</p>` : ""}
+    <p class="ov-card-meta">What the code does: ${esc(result.what_the_code_does)}</p>
+  </div>`;
+}
+
+// The explain and teach-back controls for question `q`, with the latest results in `talk`.
+function renderTeacher(q, talk = {}) {
+  return `<section class="ov-teacher" aria-label="Learn this">
+    <h3>Learn this</h3>
+    <label>Explain it <select name="style">${STYLES.map(
+      ([value, label]) => `<option value="${value}"${talk.style === value ? " selected" : ""}>${esc(label)}</option>`
+    ).join("")}</select></label>
+    <button type="button" data-action="explain" data-question="${esc(q.id)}">Explain this</button>
+    ${renderLesson(talk.lesson)}
+    <label for="ov-teach-back">Now explain it in your own words</label>
+    <textarea id="ov-teach-back" name="teach_back" rows="4" maxlength="4000">${esc(talk.text || "")}</textarea>
+    <button type="button" data-action="teach-back" data-question="${esc(q.id)}">Check my explanation</button>
+    ${renderCheck(talk.check)}
+  </section>`;
+}
+
 // One question opened: its plain answer, the idea behind it, and the function cards it points at.
-function renderQuestion(q, boxes) {
+function renderQuestion(q, boxes, talk) {
   const ids = list(q.box_ids).filter((id) => boxes[id]);
   const cards = ids.length
     ? `<h3>Where this is in your code</h3>
@@ -557,14 +638,15 @@ function renderQuestion(q, boxes) {
     <div class="ov-detail-header"><h2>${esc(q.question)}</h2></div>
     <p class="ov-answer">${esc(q.vibe_summary)}</p>
     <p class="ov-concept"><strong>The idea:</strong> ${esc(q.concept)}</p>
+    ${renderTeacher(q, talk)}
     ${cards}
   `;
 }
 
 // Dispatch the main column view according to the current navigation `state`.
-function renderMain(data, state, teach) {
+function renderMain(data, state, teach, talk) {
   const question = state.question && list(teach?.questions).find((q) => q?.id === state.question);
-  if (question) return renderQuestion(question, data?.boxes && typeof data.boxes === "object" ? data.boxes : {});
+  if (question) return renderQuestion(question, data?.boxes && typeof data.boxes === "object" ? data.boxes : {}, talk?.[question.id]);
   const found = sections(data);
   const section = found.find((s) => s.key === state.section);
   if (!section) return `<p class="ov-empty">No components were charted.</p>`;
@@ -606,12 +688,12 @@ export function initialState(data, section = sections(data)[0]?.key ?? null) {
 }
 
 /** Render the full project overview HTML (header, main drill-down view, and packages sidebar) for `data` and `state`. */
-export function renderOverview(data, state = initialState(data), teach = undefined, lit = new Set()) {
+export function renderOverview(data, state = initialState(data), teach = undefined, lit = new Set(), talk = {}) {
   const marked = new Set([...lit].map((id) => esc(id)));
   return light(`
     ${renderHeader(data)}
     <div class="ov-layout">
-      <main class="ov-main">${renderMain(data, state, teach)}</main>
+      <main class="ov-main">${renderMain(data, state, teach, talk)}</main>
       <div class="ov-side">
         ${renderQuestions(teach, state)}
         ${renderPackages(data?.packages, data?.packages_unreadable, data?.packages_read, data?.packages_not_read)}
@@ -634,13 +716,60 @@ export function litBoxes(teach, state) {
   return new Set(list(q?.box_ids));
 }
 
+/** POST one teacher request; resolves to its JSON, or {error} with the server's reason. */
+export async function postTeacher(body) {
+  try {
+    const response = await fetch("/teacher", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const said = await response.json().catch(() => null);
+    if (!response.ok) {
+      const why = typeof said?.error === "string" && said.error ? said.error : `Server returned HTTP ${response.status}`;
+      return { error: why };
+    }
+    return said && typeof said === "object" ? said : { error: "the server sent no answer" };
+  } catch (err) {
+    return { error: String(err?.message || err) };
+  }
+}
+
 /** Mount the interactive overview page into DOM element `root` and wire click navigation over `data`. */
-export function createApp(root, data, teach = undefined) {
+export function createApp(root, data, teach = undefined, post = postTeacher) {
   let state = initialState(data);
   let lit = new Set(); // stays lit after Back, so the boxes are still marked while walking the components
+  const talk = {}; // per question: chosen style, typed text, latest lesson and check
+
+  let shown = null; // the question whose form is on the page now
+
+  const field = (name) => root.querySelector?.(`[name="${name}"]`)?.value;
+
+  // Keep what the user typed and chose before the page is rebuilt, so no redraw loses it.
+  function save() {
+    if (!shown) return;
+    const style = field("style");
+    const text = field("teach_back");
+    talk[shown] = { ...talk[shown], ...(style !== undefined && { style }), ...(text !== undefined && { text }) };
+  }
 
   function draw() {
-    root.innerHTML = renderOverview(data, state, teach, lit);
+    save();
+    root.innerHTML = renderOverview(data, state, teach, lit, talk);
+    shown = state.question;
+  }
+
+  // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
+  // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
+  // A second click while one is out is ignored, so no reply is ever dropped.
+  async function ask(qid, key, body) {
+    save();
+    if (talk[qid]?.[key]?.pending) return;
+    talk[qid] = { ...talk[qid], [key]: { pending: true } };
+    draw();
+    const reply = await post({ question_id: qid, ...body });
+    talk[qid] = { ...talk[qid], [key]: reply };
+    draw();
   }
 
   root.addEventListener("click", (event) => {
@@ -648,6 +777,22 @@ export function createApp(root, data, teach = undefined) {
     if (!target) return;
     const action = target.getAttribute("data-action");
     const value = (name) => target.getAttribute(name);
+    if (action === "explain") {
+      ask(value("data-question"), "lesson", { action: "explain", style: field("style") || "analogy" });
+      return;
+    }
+    if (action === "teach-back") {
+      const text = (field("teach_back") || "").trim();
+      if (!text) {
+        const qid = value("data-question");
+        save();
+        talk[qid] = { ...talk[qid], check: { error: "write your explanation first" } };
+        draw();
+        return;
+      }
+      ask(value("data-question"), "check", { action: "teach_back", student_text: text });
+      return;
+    }
     if (action === "select-question") {
       state = { ...state, question: value("data-question") };
       lit = litBoxes(teach, state);
