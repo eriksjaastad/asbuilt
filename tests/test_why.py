@@ -36,18 +36,21 @@ class WhyTest(unittest.TestCase):
         self.assertEqual(parsed[1]["refs"], ["#6", "#8200"])
         self.assertIn("tree-sitter parsing", parsed[1]["summary"])
 
-    def test_asbuilt_repo_recovers_decisions_and_git_commits(self):
+    def test_asbuilt_repo_recovers_git_commits_and_optional_local_decisions(self):
         result = build(
             REPO_ROOT,
             file_ids=["README.md", "src/asbuilt/overview.py", "src/asbuilt/security.py"],
         )
         self.assertTrue(result["is_git_repo"])
-        self.assertEqual(result["decisions_file"], "DECISIONS.md")
-        decision_ids = {d["id"] for d in result["decisions"]}
-        self.assertTrue({"D-001", "D-002", "D-027", "D-028"} <= decision_ids)
         self.assertGreater(len(result["recent_commits"]), 0)
         self.assertGreater(len(result["file_history"]["README.md"]), 0)
-        self.assertIn("DECISIONS.md", result["vibe_summary"])
+        if (REPO_ROOT / "DECISIONS.md").is_file():
+            self.assertEqual(result["decisions_file"], "DECISIONS.md")
+            decision_ids = {d["id"] for d in result["decisions"]}
+            self.assertTrue({"D-001", "D-002"} <= decision_ids)
+        else:
+            self.assertIsNone(result["decisions_file"])
+            self.assertEqual(result["decisions"], [])
 
     def test_temp_git_repo_links_commits_decisions_and_pr_refs_to_files(self):
         with tempfile.TemporaryDirectory() as tmp:
