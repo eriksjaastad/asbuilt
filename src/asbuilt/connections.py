@@ -36,14 +36,19 @@ class Mock:
     """A stand-in that never calls out. Its reply is no notes, so nothing is invented."""
 
     def __call__(self, prompt):
+        """Return an empty notes JSON payload without making any external call."""
         return '{"notes": []}'
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every HTTP redirect so an Authorization header never follows a redirect to another host."""
+
     def redirect_request(self, *args):
+        """Return None to stop urllib from following any redirect."""
         return None  # a redirect must not carry the key to another host
 
 
+# Open `req` with redirects disabled so the API key stays on the original request host.
 def _open(req, timeout):
     return urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout)
 
@@ -52,9 +57,11 @@ class OpenRouter:
     """One chat completion. The key stays in the header of this call and nowhere else."""
 
     def __init__(self, opener=None, timeout=60, model=MODEL):
+        """Store the URL opener, timeout in seconds, and OpenRouter model identifier."""
         self.opener, self.timeout, self.model = opener, timeout, model
 
     def __call__(self, prompt):
+        """Send `prompt` to OpenRouter using OPENROUTER_API_KEY and return the reply text, or raise ConnectionFailed."""
         key = os.environ.get(KEY_NAME) or ""
         if not key:
             raise ConnectionFailed(f"{KEY_NAME} is not set.")

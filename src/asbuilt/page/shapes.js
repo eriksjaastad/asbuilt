@@ -8,6 +8,7 @@ export const MARKS = {
   dropped: { tag: "dropped", hue: "#B8622C", dash: "9 6", fade: 0.5 },
   changed: { tag: "changed", hue: "#33739F", dash: "2 5", fade: 1 },
 };
+/** Look up the visual cue (`{ tag, hue, dash, fade }`) for comparison mark `mark`, or undefined. */
 export const cueOf = (mark) => (typeof mark === "string" && Object.hasOwn(MARKS, mark) ? MARKS[mark] : undefined);
 // The attributes a marked group carries; its paths set no dash or opacity of their own, so they take these.
 export const cued = (cue) => (cue?.dash ? ` stroke-dasharray="${cue.dash}"` : "") + (cue && cue.fade < 1 ? ` opacity="${cue.fade}"` : "");
@@ -21,6 +22,8 @@ export const esc = (s) =>
 // FNV-1a over the id's characters, so neighbouring ids get unrelated seeds. rough.js reads seed 0 as "pick a
 // random one", so a seed is never 0.
 const fnv = (id) => [...id].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619), 2166136261);
+/** Deterministic non-zero rough.js seed derived from box or arrow `id`. */
 export const seedOf = (id) => (fnv(id) >>> 1) + 1;
+/** Convert a rough.js `drawable` into an SVG `<path>` string using generator `gen`. */
 export const drawn = (gen, drawable) =>
   gen.toPaths(drawable).map((p) => `<path d="${p.d}" fill="${p.fill}" stroke="${p.stroke}" stroke-width="${p.strokeWidth}"/>`).join("");

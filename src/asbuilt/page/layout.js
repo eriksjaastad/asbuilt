@@ -4,6 +4,7 @@
 import { LANES, lanes } from "./lanes.js";
 import { ARROW_ROOM, noteOf, PADDING, prepare } from "./prepare.js";
 
+// Extract `asbuilt.mark` (from compare.py) and `asbuilt.badges` (from marks.py) when present on an item.
 const markOf = (item) => (item.asbuilt?.mark === undefined ? {} : { mark: item.asbuilt.mark });
 const badgesOf = (item) => (Array.isArray(item.asbuilt?.badges) ? { badges: item.asbuilt.badges.filter((b) => typeof b === "string") } : {});
 const OPTIONS = {
@@ -68,17 +69,20 @@ const spread = (box) => {
 const PLACEMENT = "elk.layered.nodePlacement.strategy";
 const STRAIGHT = { [PLACEMENT]: "NETWORK_SIMPLEX", "elk.layered.thoroughness": "60" };
 const CENTRED = { [PLACEMENT]: "SIMPLE" };
+// Apply `options` recursively to `box` and every child container while preserving lane rail positioning.
 const setOn = (box, options) => {
   box.layoutOptions = { ...box.layoutOptions, ...options, ...(box.id.startsWith(LANES) ? box.layoutOptions : {}) }; // lanes keep their rails straight
   (box.children ?? []).filter((c) => c.children?.length).forEach((c) => setOn(c, options));
 };
 
+// Clone `prepared`, attach any hidden folding edges, and run one ELK layout pass with `options`.
 const laidOut = (prepared, elk, hidden, options) => {
   const graph = structuredClone(prepared);
   setOn(graph, options);
   return elk.layout({ ...graph, edges: [...(graph.edges ?? []), ...hidden.values()], layoutOptions: { ...OPTIONS, ...options } });
 };
 
+// Iteratively add hidden folding edges until the chart fits within MAX_WIDTH or no more rows can be folded.
 async function narrow(prepared, elk, hidden, options) {
   let [out, room, best, stall] = [null, MAX_WIDTH, Infinity, 0];
   for (let n = 0; n < MAX_LAYOUTS; n++) {
@@ -100,6 +104,7 @@ async function narrow(prepared, elk, hidden, options) {
   return out;
 }
 
+// Fit `prepared` inside MAX_WIDTH, trying STRAIGHT placement first unless `firstWidth` is already over 3x MAX_WIDTH.
 async function fitted(prepared, elk, hidden, firstWidth) {
   // A first layout already far past a laptop never came back inside one with the straight search,
   // and that search was almost all of the time. Go straight to the centred pass.
@@ -174,6 +179,7 @@ async function chart(prepared, elk, hide, parts) {
   return { sound, laid: { width: out.width, height: out.height, boxes, arrows: lines } };
 }
 
+/** Validate `plan` with `prepare()` and lay it out with `elk`, returning `{ width, height, boxes, arrows }`. */
 export async function layout(plan, elk) {
   const prepared = prepare(plan);
   // A knot's two lanes can stand either way round: the plan's way is tried first, then the other.

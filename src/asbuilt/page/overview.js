@@ -43,12 +43,14 @@ const HTML_ENTITIES = {
   "'": "&#39;",
 };
 
+/** Escape arbitrary text for safe interpolation into HTML text and attribute values. */
 export function esc(value) {
   return String(value ?? "")
     .replace(/[\0-\b\v\f\x0E-\x1F\p{Cs}￾￿]/gu, "�")
     .replace(/[&<>"']/g, (ch) => HTML_ENTITIES[ch]);
 }
 
+/** Return trimmed `url` if it begins with `http://` or `https://`, else `""`. */
 export function safeUrl(url) {
   if (typeof url !== "string") return "";
   const trimmed = url.trim();
@@ -56,6 +58,7 @@ export function safeUrl(url) {
   return "";
 }
 
+/** Short human-readable heading for one parser-proven security `fact`. */
 export function titled(fact) {
   if (fact?.kind === "input") return "Reads what a person types";
   if (fact?.kind === "env") {
@@ -73,6 +76,7 @@ export function titled(fact) {
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
+// Map a component group kind to its CSS badge class name.
 function kindClass(kind) {
   if (kind === "commands") return "ov-kind-commands";
   if (kind === "web pages") return "ov-kind-web-pages";
@@ -80,6 +84,7 @@ function kindClass(kind) {
   return "ov-kind-other";
 }
 
+// Format count `n` with singular `one` or plural `many`.
 function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -91,10 +96,12 @@ export function sections(data) {
   );
 }
 
+// Resolve the relative source file path that owns `member`.
 function fileOf(member, boxes) {
   return boxes[member.id]?.file || member.file || String(member.id).split(":")[0];
 }
 
+// Group a list of component or no-path `members` by their owning source file in insertion order.
 function byFile(members, boxes) {
   const grouped = new Map();
   for (const member of members) {
@@ -105,6 +112,7 @@ function byFile(members, boxes) {
   return [...grouped.entries()];
 }
 
+// Render an `.ov-notice` banner listing `items` under `title`, or `""` when `items` is empty.
 function notice(title, items, role = "status") {
   return items.length
     ? `<div class="ov-notice" role="${role}"><strong>${esc(title)} (${items.length}):</strong><ul class="ov-detail-list">${items
@@ -113,6 +121,7 @@ function notice(title, items, role = "status") {
     : "";
 }
 
+/** Render the project overview header with counts and notices for any unread, skipped, or unproven items. */
 export function renderHeader(data) {
   const found = sections(data);
   const boxes = data?.boxes && typeof data.boxes === "object" ? data.boxes : {};
@@ -149,6 +158,7 @@ export function renderHeader(data) {
   `;
 }
 
+/** Render the sidebar listing declared project packages, their registry links, and any unreadable manifests. */
 export function renderPackages(packages, unreadable = [], read = [], notRead = []) {
   const items = list(packages);
   const missed = list(unreadable);
@@ -202,6 +212,7 @@ export function renderPackages(packages, unreadable = [], read = [], notRead = [
   `;
 }
 
+/** Render one function or class detail card (`box`) with its lines, reachability reason, badges, notes, calls, and source. */
 export function renderFunctionCard(box, allBoxes = {}, extraMeta = "") {
   if (!box || typeof box !== "object") return "";
   const lines =
@@ -289,6 +300,7 @@ export function renderFunctionCard(box, allBoxes = {}, extraMeta = "") {
   `;
 }
 
+// Render the breadcrumb bar with a Back button and `trail` HTML.
 function back(trail) {
   return `
     <div class="ov-breadcrumb">
@@ -298,6 +310,7 @@ function back(trail) {
   `;
 }
 
+// Build the tab descriptors (component groups, shared helpers, and no-path definitions) for a language `info`.
 function tabsOf(info) {
   return [
     ...list(info.groups).map((g) => ({
@@ -316,6 +329,7 @@ function tabsOf(info) {
   ];
 }
 
+// Human-readable label for a tab identifier (`shared`, `no_path_found`, or `group:<kind>`).
 function tabLabel(tab) {
   if (tab === "shared") return "Shared helpers";
   if (tab === "no_path_found") return NO_PATH_LABEL;
@@ -323,6 +337,7 @@ function tabLabel(tab) {
   return KIND_LABELS[kind] || kind;
 }
 
+// Render the Python / JavaScript language switcher when a project has components in both languages.
 function renderSwitcher(found, section) {
   return found.length > 1
     ? `<nav class="ov-tabs" aria-label="Languages">${found
@@ -351,6 +366,7 @@ function renderGroups(found, section) {
   return `${renderSwitcher(found, section)}<div class="ov-grid">${cards}</div>`;
 }
 
+// Render the horizontal group navigation tabs above an opened group view.
 function renderTabs(found, section, state) {
   return `${renderSwitcher(found, section)}
     <nav class="ov-tabs" aria-label="Component groups">
@@ -366,6 +382,7 @@ function renderTabs(found, section, state) {
   `;
 }
 
+// Render a single component's file grid, or the function cards inside one opened `state.file`.
 function renderComponent(comp, boxes, state) {
   const members = list(comp.members);
   const files = byFile(members, boxes);
@@ -411,6 +428,7 @@ function renderComponent(comp, boxes, state) {
   `;
 }
 
+// Render the function cards inside one shared-helper file `item` with the components that reach each member.
 function renderShared(item, boxes) {
   const cards = list(item.members)
     .map((member) => {
@@ -437,6 +455,7 @@ function renderShared(item, boxes) {
   `;
 }
 
+// Render the definitions with no static call path from a detected entry point, grouped by file.
 function renderNoPath(info, boxes) {
   const files = byFile(list(info.no_path_found), boxes);
   const intro = `
@@ -467,6 +486,7 @@ function renderNoPath(info, boxes) {
   return `${intro}${body}`;
 }
 
+// Render the component cards belonging to one group `kind` (`commands`, `web pages`, `scripts`, or `other`).
 function renderGroup(info, boxes, kind) {
   const comps = new Map(list(info.components).map((c) => [c.name, c]));
   const group = list(info.groups).find((g) => g.kind === kind);
@@ -500,6 +520,7 @@ function renderGroup(info, boxes, kind) {
   return cards ? `<div class="ov-grid">${cards}</div>` : `<p class="ov-empty">No components in this group.</p>`;
 }
 
+// Dispatch the main column view according to the current navigation `state`.
 function renderMain(data, state) {
   const found = sections(data);
   const section = found.find((s) => s.key === state.section);
@@ -536,10 +557,12 @@ function renderMain(data, state) {
   return `${tabs}${renderGroup(info, boxes, String(state.tab).replace(/^group:/, ""))}`;
 }
 
+/** Build the default top-level navigation state for `data` (selecting the first available language section). */
 export function initialState(data, section = sections(data)[0]?.key ?? null) {
   return { section, tab: null, component: null, shared: null, file: null };
 }
 
+/** Render the full project overview HTML (header, main drill-down view, and packages sidebar) for `data` and `state`. */
 export function renderOverview(data, state = initialState(data)) {
   return `
     ${renderHeader(data)}
@@ -550,6 +573,7 @@ export function renderOverview(data, state = initialState(data)) {
   `;
 }
 
+/** Mount the interactive overview page into DOM element `root` and wire click navigation over `data`. */
 export function createApp(root, data) {
   let state = initialState(data);
 
@@ -586,6 +610,7 @@ export function createApp(root, data) {
   draw();
 }
 
+/** Fetch `/overview.json` from the local server and mount the overview app into `root`. */
 export async function boot(root) {
   try {
     const response = await fetch("/overview.json", { cache: "no-store" });

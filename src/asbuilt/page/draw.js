@@ -10,12 +10,14 @@ import { cued, cueOf, drawn, esc, INK, MARKS, seedOf } from "./shapes.js";
 
 const WASH = "rgba(170,158,135,0.20)";
 const PAPER = "#F9F5EB"; // the page background in index.html
+// Build an SVG turbulence + displacement `<filter>` element for the hand-drawn wash and ink layers.
 const filter = (id, freq, scale, seed, w, h) =>
   `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}">` +
   `<feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="2" seed="${seed}" result="n"/>` +
   `<feDisplacementMap in="SourceGraphic" in2="n" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/></filter>`;
 
 const LEGEND = 34; // the legend row's height, under the chart
+// Render the comparison legend row ("as planned", "new", "dropped", "changed") at vertical position `y`.
 const legend = (y) =>
   [["as planned", { hue: INK, dash: "", fade: 1 }], ...Object.values(MARKS).map((c) => [c.tag, c])].map(([word, c], i) => {
     const x = 10 + 120 * i;
@@ -23,6 +25,7 @@ const legend = (y) =>
       `<text x="${x + 34}" y="${y + 4}" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="${c.hue}">${word}</text>`;
   }).join("");
 
+/** Turn laid-out `{ width, height, boxes, arrows }` from `layout()` into a complete ink-and-wash `<svg>` string. */
 export function draw(laid, gen) {
   const marked = [...laid.boxes, ...laid.arrows].some((x) => cueOf(x.mark));
   const w = marked ? Math.max(laid.width, 120 * 4) : laid.width; // wide enough for the legend's four entries

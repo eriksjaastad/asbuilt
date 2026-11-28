@@ -1,24 +1,28 @@
 # As-Built
 
-Draw the plan for a program before it is built, then compare it with what was actually built.
+A code-teaching and technical-ownership tool for vibe coders and solo developers building with AI agents.
 
-In construction, the *as-built drawings* record what really got built, kept next to the
-original plans. As-Built does the same for code:
+When an agent writes your app, it is easy to end up with a working project you cannot explain. As-Built teaches you how your own code works so you have real technical ownership and can confidently answer questions about what was built, how data moves through it, and why it is safe.
 
-1. **Plan.** An agent drafts a flowchart of the program before any code exists. You reshape
-   it by talking to the agent in your terminal, and the page in your browser redraws as the
-   chart changes.
-2. **As built.** Once the code exists, the chart is rebuilt from the code itself and compared
-   with the plan, with a note on why each part changed.
-3. **Walkthrough (later version).** Follow the path data takes through the program, with the
-   lines it passes through highlighted.
+In construction, the *as-built drawings* record what really got built, kept next to the original plans. As-Built does the same for software across three stages:
 
-Status: the first view works. `asbuilt` draws a plan file as a hand-inked flowchart in your
-browser and redraws it each time you save the file, and it can draw a planned chart and a built one
-as one chart, marked. It can also chart one Python file, or the Python files in one folder, and open a function's code
-beside the chart.
-JavaScript and TypeScript have a separate first-slice reader, described below.
-An agent drafting the plan and the note on why each part changed come later.
+1. **Before code exists (Plan & Pseudocode view).** View and reshape your project before anything is built, as a hand-inked flowchart and plain-English pseudocode walkthrough of what each part will do. You adjust the plan with your agent, and the page in your browser redraws as the chart changes.
+2. **After code exists (What got built, what does what & how it compares).** Once code exists, the chart is built directly from parsing your Python and JavaScript/TypeScript code—never an AI guess—showing components, files, functions, declared packages, and how the finished code compares with the original plan.
+3. **Critical areas & security explained (Login data, keys, network, files).** Highlights critical paths—such as how login data, API keys, environment settings, user input, file writes, and external network or model requests are handled—and explains how that data moves and why the implementation is secure or where a risk exists.
+
+### Two Modes, Learning Styles & Visual Code Review
+
+Asking an AI in a chat window to explain your repo dumps a wall of text that isn't structured to teach—especially if you are dyslexic or learn visually. As-Built teaches through **visuals, real-world analogies, and step-by-step stories** that you can tailor to how you learn:
+
+- **Vibe Coder Mode (Plain):** For builders who want the big picture in everyday words, visuals, and analogies—what goes in, what each part reaches, what comes back, and how sensitive data is handled—without needing to read raw syntax.
+- **Pro Mode (Expert):** For developers who want exact code signatures, parser-proven call and import rules, and line-level security facts beside the source code.
+- **Visual Code Review (on your schedule):** Vibe coders don't know how to read a dry `git diff`, making it easy to click "Accept All" without knowing what the agent changed. As-Built turns code review into a visual lesson whenever you're ready to review—showing what changed on the chart (`new`, `changed`, `dropped`), what someone would ask you about it, and teaching you about the updated parts without interrupting your building flow.
+
+### In-Code Documentation (Leading by Example & Opt-In Code Docs)
+
+As-Built documents its own codebase thoroughly to lead by example. For solo developers, a planned opt-in feature will ask if you would like As-Built's explanations written directly into your undocumented code as comments and docstrings—without ever modifying your existing comments or docstrings.
+
+Status: the first views work today. `asbuilt` opens a project folder as a component overview, draws a plan file as a hand-inked flowchart in your browser (redrawing each time you save), and compares a planned chart with a built one. It charts Python files and folders as well as JavaScript and TypeScript projects, marks proven work and security facts in Plain and Expert sentences, and opens a function's source code beside the chart. The interactive pseudocode planning walkthrough, deeper critical-path security tracing, and opt-in in-code docstring writing come next.
 
 ## Install and open your project (one line)
 

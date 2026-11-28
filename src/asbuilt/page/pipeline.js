@@ -6,6 +6,7 @@ const isBox = (box) => box !== null && typeof box === "object" && !Array.isArray
 const childrenOf = (box) => (Array.isArray(box?.children) ? box.children.filter(isBox) : []);
 const edgesOf = (box) => (Array.isArray(box?.edges) ? box.edges.filter(isBox) : []);
 
+// Index `plan` into `{ parent, kids, edges }` maps for outward reachability traversal.
 const index = (plan) => {
   const [parent, kids, edges] = [new Map(), new Map(), []];
   const walk = (box, from) => {
@@ -20,6 +21,7 @@ const index = (plan) => {
   return { parent, kids, edges };
 };
 
+// Strip a trailing slash or `:line` suffix from `id` so a focused definition survives line-number shifts.
 const stable = (id) => {
   if (typeof id !== "string") return "";
   const bare = id.endsWith("/") ? id.slice(0, -1) : id;
@@ -48,6 +50,7 @@ export function resolveFocus(plan, focus) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+// The set of box ids reached outward from `start` (including its descendants and enclosing ancestor boxes).
 const reached = ({ parent, kids, edges }, start) => {
   const next = new Map();
   for (const edge of edges) {
@@ -72,6 +75,7 @@ const reached = ({ parent, kids, edges }, start) => {
   return keep;
 };
 
+// Recursively copy `box`, keeping only boxes and arrows whose endpoints are in `keep`.
 const copy = (box, keep) => {
   if (!isBox(box) || !keep.has(box.id)) return null;
   const children = childrenOf(box).map((child) => copy(child, keep)).filter(Boolean);

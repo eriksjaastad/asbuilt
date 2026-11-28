@@ -54,6 +54,7 @@ SKIP = _SKIP_DIRS | {"test", "__tests__", "vendor", "coverage"}
 
 
 def _walk(node, nested=False):
+    """Yield `node` and its named descendants; skip nested function/class bodies unless `nested=True`."""
     todo = [node] if node is not None else []
     while todo:
         cur = todo.pop()
@@ -68,10 +69,12 @@ def _walk(node, nested=False):
 
 
 def _word(node):
+    """The decoded UTF-8 text of `node`, or `""` when `node` is None."""
     return node.text.decode() if node is not None else ""
 
 
 def _pattern(node):
+    """All identifier names bound inside a parameter, destructuring, or assignment target `node`."""
     # Looking only inside a binding target avoids mistaking its value for a name.
     names, todo = [], [node] if node is not None else []
     while todo:
@@ -104,6 +107,7 @@ def _pattern(node):
 
 
 def _bindings(root):
+    """Names declared in `root`'s own scope (functions, classes, variable declarators, catch, for-in)."""
     fields = {
         "variable_declarator": "name",
         "catch_clause": "parameter",
@@ -119,6 +123,7 @@ def _bindings(root):
 
 
 def _assigned(root):
+    """All identifier names written to anywhere under `root`, including inside nested functions."""
     # Any write makes that spelling unsafe as a module target, even in a nested body.
     kinds = {
         "assignment_expression": "left",
@@ -135,6 +140,7 @@ def _assigned(root):
 
 
 def _is_module_exports(node):
+    """True when `node` is the member expression `module.exports`."""
     return (
         node is not None
         and node.type == "member_expression"
@@ -144,6 +150,7 @@ def _is_module_exports(node):
 
 
 def _cjs_names(root):
+    """Map exported names to module-scope keys for a single top-level `module.exports = ...` assignment."""
     # Whitelist: Node's exports are what module.exports holds when loading ends, so
     # only a file that names module/exports once, in one top-level
     # module.exports = <identifier | function or class | {a, b: c}>, proves them.
@@ -202,6 +209,7 @@ def _cjs_names(root):
 
 
 def _cjs_boxes(expr, outer, found):
+    """Append top-level functions or classes assigned to `module.exports` or `exports.<name>` onto `found`."""
     # Functions assigned through module.exports or exports are drawn as boxes; their
     # dotted keys are never module-scope names, and _cjs_names decides exports.
     left = expr.child_by_field_name("left")
@@ -249,6 +257,7 @@ _WRAPPERS = {"react": {"memo", "forwardRef"}, "vue": {"defineComponent"}}
 
 
 def _wrapper_paths(root):
+    """Proven component wrapper callee tuples (e.g. `memo`, `React.forwardRef`, `defineComponent`) imported in `root`."""
     # A wrapper is proved only by a unique, never-written import binding, so a
     # local function spelled memo (which may discard its argument) is no wrapper.
     imports = _imports(root)
@@ -269,6 +278,7 @@ def _wrapper_paths(root):
 
 
 def _unwrap_expr(node):
+    """Strip parentheses and TypeScript type-assertion wrappers (`!`, `as`, `satisfies`) from `node`."""
     while node is not None and node.type in {
         "parenthesized_expression",
         "non_null_expression",
@@ -280,6 +290,7 @@ def _unwrap_expr(node):
 
 
 def _wrapper_callee(node):
+    """The identifier and property chain of `node` as a tuple (e.g. `("React", "memo")`), or None."""
     attrs = []
     cur = _unwrap_expr(node)
     while cur is not None and cur.type == "member_expression":
@@ -295,6 +306,7 @@ def _wrapper_callee(node):
 
 
 def _unwrap_component(node, wrappers):
+    """Return `(target, wrapped)` for a function/class or a component wrapped in `wrappers` (e.g. `React.memo(fn)`)."""
     node = _unwrap_expr(node)
     if node is None:
         return None, False
@@ -316,6 +328,7 @@ def _unwrap_component(node, wrappers):
 
 
 def _default_stem(file_name):
+    """A valid JS identifier stem derived from `file_name` for an anonymous default export, or `"default"`."""
     if not file_name:
         return "default"
     stem = Path(file_name).stem
@@ -329,6 +342,7 @@ def _default_stem(file_name):
 
 
 def _definitions(root, file_name=""):
+    """Top-level functions, classes, and component definitions in `root`, plus `{export_name: key}`."""
     # Each entry is (label, node, outer, key). The key is the module-scope name a
     # bare call can reach; a CommonJS property or an anonymous default has none, so
     # its key holds a dot and only an import through exports can reach it.
@@ -458,6 +472,7 @@ def _definitions(root, file_name=""):
 
 
 def _imports(root):
+    """ES-module runtime imports in `root` as `(specifier, {local_name: exported_name})` pairs."""
     found = []
     for stmt in root.named_children:
         if stmt.type != "import_statement" or any(
@@ -491,6 +506,7 @@ def _imports(root):
 
 
 def _require_spec(node):
+    """The unescaped string specifier of a static `require("...")` call `node`, or None."""
     if node is None or node.type != "call_expression":
         return None
     func = node.child_by_field_name("function")
@@ -513,6 +529,7 @@ def _require_spec(node):
 
 
 def _cjs_imports(root):
+    """Top-level CommonJS `require("...")` imports in `root` as `(specifier, {local_name: exported_name})` pairs."""
     found = []
     for stmt in root.named_children:
         if stmt.type == "expression_statement" and len(stmt.named_children) == 1:
@@ -551,6 +568,7 @@ def _cjs_imports(root):
 
 
 def _tree(suffix, source):
+    """Parse `source` bytes with the tree-sitter grammar for `suffix`, masking literal `&` inside JSX text/attributes."""
     parser = PARSERS[suffix]
     root = parser.parse(source).root_node
     if root.has_error and b"&" in source and suffix != ".ts":
@@ -628,6 +646,7 @@ _AXIOS_REQUESTS = frozenset(
 
 
 def _axios_request(attrs):
+    """True when `attrs` on an axios module or client performs an HTTP request (`axios(...)` or an HTTP verb)."""
     # attrs follow the axios module or an axios.create() client: axios(...) or a verb.
     return attrs == () or (len(attrs) == 1 and attrs[0] in _AXIOS_REQUESTS)
 
@@ -665,6 +684,7 @@ _TYPE_NODES = frozenset(
 
 
 def _unwrap(node):
+    """Strip parentheses and TypeScript non-null assertions (`!`) from `node`."""
     while node is not None and node.type in {
         "parenthesized_expression",
         "non_null_expression",
@@ -674,6 +694,7 @@ def _unwrap(node):
 
 
 def _member_chain(node):
+    """Unwind a chain of `.property` member expressions into `(root_node, (prop1, prop2, ...))`."""
     attrs = []
     cur = _unwrap(node)
     while cur is not None and cur.type == "member_expression":
@@ -687,6 +708,7 @@ def _member_chain(node):
 
 
 def _resolve_mark_path(node, scope, dynamic):
+    """Resolve `node` in `scope` to a mark path tuple (`('global', ...)`, `('module', ...)`, `('client', ...)`), or None."""
     root, attrs = _member_chain(node)
     if root is None:
         return None
@@ -709,6 +731,7 @@ def _resolve_mark_path(node, scope, dynamic):
 
 
 def _client_kind(expr, scope, dynamic):
+    """Return `'model'`, `'xhr'`, or `'axios'` when `expr` constructs a known SDK/HTTP client, else None."""
     expr = _unwrap(expr)
     if expr is None:
         return None
@@ -731,6 +754,7 @@ def _client_kind(expr, scope, dynamic):
 
 
 def _mark_scope(root, imports, counts, assigned, dynamic):
+    """Build the module-level mark scope mapping each uniquely bound import or client variable to its target."""
     scope = dict.fromkeys(set(counts) | set(assigned), None)
     for spec, bindings in imports:
         mod = _KNOWN_MODULES.get(spec)
@@ -768,6 +792,7 @@ def _mark_scope(root, imports, counts, assigned, dynamic):
 
 
 def _hoisted_bindings(body):
+    """All `var` and function declaration names hoisted to the enclosing function scope of `body`."""
     names = []
     todo = [body] if body is not None else []
     while todo:
@@ -789,6 +814,7 @@ def _hoisted_bindings(body):
 
 
 def _block_statements(block):
+    """The direct statements inside `block` (unwrapping `switch_case` / `switch_default` bodies for a `switch_body`)."""
     # A switch body is one lexical scope; its declarations sit inside the cases.
     if block.type != "switch_body":
         return list(block.named_children)
@@ -801,6 +827,7 @@ def _block_statements(block):
 
 
 def _lexical_names(stmts):
+    """Names declared by `let`, `const`, function declarations, or class declarations in `stmts`."""
     names = []
     for stmt in stmts:
         if stmt.type == "lexical_declaration":
@@ -865,6 +892,7 @@ def _free_writes(root):
 
 
 def _env_write_target(node, scope, dynamic):
+    """True when `node` is `process.env` or `import.meta.env` (or a property on it) as the target of a write or delete."""
     # process.env.X = v and delete process.env.X change the environment; neither
     # reads it. A compound assignment (+=) does read, so it is not passed here.
     node = _unwrap(node)
@@ -879,6 +907,7 @@ def _env_write_target(node, scope, dynamic):
 
 
 def _on_mark_call(node, scope, dynamic, add):
+    """Record work marks (`env`, `input`, `writes`, `calls out`, `model`) proven by call expression `node`."""
     path = _resolve_mark_path(node.child_by_field_name("function"), scope, dynamic)
     if path is None:
         return
@@ -929,6 +958,7 @@ def _on_mark_call(node, scope, dynamic, add):
 
 
 def _on_mark_new(node, scope, dynamic, add):
+    """Record work marks (`calls out` for `new WebSocket`, `model` for LLM SDK constructors) on `new` expression `node`."""
     path = _resolve_mark_path(node.child_by_field_name("constructor"), scope, dynamic)
     if path is None:
         return
@@ -939,6 +969,7 @@ def _on_mark_new(node, scope, dynamic, add):
 
 
 def _on_mark_assign(node, scope, dynamic, add):
+    """Record a `writes` mark when `node` assigns to `document.cookie`."""
     path = _resolve_mark_path(node.child_by_field_name("left"), scope, dynamic)
     if path == ("global", "document", "cookie"):
         add("writes")
@@ -970,6 +1001,7 @@ def _reads_stdin(node):
 
 
 def _on_mark_ref(node, scope, dynamic, add, details=None):
+    """Record `env` or `input` marks for references to `process.env`, `import.meta.env`, `process.argv`, or `process.stdin`."""
     path = _resolve_mark_path(node, scope, dynamic)
     if path in _ENV_BASES:
         add("env")
@@ -987,6 +1019,7 @@ def _on_mark_ref(node, scope, dynamic, add, details=None):
 
 
 def _js_calls(node):
+    """Count all runtime `call_expression` and `new_expression` nodes under `node` (ignoring TypeScript type nodes)."""
     count, todo = 0, [node] if node is not None else []
     while todo:
         cur = todo.pop()
@@ -999,6 +1032,7 @@ def _js_calls(node):
 
 
 def _unwrap_return_expr(node):
+    """Strip parentheses, `await`, and TypeScript type assertions around a return expression."""
     while node is not None and node.type in {
         "parenthesized_expression",
         "await_expression",
@@ -1011,6 +1045,7 @@ def _unwrap_return_expr(node):
 
 
 def _js_passes(node):
+    """True when function `node`'s body is a single return (or expression arrow body) of one call."""
     if node is None or node.type not in FUNCTIONS:
         return False
     body = node.child_by_field_name("body")
@@ -1034,6 +1069,7 @@ def _js_passes(node):
 
 
 def _js_string_literal(node):
+    """The unquoted text of a plain, unescaped JS string literal `node`, or None."""
     node = _unwrap_expr(node)
     if node is None or node.type != "string":
         return None
@@ -1044,6 +1080,7 @@ def _js_string_literal(node):
 
 
 def _env_read_info(node, scope, dynamic):
+    """Return `(env_key, expression_text)` when `node` reads a named environment key, else None."""
     if node.type == "member_expression":
         prop = node.child_by_field_name("property")
         if prop is None or prop.type != "property_identifier":
@@ -1075,6 +1112,7 @@ def _env_read_info(node, scope, dynamic):
 
 
 def _call_security_info(node, scope, dynamic):
+    """Return `(dedup_key, security_entry, plain_sentence)` for network, subprocess, or file-write calls, else None."""
     callee = node.child_by_field_name("function")
     path = _resolve_mark_path(callee, scope, dynamic)
     if path is None:
@@ -1146,6 +1184,7 @@ def _call_security_info(node, scope, dynamic):
 
 
 def _throw_literal_message(node):
+    """The literal string message passed to `throw new Error("...")` or `throw Error("...")`, or None."""
     if node.type != "throw_statement" or not node.named_children:
         return None
     expr = _unwrap_expr(node.named_children[0])
@@ -1165,6 +1204,7 @@ def _throw_literal_message(node):
 
 
 def _throw_caught(node, top):
+    """True when `throw_statement` `node` sits inside a `try` block with a `catch` handler below `top`."""
     cur = node.parent
     while cur is not None and cur != top:
         if cur.type == "try_statement":
@@ -1182,6 +1222,7 @@ def _throw_caught(node, top):
 
 
 def _marks(node, module_scope, dynamic, details=None, security_out=None, plain_out=None):
+    """Return the work marks proven inside `node`, optionally populating `details`, `security_out`, and `plain_out`."""
     found = set()
     add = found.add
     seen_sec = set()
@@ -1411,6 +1452,7 @@ def _marks(node, module_scope, dynamic, details=None, security_out=None, plain_o
 
 
 def _file(name, source):
+    """Parse one JS/TS file's `source` bytes and return `(box, defs, local, exports, imports, counts, assigned)`."""
     try:
         text = source.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
     except UnicodeDecodeError:
@@ -1493,6 +1535,7 @@ def _file(name, source):
 
 
 def _own(path):
+    """True when `path` is a non-test, non-declaration, non-symlink JS/TS source file."""
     return (
         path.suffix in PARSERS
         and not path.name.startswith((".", "test_"))
@@ -1503,6 +1546,7 @@ def _own(path):
 
 
 def _excluded_file_folder(path):
+    """True when a single-file target sits inside a skipped/hidden/dependency directory relative to its project root."""
     # File input has no selected directory: Git, then the outermost package,
     # bounds its project. A dependency's own package.json cannot erase its host.
     file = path.resolve()
@@ -1522,10 +1566,12 @@ def _excluded_file_folder(path):
 
 
 def _has_project_marker(folder):
+    """True when `folder` contains a `.git` entry or a `package.json` file."""
     return (folder / ".git").exists() or (folder / "package.json").is_file()
 
 
 def _excluded_dir_root(path):
+    """True when directory `path` is itself a hidden, dependency, or skipped folder inside a project."""
     folder = path.resolve()
     if folder.name.startswith(".") or folder.name == "node_modules":
         return True
@@ -1537,6 +1583,7 @@ def _excluded_dir_root(path):
 
 
 def _files(path):
+    """Sorted `(relative_posix_path, Path)` pairs for all own-code JS/TS files under `path`, or raise PlanError."""
     if path.is_symlink():
         raise PlanError(f"{path.name}: a symlink is not own source")
     if path.is_dir():
@@ -1580,6 +1627,7 @@ _JSONC_TRAILING_COMMAS = re.compile(r'"(?:\\.|[^"\\])*"|,\s*(?=[}\]])')
 
 
 def _strip_jsonc(text):
+    """Remove `//` and `/* */` comments and trailing commas from JSONC `text` while preserving string literals."""
     no_comments = _JSONC_COMMENTS.sub(
         lambda m: m.group(0) if m.group(0).startswith('"') else " ", text
     )
@@ -1589,6 +1637,7 @@ def _strip_jsonc(text):
 
 
 def _norm_config_path(raw):
+    """Normalize a config path relative to the root folder, returning None if it is absolute or climbs above `..`."""
     norm = posixpath.normpath(raw.replace("\\", "/"))
     if norm.startswith("/") or norm == ".." or norm.startswith("../"):
         return None
@@ -1596,6 +1645,7 @@ def _norm_config_path(raw):
 
 
 def _load_aliases(root_dir):
+    """Read `(base, has_base_url, paths)` from `tsconfig.json` or `jsconfig.json` in `root_dir`, or None."""
     if not root_dir.is_dir():
         return None
     config = next(
@@ -1648,6 +1698,7 @@ def _load_aliases(root_dir):
 
 
 def _resolve_candidates(target, files, dir_only=False, root=None):
+    """Candidate file paths in `files` matching import path `target` (direct extension, TS fallback, or directory index)."""
     # A folder's package.json "main" or "exports" can name a file other than its
     # index, so under a charted root such a folder proves no directory import.
     if not dir_only:
@@ -1675,6 +1726,7 @@ def _resolve_candidates(target, files, dir_only=False, root=None):
 
 
 def _resolve_alias(spec, files, aliases, root=None):
+    """Resolve import specifier `spec` through `tsconfig`/`jsconfig` `paths` or `baseUrl` when unique, else None."""
     base, has_base_url, paths = aliases
     matches = []
     for pattern, targets in paths.items():
@@ -1725,6 +1777,7 @@ def _resolve_alias(spec, files, aliases, root=None):
 
 
 def _nested_config(root, source):
+    """True when a directory between `root` and `source` has its own `tsconfig.json` or `jsconfig.json`."""
     # A tsconfig/jsconfig below the charted root governs its own subtree.
     folder = posixpath.dirname(source)
     while folder:
@@ -1735,6 +1788,7 @@ def _nested_config(root, source):
 
 
 def _module(source, spec, files, aliases=None, root=None):
+    """Resolve import `spec` in `source` to a single charted file key in `files`, or None when ambiguous or external."""
     # files holds every discovered name, parsed or skipped, so a skipped file still
     # counts as the exact match or as a rival candidate; callers check it parsed.
     # root is the charted folder, read for package.json and nested configs.
@@ -1901,6 +1955,7 @@ _SHEBANG_RUNTIMES = ("node", "bun", "deno", "tsx", "ts-node")
 
 
 def _component_kind(hints):
+    """The group kind (`commands`, `web pages`, `scripts`, or `other`) for a JS/TS component from its entry hints."""
     tags = {tag for tag, _ in hints}
     if tags & {_BIN_CMD, _SHEBANG_CMD}:
         return COMMANDS
@@ -1914,6 +1969,7 @@ def _component_kind(hints):
 
 
 def _file_hint(rel):
+    """A component name hint from file path `rel` (using the parent folder name when the file is `index.*`)."""
     path_obj = Path(rel)
     if path_obj.stem == "index" and len(path_obj.parts) >= 2:
         return path_obj.parts[-2]
@@ -1921,6 +1977,7 @@ def _file_hint(rel):
 
 
 def _page_hint(rel):
+    """A component name hint for a framework route file `rel` (`page`, `route`, `index`, or its route folder)."""
     path_obj = Path(rel)
     if path_obj.stem in {"page", "route", "index"} and len(path_obj.parts) >= 2:
         parent = path_obj.parts[-2]
@@ -1930,12 +1987,14 @@ def _page_hint(rel):
 
 
 def _def_hint(rel, ident):
+    """Prefer `ident` as a component name hint unless it is empty or `'default'`, falling back to `_file_hint(rel)`."""
     if not ident or ident == "default":
         return _file_hint(rel)
     return ident
 
 
 def _script_hint(rel, ident):
+    """Prefer the file stem for generic entry function names (`main`, `init`, `run`, `start`, `boot`, `default`)."""
     if not ident or ident in {"main", "init", "run", "start", "boot", "default"}:
         return _file_hint(rel)
     return ident
@@ -1975,6 +2034,7 @@ def _route_rel(file, rel):
 
 
 def _package_bins(path, charted_files):
+    """Return `(found_bins, unproven)` from the nearest `package.json`'s `bin` field matched against `charted_files`."""
     is_dir = path.is_dir()
     root_dir = path.resolve() if is_dir else path.resolve().parent
     pkg_file = None
@@ -2063,6 +2123,7 @@ _SCOPE_NAMES: dict = {}
 
 
 def _scope_names(cur):
+    """Frozenset of identifier names declared in AST scope node `cur` (cached across the current chart pass)."""
     # The cached node is kept with its names: holding it keeps its tree alive, so no later tree
     # can reuse its id while the entry exists.
     key = (cur.id, cur.start_byte, cur.end_byte)
@@ -2105,6 +2166,7 @@ def _bound_between(name, node, top):
 
 
 def _web_bindings(imports, counts, assigned):
+    """Map uniquely bound, never-reassigned web framework import identifiers to `(module, export)`."""
     # Unique, never-written imports of a web framework: ident -> (module, export).
     found = {}
     for spec, bindings in imports:
@@ -2118,6 +2180,7 @@ def _web_bindings(imports, counts, assigned):
 
 
 def _web_path(node, web, top):
+    """Resolve `node` to `(module, attrs...)` when rooted at an unshadowed web framework import in `web`."""
     # (module, attrs...) for a callee rooted at a web import not shadowed by top.
     root, attrs = _member_chain(_unwrap_expr(node))
     if root is None or root.type != "identifier" or _word(root) not in web:
@@ -2128,6 +2191,7 @@ def _web_path(node, web, top):
 
 
 def _app_var_names(root, web, counts, assigned):
+    """Top-level variable names initialized once from a known web framework factory (Express, Fastify, Koa, Hono)."""
     # Top-level apps only: a unique, unwritten const built by a framework factory.
     names = set()
     for outer in root.named_children:
@@ -2155,6 +2219,7 @@ def _app_var_names(root, web, counts, assigned):
 
 
 def _collect_arg_targets(call_node, scope, hidden, top):
+    """Charted box ids passed directly, called inside an inline callback, or rendered as JSX in `call_node`'s arguments."""
     targets = []
 
     def visible(name, at):
@@ -2206,6 +2271,7 @@ def _collect_arg_targets(call_node, scope, hidden, top):
 
 
 def _scan_entry_calls(ast_node, scope, mark_scope, dynamic, web, app_vars, hidden):
+    """Find DOM mounts, HTTP route registrations, DOM event listeners, and their wired targets inside `ast_node`."""
     dom_mounts = []
     http_routes = []
     dom_listeners = []
@@ -2916,6 +2982,7 @@ def find_components(
 
 
 def main(argv=None):
+    """Exit 0 with the JS/TS plan written to OUT, or exit 2 with one error line and OUT untouched."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

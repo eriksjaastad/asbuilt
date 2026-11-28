@@ -1,3 +1,5 @@
+"""Localhost HTTP server for the live chart page, SSE event stream, and component overview."""
+
 import http.server
 import json
 import sys
@@ -13,7 +15,10 @@ TYPES = {".html": "text/html", ".js": "text/javascript"}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    """Serve only the page's static files, `/events` SSE stream, and `/overview.json` on localhost."""
+
     def do_GET(self):
+        """Route GET requests for `/overview.json`, `/events`, and allowlisted static assets."""
         # The request line as sent: self.path has leading slashes folded away.
         path = self.requestline.split()[1].partition("?")[0]
         if path == "/overview.json":
@@ -37,6 +42,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(file.read_bytes())
 
     def events(self):
+        """Stream newer state messages from the hub as Server-Sent Events with periodic keep-alives."""
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -60,20 +66,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """Say nothing per request: the command line prints the address once."""
 
     def end_headers(self):
+        """Attach `Cache-Control: no-store` so the browser always reads fresh assets and state."""
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
 
 class Server(http.server.ThreadingHTTPServer):
+    """Localhost-bound HTTP server that serves the live chart page and streams plan updates from a Hub."""
+
     daemon_threads = True
 
     def __init__(self, port, hub, keep_alive=15):
+        """Bind to `127.0.0.1:port` and serve the chart page backed by `hub`."""
         self.files = {"/" if n == "index.html" else f"/{n}": PAGE / n for n in FILES}
         self._start(port)
         self.hub, self.keep_alive = hub, keep_alive
         self.overview_json = None
 
     def _start(self, port):
+        """Verify all static page assets exist, refuse port 80, and bind the server to 127.0.0.1."""
         for file in self.files.values():
             if not file.is_file():
                 raise FileNotFoundError(f"{file} is missing from the installed package")

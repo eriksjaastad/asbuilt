@@ -5,6 +5,7 @@ import { layout } from "./layout.js";
 import { esc } from "./shapes.js";
 
 const ERROR = '<pre class="error">';
+/** Format an error message `text` inside an escaped `<pre class="error">` panel. */
 export const panel = (text) => `${ERROR}${esc(text)}</pre>`;
 const NOTE = "Out of date: this is the last good chart, from before the error above.";
 
@@ -18,6 +19,7 @@ export function keepLastGood() {
   };
 }
 
+/** Parse server state JSON `text` and return the drawn SVG string (for `picked` or `state.plan`), or an error panel. */
 export async function render(text, elk, gen, picked = null) {
   try {
     const state = JSON.parse(text);

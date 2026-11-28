@@ -1,3 +1,5 @@
+"""Command-line entry point for `asbuilt`: serve a live plan chart or a folder's component overview."""
+
 import argparse
 import contextlib
 import errno
@@ -38,6 +40,7 @@ For example:
 
 
 def _report_bind_error(port, exc):
+    """Print why the localhost HTTP server could not bind to `port` and return exit code 2."""
     why = exc
     # Taken is usually the default port, which whoever started asbuilt never chose: say what to do.
     if getattr(exc, "errno", None) == errno.EADDRINUSE:

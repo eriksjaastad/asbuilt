@@ -30,6 +30,7 @@ _INPUT = "input"
 
 
 def _dotted(paths):
+    """Join each module path tuple in `paths` with dots for display in LOOKS_FOR."""
     return [".".join(path) for path in paths]
 
 
@@ -50,6 +51,7 @@ LOOKS_FOR = {
 
 
 def _under(path, prefixes):
+    """True when `path` starts with any prefix tuple in `prefixes`."""
     return any(path[: len(prefix)] == prefix for prefix in prefixes)
 
 
@@ -165,6 +167,7 @@ def _pattern(node):
 
 
 def _dots(node):
+    """The identifier tuple inside a dotted_name node."""
     return tuple(c.text.decode() for c in node.named_children if c.type == "identifier")
 
 
@@ -305,10 +308,12 @@ def layer(fn, scope):
 
 
 def _env(path):
+    """True when `path` is under one of the environment-reading targets (`os.environ`, `os.getenv`)."""
     return _under(path, _ENV)
 
 
 def _calls_out(path):
+    """True when `path` is under a network or subprocess call target, excluding exception classes."""
     # Building an exception (`raise http.client.LineTooLong(...)`, `requests.exceptions.HTTPError`)
     # contacts nothing, so a name that reads as an exception class is never a call out.
     last = path[-1] if path else ""
@@ -326,6 +331,7 @@ def _imported(node, scope):
 
 
 def _on_call(node, scope, add):
+    """Record any work marks proven by a single call node."""
     fun = next(iter(node.named_children), None)
     _root, attrs = _chain(fun)
     if attrs and attrs[-1] in _WRITE_METHODS:
@@ -353,6 +359,7 @@ def _on_call(node, scope, add):
 
 
 def _on_name(node, scope, add):
+    """Record an `env` mark when a name or attribute resolves to `os.environ` or `os.getenv`."""
     path = resolve(node, scope)
     if path is not None and path[0] != "builtin" and _env(path):
         add("env")

@@ -1,7 +1,8 @@
-// Code beside the chart. Letters sit above the box in the SVG, so a click is matched by position,
+// Code panel beside the chart. Letters sit above the box in the SVG, so a click is matched by position,
 // and the smallest box under the pointer wins when boxes are nested.
 import { esc } from "./shapes.js";
 
+/** Find the box with `id` anywhere in `plan`'s tree, or return null. */
 export function find(plan, id) {
   const todo = [plan];
   for (const box of todo) {
@@ -29,6 +30,7 @@ export function titled(fact) {
   return "Something to know";
 }
 
+/** Render the side-panel HTML for `box` (title, proven pass-through, plain notes, security facts, model notes, and source). */
 export function html(box) {
   const info = box?.asbuilt;
   if (typeof info?.text !== "string") return "";
@@ -53,6 +55,7 @@ export function html(box) {
   return `<p class="name">${esc(box.labels?.[0]?.text ?? box.id)}</p>${proven}${plain}${security}${model}<pre>${esc(info.text)}</pre>${rest}`;
 }
 
+/** Return the `data-box` id of the smallest SVG box containing the click `event`, or null. */
 export function boxAt(event) {
   const svg = event.target?.closest?.("svg");
   if (!svg?.getScreenCTM()) return null;
