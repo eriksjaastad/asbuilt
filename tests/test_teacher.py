@@ -131,6 +131,13 @@ class TeacherTest(unittest.TestCase):
         with self.assertRaisesRegex(PlanError, "schema"):
             explain(self.packet, "secrets", connection=lambda _p: '{"lesson": "only one key"}')
 
+    def test_the_analogy_lesson_adds_a_picture_instead_of_repeating_the_answer(self):
+        for qid in teach.QUESTION_IDS:
+            question = next(q for q in self.packet["questions"] if q["id"] == qid)
+            lesson = explain(self.packet, qid, style="analogy")["lesson"]
+            self.assertNotIn(question["vibe_summary"], lesson, qid)
+            self.assertEqual("marked functions below" in lesson, bool(question["box_ids"]), qid)
+
     def test_offline_teach_back_never_confirms_even_a_wrong_or_negated_answer(self):
         # Naming a fact is not stating it correctly: each of these names facts and gets it wrong.
         wrong = [

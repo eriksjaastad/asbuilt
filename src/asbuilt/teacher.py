@@ -178,7 +178,7 @@ def _deterministic_check_question(question: dict) -> str:
         items = question.get("items") or []
         if items:
             first = items[0]
-            return f"If the call in {first['box_name']} ({first['span']}) fails or hangs, what happens according to the chart?"
+            return f"If the call in {first['box_name']} ({first['span']}) fails or hangs, what happens next in your code?"
         return "In your own words, what happens when a program has no external network calls?"
     if qid == "data_and_writes":
         return "In your own words, what are the front doors (entry points) of this project, and where does it write files or call an AI model?"
@@ -193,7 +193,14 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
     if style == "pro":
         base_lesson = f"{question['pro_summary']} {question['concept']}"
     elif style == "analogy":
-        base_lesson = f"{analogy} In your code: {question['vibe_summary']}"
+        # The answer is already on the page above the lesson: the lesson adds the picture, not a repeat.
+        drawn = set(packet.get("box_ids") or [])  # only functions the page can draw
+        where = (
+            " The marked functions below are where this happens in your code."
+            if any(i in drawn for i in question.get("box_ids") or [])
+            else ""
+        )
+        base_lesson = f"{analogy}{where}"
     elif style == "pseudocode":
         # No "recorded why" step: nothing ties a decision to this question, and a lesson must not guess one.
         steps = [f"Step 1 (Concept): {question['concept']}", f"Step 2 (In this project): {question['vibe_summary']}"]

@@ -192,6 +192,8 @@ class TeachTest(unittest.TestCase):
         for qid in ("secrets", "network_failures", "architecture"):
             summary = questions[qid]["vibe_summary"]
             self.assertIn("could not be read", summary, qid)
+            self.assertIn("As-Built lists what it skipped", summary, qid)
+            self.assertNotIn("problems list", summary, qid)  # the page has no list by that name
             self.assertNotIn("runs locally", summary, qid)
             self.assertNotIn("Every charted function", summary, qid)
 
@@ -202,6 +204,40 @@ class TeachTest(unittest.TestCase):
                    "boxes": {}, "skipped": []}
         architecture = from_overview(payload)["questions"][-1]
         self.assertNotIn("reachable", architecture["vibe_summary"])
+
+    def test_counts_read_as_plain_english_and_the_libraries_question_promises_no_why(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "app")
+            write_files(root, {
+                "pyproject.toml": '[project]\nname = "app"\ndependencies = ["requests"]\n',
+                "main.py": (
+                    "def save(text):\n    with open('out.txt', 'w') as f:\n        f.write(text)\n\n"
+                    "if __name__ == '__main__':\n    save(input())\n"
+                ),
+            })
+            questions = {q["id"]: q for q in build(root)["questions"]}
+        writes = questions["data_and_writes"]["vibe_summary"]
+        self.assertIn("1 function writes or changes files on disk.", writes)
+        self.assertNotIn("1 functions", writes)
+        libraries = questions["libraries"]
+        self.assertEqual(libraries["question"], "Which libraries does this project use, and what are they for?")
+        # Nothing is installed in this temp project, so no description can be promised.
+        self.assertIn("None is installed here", libraries["vibe_summary"])
+        self.assertNotIn("each one with its makers", libraries["vibe_summary"])
+
+    def test_the_libraries_answer_promises_descriptions_only_for_installed_packages(self):
+        from asbuilt.teach import from_overview
+
+        def answer(summaries):
+            pkgs = [{"name": f"p{i}", "registry": "pypi", "dev": False, "summary": s} for i, s in enumerate(summaries)]
+            payload = {"project": "x", "packages": pkgs, "packages_read": ["pyproject.toml"], "files": [], "boxes": {}}
+            return next(q for q in from_overview(payload)["questions"] if q["id"] == "libraries")["vibe_summary"]
+
+        self.assertIn("each one with its makers' own one-line description", answer(["A", "B"]))
+        some = answer(["A", ""])
+        self.assertIn("for the 1 that are installed here", some)
+        self.assertNotIn("each one with", some)
+        self.assertIn("None is installed here", answer(["", ""]))
 
     def test_cli_prints_json_and_returns_exit_2_on_missing_path(self):
         with tempfile.TemporaryDirectory() as tmp:

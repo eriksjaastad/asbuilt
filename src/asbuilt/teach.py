@@ -13,7 +13,7 @@ Answers the five predictable technical questions people ask a builder about thei
 1. `secrets`: "Where do the secrets and configuration settings live?"
 2. `network_failures`: "What happens when an external network call or command fails?"
 3. `data_and_writes`: "Where does input enter, and where does the program write files or call AI models?"
-4. `libraries`: "Why are these libraries in my project?"
+4. `libraries`: "Which libraries does this project use, and what are they for?"
 5. `architecture`: "How is this project organized, and is there any code nothing reaches?"
 
 No AI model is called here. Every box ID, file path, line span, and fact comes strictly from
@@ -310,17 +310,17 @@ def _data_and_writes_question(payload: dict, boxes: list[dict]) -> dict:
 
     if input_boxes:
         vibe_parts.append(
-            f"{len(input_boxes)} function{'s' if len(input_boxes) != 1 else ''} directly read typed user input."
+            f"{len(input_boxes)} function{'s directly read' if len(input_boxes) != 1 else ' directly reads'} typed user input."
         )
     if write_boxes:
         vibe_parts.append(
-            f"{len(write_boxes)} function{'s' if len(write_boxes) != 1 else ''} write or change files on disk."
+            f"{len(write_boxes)} function{'s write or change' if len(write_boxes) != 1 else ' writes or changes'} files on disk."
         )
     else:
         vibe_parts.append("No functions were proven to open or write files on disk directly.")
     if model_boxes:
         vibe_parts.append(
-            f"{len(model_boxes)} function{'s' if len(model_boxes) != 1 else ''} call an OpenAI or Anthropic AI model SDK."
+            f"{len(model_boxes)} function{'s call' if len(model_boxes) != 1 else ' calls'} an OpenAI or Anthropic AI model SDK."
         )
 
     pro_summary = (
@@ -403,6 +403,17 @@ def _libraries_question(payload: dict) -> dict:
             f"(needed for the app itself to run) and {len(dev)} development/testing tool{'s' if len(dev) != 1 else ''} "
             f"in {', '.join(manifests_read)}."
         )
+        # Descriptions come only from packages installed beside the manifest: say how many have one.
+        described = sum(1 for p in pkgs if p.get("summary"))
+        if described == len(pkgs):
+            vibe_summary += " The Packages panel shows each one with its makers' own one-line description."
+        elif described:
+            vibe_summary += (
+                f" The Packages panel shows the makers' own one-line description for the {described} that are installed here;"
+                " install the rest locally to see theirs."
+            )
+        else:
+            vibe_summary += " None is installed here, so the Packages panel can't show what each one is for until you install them locally."
         if unreadable or not_read:
             vibe_summary += " Note: some manifest entries could not be read and are listed below so nothing is hidden."
 
@@ -415,7 +426,7 @@ def _libraries_question(payload: dict) -> dict:
 
     return {
         "id": "libraries",
-        "question": "Why are these libraries in my project?",
+        "question": "Which libraries does this project use, and what are they for?",
         "concept": (
             "AI coding agents often install third-party packages so they don't have to reinvent the wheel. "
             "Runtime packages ship inside your working app; dev packages are only used for testing, linting, or building."
@@ -559,7 +570,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
     problems = _safe_problems(payload)
     # An absence ("no network calls") is only as good as what was read: say when it wasn't everything.
     unread = (
-        " Some of the project could not be read, so there may be more than this (see the problems list)."
+        " Some of the project could not be read, so there may be more than this (As-Built lists what it skipped)."
         if problems or payload.get("skipped") or payload.get("not_read") or payload.get("js_error")
         else ""
     )
