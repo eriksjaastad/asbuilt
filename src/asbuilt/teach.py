@@ -401,8 +401,19 @@ def _libraries_question(payload: dict) -> dict:
         vibe_summary = (
             f"Your project declares {len(runtime)} runtime librar{'ies' if len(runtime) != 1 else 'y'} "
             f"(needed for the app itself to run) and {len(dev)} development/testing tool{'s' if len(dev) != 1 else ''} "
-            f"in {', '.join(manifests_read)}. The Packages panel lists each one with what its own makers say it is for."
+            f"in {', '.join(manifests_read)}."
         )
+        # Descriptions come only from packages installed beside the manifest: say how many have one.
+        described = sum(1 for p in pkgs if p.get("summary"))
+        if described == len(pkgs):
+            vibe_summary += " The Packages panel shows each one with its makers' own one-line description."
+        elif described:
+            vibe_summary += (
+                f" The Packages panel shows the makers' own one-line description for the {described} that are installed here;"
+                " install the rest locally to see theirs."
+            )
+        else:
+            vibe_summary += " None is installed here, so the Packages panel can't show what each one is for until you install them locally."
         if unreadable or not_read:
             vibe_summary += " Note: some manifest entries could not be read and are listed below so nothing is hidden."
 
