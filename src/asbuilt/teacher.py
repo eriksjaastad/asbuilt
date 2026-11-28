@@ -193,7 +193,9 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
     if style == "pro":
         base_lesson = f"{question['pro_summary']} {question['concept']}"
     elif style == "analogy":
-        base_lesson = f"{analogy} In your code: {question['vibe_summary']}"
+        # The answer is already on the page above the lesson: the lesson adds the picture, not a repeat.
+        where = " The marked functions below are where this happens in your code." if question.get("box_ids") else ""
+        base_lesson = f"{analogy}{where}"
     elif style == "pseudocode":
         # No "recorded why" step: nothing ties a decision to this question, and a lesson must not guess one.
         steps = [f"Step 1 (Concept): {question['concept']}", f"Step 2 (In this project): {question['vibe_summary']}"]

@@ -10,11 +10,13 @@ import {
   NO_PATH_HINT,
   NO_PATH_LABEL,
   PACKAGES_TITLE,
+  CARDS_SHOWN,
   QUESTIONS_TITLE,
   createApp,
   modeStore,
   postTeacher,
   renderCheck,
+  renderLesson,
   esc,
   initialState,
   renderHeader,
@@ -433,6 +435,30 @@ test("the remembered mode survives storage that throws or is missing", () => {
     if (real) Object.defineProperty(globalThis, "localStorage", real);
     else delete globalThis.localStorage;
   }
+});
+
+test("a lesson and a check never print the same words twice", () => {
+  const lesson = renderLesson({ source: "curriculum", lesson: "A courier across town. More.", analogy: "A courier across town." });
+  assert.equal(lesson.split("A courier across town.").length - 1, 1);
+  const answer = "It reads API_KEY.";
+  const check = renderCheck({ verdict: "not_checked", what_the_code_does: answer }, answer);
+  assert.ok(check.includes("Compare your words with the answer above."));
+  assert.equal(check.includes(answer), false);
+  const pro = renderCheck({ verdict: "not_checked", what_the_code_does: answer }, "1 env touch");
+  assert.ok(pro.includes(answer), "a different answer on the page still gets the code's words");
+});
+
+test("a question pointing at many functions shows the first few and says how many are marked", () => {
+  const data = samplePythonData();
+  const teach = sampleTeach();
+  const many = Array.from({ length: CARDS_SHOWN + 3 }, (_, i) => `f.py:f${i}:${i + 1}`);
+  for (const id of many) data.boxes[id] = { id, file: "f.py", name: `f${id.split(":")[1]}()`, lines: [1, 2] };
+  teach.questions[0].box_ids = [...many, many[0]];
+  const { root, click } = fakeRoot();
+  createApp(root, data, teach, async () => ({}), { get: () => "vibe", set() {} });
+  click({ "data-action": "select-question", "data-question": "secrets" });
+  assert.equal(root.innerHTML.split('class="ov-fn-card ov-lit"').length - 1, CARDS_SHOWN);
+  assert.ok(root.innerHTML.includes(`Showing ${CARDS_SHOWN} of ${CARDS_SHOWN + 3}. All ${CARDS_SHOWN + 3} stay marked`));
 });
 
 test("no questions packet draws no panel, and a failed one says so", () => {

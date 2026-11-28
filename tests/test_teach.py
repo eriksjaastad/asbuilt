@@ -203,6 +203,24 @@ class TeachTest(unittest.TestCase):
         architecture = from_overview(payload)["questions"][-1]
         self.assertNotIn("reachable", architecture["vibe_summary"])
 
+    def test_counts_read_as_plain_english_and_the_libraries_question_promises_no_why(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "app")
+            write_files(root, {
+                "pyproject.toml": '[project]\nname = "app"\ndependencies = ["requests"]\n',
+                "main.py": (
+                    "def save(text):\n    with open('out.txt', 'w') as f:\n        f.write(text)\n\n"
+                    "if __name__ == '__main__':\n    save(input())\n"
+                ),
+            })
+            questions = {q["id"]: q for q in build(root)["questions"]}
+        writes = questions["data_and_writes"]["vibe_summary"]
+        self.assertIn("1 function writes or changes files on disk.", writes)
+        self.assertNotIn("1 functions", writes)
+        libraries = questions["libraries"]
+        self.assertEqual(libraries["question"], "Which libraries does this project use, and what are they for?")
+        self.assertIn("Packages panel", libraries["vibe_summary"])
+
     def test_cli_prints_json_and_returns_exit_2_on_missing_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "simple")

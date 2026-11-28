@@ -521,6 +521,7 @@ function renderGroup(info, boxes, kind) {
 }
 
 export const QUESTIONS_TITLE = "Questions you'll be asked";
+export const CARDS_SHOWN = 12; // a question can point at dozens of functions; more than this buries the answer
 export const MODES = [
   ["vibe", "Vibe coder"],
   ["pro", "Pro"],
@@ -606,7 +607,7 @@ export function renderLesson(result) {
   return `<div class="ov-lesson">
     ${sourceLine(result)}
     <p>${esc(result.lesson)}</p>
-    ${result.analogy ? `<p><em>${esc(result.analogy)}</em></p>` : ""}
+    ${result.analogy && !String(result.lesson).includes(result.analogy) ? `<p><em>${esc(result.analogy)}</em></p>` : ""}
     ${result.check_question ? `<p><strong>Try explaining it back:</strong> ${esc(result.check_question)}</p>` : ""}
   </div>`;
 }
@@ -618,15 +619,20 @@ const VERDICT_TEXT = {
 };
 
 /** A teach-back result. Offline (`not_checked`) it never says right or wrong: it shows what the code does. */
-export function renderCheck(result) {
+export function renderCheck(result, answer = "") {
+  // The question's answer is often already on the page: point at it rather than print it twice.
+  const codeDoes = (text) =>
+    text && text === answer
+      ? `<p>Compare your words with the answer above.</p>`
+      : `<p class="ov-answer">${esc(text)}</p>`;
   if (!result) return "";
   if (result.error) return `<p class="ov-error" role="alert">Could not check this: ${esc(result.error)}</p>`;
   if (result.pending) return `<p class="ov-card-meta" role="status">Checking…</p>`;
   // Only a model's judgement is ever shown as a verdict; anything else reads as unchecked, never as a pass.
   if (result.source !== "model" || !Object.hasOwn(VERDICT_TEXT, result.verdict)) {
     return `<div class="ov-check" data-verdict="not_checked">
-      <p><strong>As-Built can't tell whether your explanation is right.</strong> It can show you what your code does, so compare your words with this:</p>
-      <p class="ov-answer">${esc(result.what_the_code_does)}</p>
+      <p><strong>As-Built can't tell whether your explanation is right.</strong> It can show you what your code does.</p>
+      ${codeDoes(result.what_the_code_does)}
       ${bullets("Facts you named:", result.you_named)}
       ${bullets("Facts you didn't mention:", result.what_to_add)}
     </div>`;
@@ -643,7 +649,7 @@ export function renderCheck(result) {
 }
 
 // The explain and teach-back controls for question `q`, with the latest results in `talk`.
-function renderTeacher(q, talk = {}, mode = "vibe") {
+function renderTeacher(q, talk = {}, mode = "vibe", answer = "") {
   const style = talk.style || (mode === "pro" ? "pro" : "analogy");
   return `<section class="ov-teacher" aria-label="Learn this">
     <h3>Learn this</h3>
@@ -655,17 +661,23 @@ function renderTeacher(q, talk = {}, mode = "vibe") {
     <label for="ov-teach-back">Now explain it in your own words</label>
     <textarea id="ov-teach-back" name="teach_back" rows="4" maxlength="4000">${esc(talk.text || "")}</textarea>
     <button type="button" data-action="teach-back" data-question="${esc(q.id)}">Check my explanation</button>
-    ${renderCheck(talk.check)}
+    ${renderCheck(talk.check, answer)}
   </section>`;
 }
 
 // One question opened: its plain answer, the idea behind it, and the function cards it points at.
 function renderQuestion(q, boxes, talk, mode = "vibe") {
-  const ids = list(q.box_ids).filter((id) => boxes[id]);
+  const ids = [...new Set(list(q.box_ids))].filter((id) => boxes[id]);
+  const shownIds = ids.slice(0, CARDS_SHOWN);
+  const more =
+    ids.length > shownIds.length
+      ? `<p class="ov-card-meta">Showing ${shownIds.length} of ${ids.length}. All ${ids.length} stay marked as you walk the components.</p>`
+      : "";
   const cards = ids.length
-    ? `<h3>Where this is in your code</h3>
-       <div class="ov-fn-list">${ids.map((id) => renderFunctionCard(boxes[id], boxes)).join("")}</div>`
+    ? `<h3>Where this is in your code</h3>${more}
+       <div class="ov-fn-list">${shownIds.map((id) => renderFunctionCard(boxes[id], boxes)).join("")}</div>`
     : `<p class="ov-empty">No function or class in the code As-Built read is part of this answer.</p>`;
+  const answer = mode === "pro" ? q.pro_summary || q.vibe_summary : q.vibe_summary;
   return `
     ${back(`<strong>${esc(QUESTIONS_TITLE)}</strong>`)}
     <div class="ov-detail-header"><h2>${esc(q.question)}</h2></div>
@@ -675,7 +687,7 @@ function renderQuestion(q, boxes, talk, mode = "vibe") {
         : `<p class="ov-answer" data-mode="vibe">${esc(q.vibe_summary)}</p>
     <p class="ov-concept"><strong>The idea:</strong> ${esc(q.concept)}</p>`
     }
-    ${renderTeacher(q, talk, mode)}
+    ${renderTeacher(q, talk, mode, answer)}
     ${cards}
   `;
 }
