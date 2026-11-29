@@ -3,110 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>As-Built — Open Your Project in the Browser</title>
   <link rel="icon" href="data:,">
   <style>
 /* __OVERVIEW_STYLES__ */
-
-    #browser-app {
-      max-width: 1440px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 24px 28px 48px;
-    }
-
-    @media (max-width: 960px) {
-      #browser-app {
-        padding: 16px;
-      }
-    }
-
-    .br-picker-bar {
-      background: var(--paper-card);
-      border: 1.5px solid var(--rule-strong);
-      border-radius: 8px;
-      padding: 18px 20px;
-      margin-bottom: 22px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .br-picker-copy {
-      max-width: 68ch;
-    }
-
-    .br-picker-heading {
-      margin: 0 0 4px;
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--ink);
-    }
-
-    .br-picker-sub {
-      margin: 0;
-      font-size: 13.5px;
-      color: var(--ink-muted);
-    }
-
-    .br-picker-note {
-      margin: 6px 0 0;
-      font-size: 12.5px;
-      color: var(--ink-soft);
-    }
-
-    .br-picker-copy a,
-    #repo-share a {
-      color: var(--accent-blue);
-    }
-    .br-pick-btn {
-      appearance: none;
-      font: inherit;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--paper);
-      background: var(--ink);
-      border: 1px solid var(--ink);
-      border-radius: 6px;
-      padding: 10px 18px;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-
-    .br-pick-btn:hover {
-      background: #43413e;
-    }
-
-    .br-pick-btn:disabled {
-      opacity: 0.6;
-      cursor: wait;
-    }
-
-    .br-pick-btn:focus-visible {
-      outline: 2px solid var(--accent-blue);
-      outline-offset: 2px;
-    }
   </style>
 </head>
 <body>
   <main id="browser-app">
     <section class="br-picker-bar" aria-label="Choose local project folder">
-      <div class="br-picker-copy">
-        <p class="br-picker-heading">Open a project folder in your browser</p>
-        <p class="br-picker-sub">Everything runs inside this browser tab. Your code and file names never leave your computer. Once it says ready, you can turn Wi-Fi off and it still works.</p>
-        <p class="br-picker-note">Reads Python, JavaScript and TypeScript on a computer. Phones can't open folders: <a href="./repo.html">chart a public GitHub repository</a> instead. In the browser it doesn't read your git history or your installed packages' descriptions; the installed version does.</p>
+      <div class="br-picker-lead">
+        <svg class="br-picker-illo" viewBox="0 0 88 72" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 18c0-4 2-6 6-6h18l7 8h34c4 0 6 2 6 6l-1 34c0 4-2 6-6 6H14c-4 0-6-2-6-6z" fill="#f3df86"/>
+          <path d="M9 30c22-1 46 1 70-1"/>
+        </svg>
+        <div class="br-picker-copy">
+          <p class="br-picker-heading">Open your project folder</p>
+          <p class="br-picker-sub">Everything runs inside this browser tab. Your code and file names never leave your computer. Once it says ready, you can turn Wi-Fi off and it still works.</p>
+          <p class="br-picker-note">Reads Python, JavaScript and TypeScript on a computer. Phones can't open folders: <a href="./repo.html">chart a public GitHub repository</a> instead. In the browser it doesn't read git history or installed package descriptions; the installed CLI does.</p>
+        </div>
       </div>
-      <div>
+      <div class="br-picker-actions">
         <button id="pick-folder" class="br-pick-btn" type="button">Choose project folder</button>
         <input id="folder-input" type="file" webkitdirectory directory multiple hidden>
         <p id="runtime-status" class="br-picker-note" aria-live="polite">Getting ready…</p>
       </div>
     </section>
     <div id="overview-root">
-      <p class="ov-empty">Choose a Python or JavaScript/TypeScript project folder above to chart its components and see the five questions people ask about your code.</p>
+      <div class="ov-welcome">
+        <p class="ov-welcome-title">Ready to meet your code?</p>
+        <p class="ov-welcome-sub">Pick a Python or JavaScript/TypeScript folder above. As-Built will read your real files and get you ready to answer the five technical questions people ask about an app.</p>
+      </div>
     </div>
   </main>
   <script type="module" src="./browser.js"></script>

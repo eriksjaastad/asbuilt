@@ -1,6 +1,6 @@
-// Project overview page for asBuilt, drawn from /overview.json: each language's components grouped
-// by kind, then a component's files, then a file's functions; shared helpers, definitions with no
-// path from an entry point, the packages the manifests declare, and everything that was not read.
+// Project overview and visual teaching page for asBuilt: draws each language's components,
+// answers the five predictable technical questions on a chalkboard with dual-coded visual
+// diagrams (D-002, D-028), and supports interactive explanations and Feynman teach-back.
 
 export const NO_PATH_LABEL = "No path from an entry point found by asBuilt";
 export const NO_PATH_HINT = "asBuilt found nothing that runs this; worth asking your agent";
@@ -35,6 +35,18 @@ const BADGE_DESCRIPTIONS = {
   model: "calls LLM SDK",
 };
 
+// Hand-drawn inline SVGs matching the Meet Your Code landing page stroke/fill language.
+const QUESTION_SVGS = {
+  secrets: `<svg class="ov-q-icon" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="20" r="9" fill="#f3df86"/><circle cx="15" cy="20" r="2.5" fill="#fbf8f2"/><path d="M25 20h17M36 20v6M41 20v5"/></svg>`,
+  network_failures: `<svg class="ov-q-icon" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="21" r="12" fill="#f1a9a0"/><path d="M20 6h8M24 6v3M24 21l6-4"/><path d="M9 34c9-3 21-3 30 0"/></svg>`,
+  data_and_writes: `<svg class="ov-q-icon" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="18" height="26" rx="2" fill="#a9cff2"/><circle cx="21" cy="20" r="1.4" fill="#2b2925"/><path d="M29 20h12M36 15l5 5-5 5"/></svg>`,
+  libraries: `<svg class="ov-q-icon" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="21" width="15" height="12" rx="2" fill="#bfe3d0"/><rect x="26" y="21" width="15" height="12" rx="2" fill="#f3df86"/><rect x="16" y="7" width="16" height="12" rx="2" fill="#a9cff2"/></svg>`,
+  architecture: `<svg class="ov-q-icon" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="11" rx="2" fill="#dcd0ee"/><rect x="29" y="7" width="14" height="11" rx="2" fill="#a9cff2"/><rect x="17" y="24" width="14" height="11" rx="2" fill="#f3df86"/><path d="M12 18v8h5M36 18v8h-5"/></svg>`,
+};
+
+const BUBBLE_SVG = `<svg viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9c13-1 25-1 34 1 2 0 3 2 3 4l-1 14c0 2-1 4-4 4H23l-8 6 1-6H9c-2 0-3-2-3-4l1-15c0-2 0-4 0-4z" fill="#a9cff2"/><path d="M21 15c1-4 7-4 7 1 0 3-4 3-4 6"/><path d="M24 25v1"/></svg>`;
+const PENCIL_SVG = `<svg viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 32l5-1 23-23-4-4-23 23z" fill="#f1a9a0"/><path d="M30 7l4 4"/><path d="M8 36c9-2 19 1 31-1"/></svg>`;
+
 const HTML_ENTITIES = {
   "&": "&amp;",
   "<": "&lt;",
@@ -46,7 +58,7 @@ const HTML_ENTITIES = {
 /** Escape arbitrary text for safe interpolation into HTML text and attribute values. */
 export function esc(value) {
   return String(value ?? "")
-    .replace(/[\0-\b\v\f\x0E-\x1F\p{Cs}￾￿]/gu, "�")
+    .replace(/[\0-\b\v\f\x0E-\x1F\p{Cs}\uFFFE\uFFFF]/gu, "\uFFFD")
     .replace(/[&<>"']/g, (ch) => HTML_ENTITIES[ch]);
 }
 
@@ -121,7 +133,7 @@ function notice(title, items, role = "status") {
     : "";
 }
 
-/** Render the project overview header with counts and notices for any unread, skipped, or unproven items. */
+/** Render the project overview header with counts and compact notices for any unread, skipped, or unproven items. */
 export function renderHeader(data) {
   const found = sections(data);
   const boxes = data?.boxes && typeof data.boxes === "object" ? data.boxes : {};
@@ -137,6 +149,17 @@ export function renderHeader(data) {
         data.js_error
       )}</div>`
     : "";
+  const notices = [
+    jsError,
+    notice("Files asBuilt could not read", list(data?.not_read), "alert"),
+    ...found.flatMap((s) => [
+      notice(`${s.label}: entry points that reach no charted function`, list(s.info.entries_reaching_nothing)),
+      notice(`${s.label}: entry points asBuilt could not prove`, list(s.info.not_proven)),
+    ]),
+    notice("Skipped", list(data?.skipped)),
+  ]
+    .filter(Boolean)
+    .join("");
   return `
     <header class="ov-header">
       <div class="ov-title-row">
@@ -144,16 +167,7 @@ export function renderHeader(data) {
         <span class="ov-lang-tag">${esc(found.map((s) => s.label).join(" + ") || "No components")}</span>
       </div>
       <p class="ov-summary">${esc(summary.join(" · "))}</p>
-      ${jsError}
-      ${notice("Files asBuilt could not read", list(data?.not_read), "alert")}
-      ${found
-        .map(
-          (s) =>
-            notice(`${s.label}: entry points that reach no charted function`, list(s.info.entries_reaching_nothing)) +
-            notice(`${s.label}: entry points asBuilt could not prove`, list(s.info.not_proven))
-        )
-        .join("")}
-      ${notice("Skipped", list(data?.skipped))}
+      ${notices ? `<div class="ov-notices-row">${notices}</div>` : ""}
     </header>
   `;
 }
@@ -202,7 +216,7 @@ export function renderPackages(packages, unreadable = [], read = [], notRead = [
       )}. The packages it declares are not listed.</div>`
     : "";
   return `
-    <aside class="ov-sidebar" aria-label="${esc(PACKAGES_TITLE)}">
+    <aside class="ov-sidebar ov-packages" aria-label="${esc(PACKAGES_TITLE)}">
       <h2>${esc(PACKAGES_TITLE)} <span class="ov-count">${items.length}</span></h2>
       ${from}
       ${missedHtml}
@@ -212,8 +226,8 @@ export function renderPackages(packages, unreadable = [], read = [], notRead = [
   `;
 }
 
-/** Render one function or class detail card (`box`) with its lines, reachability reason, badges, notes, calls, and source. */
-export function renderFunctionCard(box, allBoxes = {}, extraMeta = "") {
+/** Render one function or class detail card (`box`). In `vibe` mode, hides raw `Expert:` code syntax to keep reading light. */
+export function renderFunctionCard(box, allBoxes = {}, extraMeta = "", mode = "pro") {
   if (!box || typeof box !== "object") return "";
   const lines =
     Array.isArray(box.lines) && box.lines.length === 2 ? `lines ${box.lines[0]}–${box.lines[1]}` : "";
@@ -244,6 +258,12 @@ export function renderFunctionCard(box, allBoxes = {}, extraMeta = "") {
         <p class="ov-security-head">Security: ${plural(secNotes.length, "thing", "things")} to know</p>
         ${secNotes
           .map((note, idx) => {
+            if (mode === "vibe") {
+              return `<div class="ov-security-item">
+                <p><strong>${idx + 1}. ${esc(titled(note.fact))}</strong></p>
+                <p>${esc(note.plain)}</p>
+              </div>`;
+            }
             const expertHtml =
               typeof note.expert === "string" && note.expert
                 ? `<p><strong>Expert:</strong> ${esc(note.expert)}</p>`
@@ -259,8 +279,10 @@ export function renderFunctionCard(box, allBoxes = {}, extraMeta = "") {
     : "";
 
   const calls = list(box.calls);
+  const shownCalls = mode === "vibe" ? calls.slice(0, 4) : calls;
+  const hiddenCalls = calls.length - shownCalls.length;
   const callsHtml = calls.length
-    ? `<div class="ov-calls"><strong>Calls:</strong> ${calls
+    ? `<div class="ov-calls"><strong>Calls:</strong> ${shownCalls
         .map((calleeId) => {
           const target = allBoxes[calleeId];
           const label = target
@@ -270,7 +292,7 @@ export function renderFunctionCard(box, allBoxes = {}, extraMeta = "") {
             : calleeId;
           return `<span class="ov-call-chip mono">${esc(label)}</span>`;
         })
-        .join("")}</div>`
+        .join("")}${hiddenCalls > 0 ? `<span class="ov-call-chip">+${hiddenCalls} more</span>` : ""}</div>`
     : "";
 
   const restHtml = typeof box.rest === "string" && box.rest ? `<p class="ov-rest">${esc(box.rest)}</p>` : "";
@@ -363,7 +385,7 @@ function renderGroups(found, section) {
       `
     )
     .join("");
-  return `${renderSwitcher(found, section)}<div class="ov-grid">${cards}</div>`;
+  return `<h2 class="ov-section-head">Explore the parts of your app</h2>${renderSwitcher(found, section)}<div class="ov-grid">${cards}</div>`;
 }
 
 // Render the horizontal group navigation tabs above an opened group view.
@@ -396,7 +418,7 @@ function renderComponent(comp, boxes, state) {
         <h2 class="mono">${esc(file)}</h2>
         <div class="ov-card-meta">${esc(plural(inFile.length, "function / class", "functions / classes"))} in ${esc(comp.name)}</div>
       </div>
-      <div class="ov-fn-list">${inFile.map((m) => renderFunctionCard(boxes[m.id], boxes, m.why || "")).join("")}</div>
+      <div class="ov-fn-list">${inFile.map((m) => renderFunctionCard(boxes[m.id], boxes, m.why || "", state.mode)).join("")}</div>
     `;
   }
   const ways = list(comp.ways_in);
@@ -429,7 +451,7 @@ function renderComponent(comp, boxes, state) {
 }
 
 // Render the function cards inside one shared-helper file `item` with the components that reach each member.
-function renderShared(item, boxes) {
+function renderShared(item, boxes, mode = "vibe") {
   const cards = list(item.members)
     .map((member) => {
       const reasons = Array.isArray(member.used_by)
@@ -439,7 +461,7 @@ function renderShared(item, boxes) {
               .map(([c, why]) => `${c}: ${why}`)
               .join("; ")
           : "";
-      return renderFunctionCard(boxes[member.id], boxes, reasons);
+      return renderFunctionCard(boxes[member.id], boxes, reasons, mode);
     })
     .join("");
   return `
@@ -456,7 +478,7 @@ function renderShared(item, boxes) {
 }
 
 // Render the definitions with no static call path from a detected entry point, grouped by file.
-function renderNoPath(info, boxes) {
+function renderNoPath(info, boxes, mode = "vibe") {
   const files = byFile(list(info.no_path_found), boxes);
   const intro = `
     <div class="ov-detail-header">
@@ -477,7 +499,7 @@ function renderNoPath(info, boxes) {
                 <span>${esc(file)}</span>
                 <span class="ov-count">${plural(members.length, "item", "items")}</span>
               </h3>
-              <div class="ov-fn-list">${members.map((m) => renderFunctionCard(boxes[m.id], boxes)).join("")}</div>
+              <div class="ov-fn-list">${members.map((m) => renderFunctionCard(boxes[m.id], boxes, "", mode)).join("")}</div>
             </section>
           `
         )
@@ -554,6 +576,37 @@ function renderModes(mode) {
   ).join("")}</div>`;
 }
 
+// Short parser-proven count badge for a question card in the Questions rail, or `""` when counts are absent.
+function questionPill(q) {
+  const c = q?.counts;
+  if (!c || typeof c !== "object") {
+    const keys = list(q?.named_keys);
+    return keys.length ? plural(keys.length, "named key", "named keys") : "";
+  }
+  if (q.id === "secrets") {
+    if (c.named_keys) return plural(c.named_keys, "named key", "named keys");
+    return plural(c.total ?? 0, "env read", "env reads");
+  }
+  if (q.id === "network_failures") {
+    if (!c.total) return "0 outbound calls";
+    return `${c.caught ?? 0} in try · ${c.uncaught ?? 0} open`;
+  }
+  if (q.id === "data_and_writes") {
+    return `${plural(c.entry_components ?? 0, "entry", "entries")} · ${plural(c.write_boxes ?? 0, "write", "writes")}`;
+  }
+  if (q.id === "libraries") {
+    return `${c.runtime ?? 0} runtime · ${c.dev ?? 0} dev`;
+  }
+  if (q.id === "architecture") {
+    return `${plural(c.components ?? 0, "part", "parts")} · ${c.shared_files ?? 0} shared`;
+  }
+  return "";
+}
+
+function questionIcon(id) {
+  return QUESTION_SVGS[id] || QUESTION_SVGS.architecture;
+}
+
 /** The panel of questions a technical person may ask, from `/teach.json` (`teach`), or a notice when it failed. */
 export function renderQuestions(teach, state = {}) {
   if (teach === undefined || teach === null) return "";
@@ -567,13 +620,16 @@ export function renderQuestions(teach, state = {}) {
   return `<aside class="ov-sidebar ov-questions" aria-label="${esc(QUESTIONS_TITLE)}">
     <h2>${esc(QUESTIONS_TITLE)}</h2>
     ${renderModes(state.mode)}
-    <p class="ov-card-meta">What someone technical may ask you, answered from the code As-Built read.</p>
+    <p class="ov-card-meta">Pick a question to see your plain-English answer, visual map, and practice box.</p>
     <ol class="ov-question-list">${items
-      .map(
-        (q) => `<li><button type="button" class="ov-question" data-action="select-question" data-question="${esc(
+      .map((q) => {
+        const pill = questionPill(q);
+        return `<li><button type="button" class="ov-question" data-action="select-question" data-question="${esc(
           q.id
-        )}" aria-pressed="${state.question === q.id ? "true" : "false"}">${esc(q.question)}</button></li>`
-      )
+        )}" aria-pressed="${state.question === q.id ? "true" : "false"}">${questionIcon(q.id)}<span class="ov-q-body"><span class="ov-q-text">${esc(
+          q.question
+        )}</span>${pill ? `<span class="ov-q-pill">${esc(pill)}</span>` : ""}</span></button></li>`;
+      })
       .join("")}</ol>
   </aside>`;
 }
@@ -607,8 +663,8 @@ export function renderLesson(result) {
   return `<div class="ov-lesson">
     ${sourceLine(result)}
     <p>${esc(result.lesson)}</p>
-    ${result.analogy && !String(result.lesson).includes(result.analogy) ? `<p><em>${esc(result.analogy)}</em></p>` : ""}
-    ${result.check_question ? `<p><strong>Try explaining it back:</strong> ${esc(result.check_question)}</p>` : ""}
+    ${result.analogy && !String(result.lesson).includes(result.analogy) ? `<p class="ov-lesson-analogy"><em>${esc(result.analogy)}</em></p>` : ""}
+    ${result.check_question ? `<p class="ov-lesson-prompt"><strong>Try explaining it back:</strong> ${esc(result.check_question)}</p>` : ""}
   </div>`;
 }
 
@@ -648,24 +704,197 @@ export function renderCheck(result, answer = "") {
   </div>`;
 }
 
-// The explain and teach-back controls for question `q`, with the latest results in `talk`.
+// Break a multi-sentence Vibe answer into a bold chalkboard lead + short scannable bullets.
+function renderChalkAnswer(text, mode) {
+  const raw = String(text ?? "");
+  if (mode === "pro") {
+    return `<p class="ov-answer mono" data-mode="pro">${esc(raw)}</p>`;
+  }
+  const sentences = raw
+    .trim()
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/)
+    .filter(Boolean);
+  if (sentences.length <= 1) {
+    return `<p class="ov-answer" data-mode="vibe">${esc(raw)}</p>`;
+  }
+  const [lead, ...rest] = sentences;
+  return `<div class="ov-answer" data-mode="vibe">
+    <p class="ov-ans-lead">${esc(lead)}</p>
+    <ul class="ov-ans-points">${rest.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
+  </div>`;
+}
+
+/** Dual-coded visual diagram / scorecard built strictly from `q`'s parser-proven counts and items (`D-002`). */
+export function renderQuestionVisual(q) {
+  const c = q?.counts;
+  const namedKeys = strings(q?.named_keys);
+
+  if (q?.id === "secrets" && (c || namedKeys.length)) {
+    const total = c?.total ?? namedKeys.length;
+    const dyn = c?.dynamic_keys ?? 0;
+    const chips = namedKeys.length
+      ? `<div class="ov-key-chips">${namedKeys.map((k) => `<span class="ov-key-chip mono">${esc(k)}</span>`).join("")}${
+          dyn ? `<span class="ov-key-chip">+${dyn} dynamic</span>` : ""
+        }</div>`
+      : "";
+    return `<section class="ov-visual-card" aria-label="Visual summary">
+      <h3 class="ov-visual-title">At a glance in your code</h3>
+      <div class="ov-flow-diagram">
+        <div class="ov-flow-step" data-tone="yellow">
+          <span class="ov-stat-label">Computer environment</span>
+          <span class="ov-stat-sub">Lives outside source files (.env / OS)</span>
+        </div>
+        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="ov-flow-step" data-tone="blue">
+          <span class="ov-stat-num">${total}</span>
+          <span class="ov-stat-label">${total === 1 ? "Environment touch" : "Environment touches"}</span>
+          <span class="ov-stat-sub">${plural(namedKeys.length, "named key", "named keys")} found by parsing</span>
+        </div>
+        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="ov-flow-step" data-tone="mint">
+          <span class="ov-stat-num">${list(q.box_ids).length}</span>
+          <span class="ov-stat-label">${list(q.box_ids).length === 1 ? "Function / class" : "Functions / classes"}</span>
+          <span class="ov-stat-sub">Highlighted below</span>
+        </div>
+      </div>
+      ${chips}
+    </section>`;
+  }
+
+  if (q?.id === "network_failures" && c) {
+    const unknownNote = c.unknown_catch
+      ? `<p class="ov-card-meta" style="margin:10px 0 0">${plural(c.unknown_catch, "call has", "calls have")} no static try/catch proof in that function.</p>`
+      : "";
+    return `<section class="ov-visual-card" aria-label="Visual summary">
+      <h3 class="ov-visual-title">At a glance across ${plural(c.total ?? 0, "outbound call", "outbound calls")}</h3>
+      <div class="ov-stat-grid">
+        <div class="ov-stat-tile" data-tone="mint">
+          <span class="ov-stat-num">${c.caught ?? 0}</span>
+          <span class="ov-stat-label">Inside a try block</span>
+          <span class="ov-stat-sub">Safety net catches failures in that function</span>
+        </div>
+        <div class="ov-stat-tile" data-tone="pink">
+          <span class="ov-stat-num">${c.uncaught ?? 0}</span>
+          <span class="ov-stat-label">No local try block</span>
+          <span class="ov-stat-sub">Failure raises an error to whichever caller ran it</span>
+        </div>
+        <div class="ov-stat-tile" data-tone="yellow">
+          <span class="ov-stat-num">${c.no_timeout ?? 0}</span>
+          <span class="ov-stat-label">No timeout proven</span>
+          <span class="ov-stat-sub">Calls that omit a stopwatch or pass None</span>
+        </div>
+      </div>
+      ${unknownNote}
+    </section>`;
+  }
+
+  if (q?.id === "data_and_writes" && c) {
+    return `<section class="ov-visual-card" aria-label="Visual summary">
+      <h3 class="ov-visual-title">How data moves through your app</h3>
+      <div class="ov-flow-diagram">
+        <div class="ov-flow-step" data-tone="blue">
+          <span class="ov-stat-num">${c.entry_components ?? 0}</span>
+          <span class="ov-stat-label">Front doors</span>
+          <span class="ov-stat-sub">Entry components · ${plural(c.input_boxes ?? 0, "typed-input read", "typed-input reads")}</span>
+        </div>
+        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="ov-flow-step" data-tone="mint">
+          <span class="ov-stat-num">${list(q.box_ids).length}</span>
+          <span class="ov-stat-label">Marked functions</span>
+          <span class="ov-stat-sub">Entry roots &amp; side-effect handlers</span>
+        </div>
+        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="ov-flow-step" data-tone="yellow">
+          <span class="ov-stat-num">${(c.write_boxes ?? 0) + (c.model_boxes ?? 0)}</span>
+          <span class="ov-stat-label">Side effects</span>
+          <span class="ov-stat-sub">${plural(c.write_boxes ?? 0, "file write", "file writes")} · ${plural(c.model_boxes ?? 0, "AI model call", "AI model calls")}</span>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  if (q?.id === "libraries" && c) {
+    const pkgs = list(q.items).slice(0, 8);
+    const shelf = pkgs.length
+      ? `<div class="ov-lib-mini-grid">${pkgs
+          .map((p) => {
+            const badge = p.dev ? `<span class="ov-tag-dev">dev</span>` : `<span class="ov-tag-runtime">runtime</span>`;
+            const sum = typeof p.summary === "string" && p.summary.trim() ? `<span class="ov-stat-sub">${esc(p.summary.trim())}</span>` : "";
+            return `<div class="ov-lib-mini"><div class="ov-pkg-top"><strong class="mono">${esc(p.name)}</strong>${badge}</div>${sum}</div>`;
+          })
+          .join("")}</div>`
+      : "";
+    return `<section class="ov-visual-card" aria-label="Visual summary">
+      <h3 class="ov-visual-title">Declared libraries at a glance</h3>
+      <div class="ov-stat-grid">
+        <div class="ov-stat-tile" data-tone="mint">
+          <span class="ov-stat-num">${c.runtime ?? 0}</span>
+          <span class="ov-stat-label">Shipped in the app</span>
+          <span class="ov-stat-sub">Runtime libraries needed while running</span>
+        </div>
+        <div class="ov-stat-tile" data-tone="yellow">
+          <span class="ov-stat-num">${c.dev ?? 0}</span>
+          <span class="ov-stat-label">Workbench tools</span>
+          <span class="ov-stat-sub">Dev, lint, or test-only packages</span>
+        </div>
+      </div>
+      ${shelf}
+    </section>`;
+  }
+
+  if (q?.id === "architecture" && c) {
+    return `<section class="ov-visual-card" aria-label="Visual summary">
+      <h3 class="ov-visual-title">Project map at a glance</h3>
+      <div class="ov-stat-grid">
+        <div class="ov-stat-tile" data-tone="blue">
+          <span class="ov-stat-num">${c.components ?? 0}</span>
+          <span class="ov-stat-label">Main components</span>
+          <span class="ov-stat-sub">Grouped from runnable front doors</span>
+        </div>
+        <div class="ov-stat-tile" data-tone="mint">
+          <span class="ov-stat-num">${c.shared_files ?? 0}</span>
+          <span class="ov-stat-label">Shared helper files</span>
+          <span class="ov-stat-sub">Used by two or more components</span>
+        </div>
+        <div class="ov-stat-tile" data-tone="lavender">
+          <span class="ov-stat-num">${c.unreached_boxes ?? 0}</span>
+          <span class="ov-stat-label">No proven entry path</span>
+          <span class="ov-stat-sub">Worth asking your coding agent about</span>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  return "";
+}
+
+// The explain and teach-back cards for question `q`, side-by-side on desktop and stacked on mobile.
 function renderTeacher(q, talk = {}, mode = "vibe", answer = "") {
   const style = talk.style || (mode === "pro" ? "pro" : "analogy");
   return `<section class="ov-teacher" aria-label="Learn this">
-    <h3>Learn this</h3>
-    <label>Explain it <select name="style">${STYLES.map(
-      ([value, label]) => `<option value="${value}"${style === value ? " selected" : ""}>${esc(label)}</option>`
-    ).join("")}</select></label>
-    <button type="button" data-action="explain" data-question="${esc(q.id)}">Explain this</button>
-    ${renderLesson(talk.lesson)}
-    <label for="ov-teach-back">Now explain it in your own words</label>
-    <textarea id="ov-teach-back" name="teach_back" rows="4" maxlength="4000">${esc(talk.text || "")}</textarea>
-    <button type="button" data-action="teach-back" data-question="${esc(q.id)}">Check my explanation</button>
-    ${renderCheck(talk.check, answer)}
+    <div class="ov-teach-box">
+      <div class="ov-teach-head">${BUBBLE_SVG}<h3>Hear it another way</h3></div>
+      <div class="ov-teach-controls">
+        <label>Explain it <select name="style">${STYLES.map(
+          ([value, label]) => `<option value="${value}"${style === value ? " selected" : ""}>${esc(label)}</option>`
+        ).join("")}</select></label>
+        <button type="button" data-action="explain" data-question="${esc(q.id)}">Explain this</button>
+      </div>
+      ${renderLesson(talk.lesson)}
+    </div>
+    <div class="ov-teach-box">
+      <div class="ov-teach-head">${PENCIL_SVG}<h3>Practice your answer</h3></div>
+      <label for="ov-teach-back">Now explain it in your own words</label>
+      <textarea id="ov-teach-back" name="teach_back" rows="3" maxlength="4000" placeholder="Write 1–2 sentences as if someone just asked you how this part works…">${esc(
+        talk.text || ""
+      )}</textarea>
+      <button type="button" data-action="teach-back" data-question="${esc(q.id)}">Check my explanation</button>
+      ${renderCheck(talk.check, answer)}
+    </div>
   </section>`;
 }
 
-// One question opened: its plain answer, the idea behind it, and the function cards it points at.
+// One question opened: its chalkboard answer, dual-coded visual diagram, concept card, teacher cards, and marked code.
 function renderQuestion(q, boxes, talk, mode = "vibe") {
   const ids = [...new Set(list(q.box_ids))].filter((id) => boxes[id]);
   const shownIds = ids.slice(0, CARDS_SHOWN);
@@ -674,19 +903,24 @@ function renderQuestion(q, boxes, talk, mode = "vibe") {
       ? `<p class="ov-card-meta">Showing ${shownIds.length} of ${ids.length}. All ${ids.length} stay marked as you walk the components.</p>`
       : "";
   const cards = ids.length
-    ? `<h3>Where this is in your code</h3>${more}
-       <div class="ov-fn-list">${shownIds.map((id) => renderFunctionCard(boxes[id], boxes)).join("")}</div>`
+    ? `<h3 class="ov-section-head">Where this is in your code</h3>${more}
+       <div class="ov-fn-list">${shownIds.map((id) => renderFunctionCard(boxes[id], boxes, "", mode)).join("")}</div>`
     : `<p class="ov-empty">No function or class in the code As-Built read is part of this answer.</p>`;
   const answer = mode === "pro" ? q.pro_summary || q.vibe_summary : q.vibe_summary;
+  const conceptHtml =
+    mode === "pro"
+      ? ""
+      : `<div class="ov-concept-card">${questionIcon(q.id)}<p class="ov-concept"><strong>The idea:</strong> ${esc(q.concept)}</p></div>`;
   return `
     ${back(`<strong>${esc(QUESTIONS_TITLE)}</strong>`)}
-    <div class="ov-detail-header"><h2>${esc(q.question)}</h2></div>
-    ${
-      mode === "pro"
-        ? `<p class="ov-answer mono" data-mode="pro">${esc(q.pro_summary || q.vibe_summary)}</p>`
-        : `<p class="ov-answer" data-mode="vibe">${esc(q.vibe_summary)}</p>
-    <p class="ov-concept"><strong>The idea:</strong> ${esc(q.concept)}</p>`
-    }
+    <figure class="ov-board">
+      <p class="ov-board-eyebrow">When someone asks you:</p>
+      <h2>“${esc(q.question)}”</h2>
+      <span class="ov-board-tag">${mode === "pro" ? "Pro summary" : "What your code does"}</span>
+      ${renderChalkAnswer(answer, mode)}
+    </figure>
+    ${renderQuestionVisual(q)}
+    ${conceptHtml}
     ${renderTeacher(q, talk, mode, answer)}
     ${cards}
   `;
@@ -704,7 +938,7 @@ function renderMain(data, state, teach, talk) {
   const comp = state.component && list(info.components).find((c) => c.name === state.component);
   if (comp) return renderComponent(comp, boxes, state);
   const shared = state.shared && list(info.shared).find((s) => (s.file || s.name) === state.shared);
-  if (shared) return renderShared(shared, boxes);
+  if (shared) return renderShared(shared, boxes, state.mode);
   if (!state.tab) return renderGroups(found, section);
   const tabs = `${back(`<strong>${esc(tabLabel(state.tab))}</strong>`)}${renderTabs(found, section, state)}`;
   if (state.tab === "shared") {
@@ -727,7 +961,7 @@ function renderMain(data, state, teach, talk) {
       : `<p class="ov-empty">No helpers shared across multiple components.</p>`;
     return `${tabs}${body}`;
   }
-  if (state.tab === "no_path_found") return `${tabs}${renderNoPath(info, boxes)}`;
+  if (state.tab === "no_path_found") return `${tabs}${renderNoPath(info, boxes, state.mode)}`;
   return `${tabs}${renderGroup(info, boxes, String(state.tab).replace(/^group:/, ""))}`;
 }
 
@@ -736,17 +970,20 @@ export function initialState(data, section = sections(data)[0]?.key ?? null) {
   return { section, tab: null, component: null, shared: null, file: null, question: null, mode: "vibe" };
 }
 
-/** Render the full project overview HTML (header, main drill-down view, and packages sidebar) for `data` and `state`. */
+/** Render the full project overview HTML (header, main drill-down view, questions rail, and packages sidebar). */
 export function renderOverview(data, state = initialState(data), teach = undefined, lit = new Set(), talk = {}) {
   const marked = new Set([...lit].map((id) => esc(id)));
+  const questionsHtml = renderQuestions(teach, state);
+  const layoutAttrs = [
+    questionsHtml ? "" : ' data-no-questions="true"',
+    state?.question ? ' data-question-open="true"' : "",
+  ].join("");
   return light(`
     ${renderHeader(data)}
-    <div class="ov-layout">
+    <div class="ov-layout"${layoutAttrs}>
       <main class="ov-main">${renderMain(data, state, teach, talk)}</main>
-      <div class="ov-side">
-        ${renderQuestions(teach, state)}
-        ${renderPackages(data?.packages, data?.packages_unreadable, data?.packages_read, data?.packages_not_read)}
-      </div>
+      ${questionsHtml}
+      ${renderPackages(data?.packages, data?.packages_unreadable, data?.packages_read, data?.packages_not_read)}
     </div>
   `, marked);
 }
@@ -815,7 +1052,6 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
   }
 
   // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
-  // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
   // A second click while one is out is ignored, so no reply is ever dropped.
   async function ask(qid, key, body) {
     save();
@@ -855,6 +1091,9 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
     } else if (action === "select-question") {
       state = { ...state, question: value("data-question") };
       lit = litBoxes(teach, state);
+      draw();
+      root.scrollIntoView?.({ block: "start" });
+      return;
     } else if (action === "select-section") {
       state = { ...initialState(data, value("data-section")), mode: state.mode };
     } else if (action === "select-tab") {
