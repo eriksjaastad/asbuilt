@@ -65,6 +65,7 @@ try {
     await page.screenshot({ path: join(shots, `try-${tag}.png`) });
     if (tag === "desktop") {
       await page.locator('[data-action="select-question"]', { hasText: "external network call" }).first().click();
+      await page.mouse.move(0, 0);
       await page.waitForTimeout(500);
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.screenshot({ path: join(shots, "teach.png") });

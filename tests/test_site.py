@@ -48,6 +48,19 @@ class SitePages(unittest.TestCase):
         self.assertIn("https://api.github.com", csp("/try/repo.html"))
         self.assertIn("frame-ancestors 'none'", csp("/try/repo.html"))
 
+    def test_every_page_gets_the_security_headers_and_runtime_is_not_cached_forever(self):
+        rules = json.loads((SITE / "vercel.json").read_text(encoding="utf-8"))["headers"]
+
+        def headers(path):
+            return {h["key"]: h["value"] for r in rules if re.fullmatch(r["source"], path) for h in r["headers"]}
+
+        for path in ("/", "/privacy/", "/try/", "/try/repo.html", "/try/runtime/pyodide.asm.wasm"):
+            got = headers(path)
+            for key in ("Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy", "Content-Security-Policy"):
+                self.assertIn(key, got, f"{path} lacks {key}")
+        # Runtime file names carry no version, so a bump must reach returning visitors.
+        self.assertNotIn("immutable", headers("/try/runtime/pyodide.asm.wasm").get("Cache-Control", ""))
+
 
 if __name__ == "__main__":
     unittest.main()
