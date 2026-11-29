@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from meet_your_code import output
-from meet_your_code.plan import parse, read_bytes
+from meet_your_code.plan import KEY, parse, read_bytes
 from meet_your_code.state import PlanError
 
 
@@ -210,9 +210,9 @@ def _mark(key, old, new, ends=None, at=None):
 
 
 def _marked(item, mark):
-    """Return a copy of box or arrow `item` with `asbuilt.mark` set to `mark` and an empty `why`."""
-    prev = item.get("asbuilt") if isinstance(item.get("asbuilt"), dict) else {}
-    return {**item, "asbuilt": {**prev, "mark": mark, "why": ""}}
+    """Return a copy of box or arrow `item` with `meet_your_code.mark` set to `mark` and an empty `why`."""
+    prev = item.get(KEY) if isinstance(item.get(KEY), dict) else {}
+    return {**item, KEY: {**prev, "mark": mark, "why": ""}}
 
 
 def compare(planned, built):

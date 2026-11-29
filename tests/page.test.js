@@ -18,7 +18,7 @@ const plan = (ids) => JSON.stringify({
 // Resolves with the page address once asbuilt prints it; rejects if asbuilt exits first.
 // The test's signal kills it at the test's deadline: a timed-out test is marked failed but keeps running.
 function serve(file, signal) {
-  const run = spawn("uv", ["run", "-q", "asbuilt", file, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal });
+  const run = spawn("uv", ["run", "-q", "meet-your-code", file, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal });
   const address = new Promise((resolve, reject) => {
     let out = "", err = "";
     run.stdout.on("data", (part) => {
@@ -166,7 +166,7 @@ test("clicking a function opens its code beside the chart, which stays put, with
   const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
   const file = join(dir, "plan.json");
   const sentence = "This function calls one other function and returns whatever that returns.";
-  const child = (id, text, proven) => ({ id, labels: [{ text: `${id}()` }], asbuilt: { text, ...(proven ? { proven } : {}) } });
+  const child = (id, text, proven) => ({ id, labels: [{ text: `${id}()` }], meet_your_code: { text, ...(proven ? { proven } : {}) } });
   writeFileSync(file, JSON.stringify({ id: "built", children: [{ id: "t.py", children: [
     child("one", "def one():\n    return other()\n", sentence), child("two", "def two():\n    return 1\n"),
   ] }] }));
@@ -204,7 +204,7 @@ test("clicking a function opens its code beside the chart, which stays put, with
 test("choosing a box hides what its arrows cannot reach, and whole chart brings it back", { timeout: 60_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
   const file = join(dir, "plan.json");
-  const run = { id: "run", labels: [{ text: "run()" }], asbuilt: { text: "def run():\n    pass\n" } };
+  const run = { id: "run", labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
   writeFileSync(file, JSON.stringify({
     id: "root",
     children: [{ id: "tests", children: [run, { id: "report" }] }, { id: "results" }, { id: "aside" }],
@@ -265,7 +265,7 @@ test("a file box offers its pipeline with no code, and choosing it keeps what th
 test("a save that drops the focused box returns the whole chart and hides whole chart", { timeout: 60_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
   const file = join(dir, "plan.json");
-  const run = { id: "run", labels: [{ text: "run()" }], asbuilt: { text: "def run():\n    pass\n" } };
+  const run = { id: "run", labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
   writeFileSync(file, JSON.stringify({
     id: "root",
     children: [run, { id: "kept" }, { id: "aside" }],
@@ -299,7 +299,7 @@ test("a save that only moves the focused box's line keeps the filter on", { time
   const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
   const file = join(dir, "plan.json");
   const plan = (line) => {
-    const run = { id: `a.py:run:${line}`, labels: [{ text: "run()" }], asbuilt: { text: "def run():\n    pass\n" } };
+    const run = { id: `a.py:run:${line}`, labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
     return JSON.stringify({
       id: "root",
       children: [run, { id: "kept" }, { id: "aside" }],
@@ -335,7 +335,7 @@ test("a save that only moves the focused box's line keeps the filter on", { time
 test("closing the code while a filter is on leaves whole chart visible", { timeout: 60_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
   const file = join(dir, "plan.json");
-  const run = { id: "run", labels: [{ text: "run()" }], asbuilt: { text: "def run():\n    pass\n" } };
+  const run = { id: "run", labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
   writeFileSync(file, JSON.stringify({
     id: "root",
     children: [run, { id: "kept" }, { id: "aside" }],
@@ -368,12 +368,12 @@ test("closing the code while a filter is on leaves whole chart visible", { timeo
 test("choosing marks keeps those boxes and the arrows between them, and all brings the chart back", { timeout: 60_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
   const file = join(dir, "plan.json");
-  const badge = (id, badges) => ({ id, labels: [{ text: `${id}()` }], asbuilt: { badges } });
+  const badge = (id, badges) => ({ id, labels: [{ text: `${id}()` }], meet_your_code: { badges } });
   writeFileSync(file, JSON.stringify({
     id: "app",
     children: [{
       id: "a.py",
-      children: [badge("read", ["env"]), badge("post", ["calls out"]), { id: "local", labels: [{ text: "local()" }], asbuilt: { text: "def local():\n    pass\n" } }],
+      children: [badge("read", ["env"]), badge("post", ["calls out"]), { id: "local", labels: [{ text: "local()" }], meet_your_code: { text: "def local():\n    pass\n" } }],
       edges: [
         { id: "uses", sources: ["read"], targets: ["post"] },
         { id: "aside", sources: ["read"], targets: ["local"] },
@@ -453,7 +453,7 @@ test("a mark no box carries is a plain empty chart, not an error over the old on
   const file = join(dir, "plan.json");
   const plan = {
     id: "app",
-    children: [{ id: "read", labels: [{ text: "read()" }], asbuilt: { badges: ["env"], text: "def read():\n    pass\n" } }, { id: "local", labels: [{ text: "local()" }], asbuilt: { text: "def local():\n    pass\n" } }],
+    children: [{ id: "read", labels: [{ text: "read()" }], meet_your_code: { badges: ["env"], text: "def read():\n    pass\n" } }, { id: "local", labels: [{ text: "local()" }], meet_your_code: { text: "def local():\n    pass\n" } }],
     edges: [{ id: "e", sources: ["read"], targets: ["local"] }],
   };
   writeFileSync(file, JSON.stringify(plan));
@@ -503,7 +503,7 @@ test("a bad plan still shows the error while an empty mark is on", { timeout: 60
   const file = join(dir, "plan.json");
   writeFileSync(file, JSON.stringify({
     id: "app",
-    children: [{ id: "read", labels: [{ text: "read()" }], asbuilt: { badges: ["env"] } }],
+    children: [{ id: "read", labels: [{ text: "read()" }], meet_your_code: { badges: ["env"] } }],
   }));
   const { run: server, address } = serve(file, t.signal);
   address.catch(() => {});
@@ -532,7 +532,7 @@ test("a dropped server still says the connection was lost while an empty mark is
   const file = join(dir, "plan.json");
   writeFileSync(file, JSON.stringify({
     id: "app",
-    children: [{ id: "read", labels: [{ text: "read()" }], asbuilt: { badges: ["env"] } }],
+    children: [{ id: "read", labels: [{ text: "read()" }], meet_your_code: { badges: ["env"] } }],
   }));
   const { run: server, address } = serve(file, t.signal);
   address.catch(() => {});
@@ -567,7 +567,7 @@ test("opening a box shows the everyday note and both security sentences", { time
     children: [{
       id: "read",
       labels: [{ text: "read()" }],
-      asbuilt: {
+      meet_your_code: {
         text: "def read():\n    return os.environ.get(KEY_NAME)\n",
         plain: [note],
         security: [{ fact: { kind: "env", how: "read", name: "OPENROUTER_API_KEY" }, plain, expert }],

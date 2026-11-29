@@ -12,7 +12,7 @@ const looks = {
   model: ["openai", "anthropic"],
 };
 
-const badge = (id, badges) => ({ id, asbuilt: { badges } });
+const badge = (id, badges) => ({ id, meet_your_code: { badges } });
 const plan = {
   id: "app",
   children: [{
@@ -93,8 +93,8 @@ test("a file whose top-level code was never checked is not said to lack the mark
   const files = {
     id: "app",
     children: [
-      { id: "top.py", labels: [{ text: "top.py" }], children: [{ id: "f", labels: [{ text: "f()" }], asbuilt: { text: "def f():\n    pass\n" } }] },
-      { id: "env.py", labels: [{ text: "env.py" }], children: [{ id: "g", labels: [{ text: "g()" }], asbuilt: { text: "def g():\n    os.environ['K']\n", badges: ["env"] } }] },
+      { id: "top.py", labels: [{ text: "top.py" }], children: [{ id: "f", labels: [{ text: "f()" }], meet_your_code: { text: "def f():\n    pass\n" } }] },
+      { id: "env.py", labels: [{ text: "env.py" }], children: [{ id: "g", labels: [{ text: "g()" }], meet_your_code: { text: "def g():\n    os.environ['K']\n", badges: ["env"] } }] },
     ],
   };
   const hidden = hiddenBoxes(files, ["env.py", "g"]);
@@ -105,8 +105,8 @@ test("a file whose top-level code was never checked is not said to lack the mark
 });
 
 test("hidden boxes that share a label are told apart by the box that holds them", () => {
-  const run = (id) => ({ id, labels: [{ text: "run()" }], asbuilt: { text: "def run():\n    pass\n" } });
-  const files = { id: "app", children: [{ id: "a.py", children: [run("a")] }, { id: "b.py", children: [run("b"), { id: "solo", labels: [{ text: "solo()" }], asbuilt: { text: "" } }] }] };
+  const run = (id) => ({ id, labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } });
+  const files = { id: "app", children: [{ id: "a.py", children: [run("a")] }, { id: "b.py", children: [run("b"), { id: "solo", labels: [{ text: "solo()" }], meet_your_code: { text: "" } }] }] };
   assert.deepEqual(hiddenBoxes(files, ["a.py", "b.py"]).map((h) => h.name), ["run() in a.py", "run() in b.py", "solo()"]);
   files.children[1].children.push(run("b2"));
   assert.match(showing(["env"], hiddenBoxes(files, ["a.py", "b.py"]), 0, looks), /where Meet Your Code found none of it: run\(\) in a\.py, run\(\) in b\.py \(2\), solo\(\)\./);
@@ -115,7 +115,7 @@ test("hidden boxes that share a label are told apart by the box that holds them"
 test("what asBuilt does not look for is never said to be absent from the code", () => {
   // The shape meet_your_code.built gives this probe: os.popen, aiohttp, f.write, shutil.copy and urllib3
   // are not looked for, so a() to e() carry no mark; g() reads os.getenv.
-  const fn = (id, body, badges) => ({ id, labels: [{ text: `${id}()` }], asbuilt: { text: `def ${id}():\n    ${body}\n`, ...(badges ? { badges } : {}) } });
+  const fn = (id, body, badges) => ({ id, labels: [{ text: `${id}()` }], meet_your_code: { text: `def ${id}():\n    ${body}\n`, ...(badges ? { badges } : {}) } });
   const probe = { id: "app", children: [{ id: "probe.py", labels: [{ text: "probe.py" }], children: [
     fn("a", 'os.popen("ls")'), fn("b", "aiohttp.ClientSession()"), fn("c", 'f.write("hi")'),
     fn("d", 'shutil.copy("x", "y")'), fn("e", "urllib3.PoolManager()"), fn("g", 'os.getenv("K")', ["env"]),

@@ -26,7 +26,7 @@ from meet_your_code import output
 from meet_your_code.built import PASSES, _SKIP_DIRS, _line, _source
 from meet_your_code.compare import check
 from meet_your_code.marks import _ORDER as _MARK_ORDER
-from meet_your_code.plan import read_bytes
+from meet_your_code.plan import BUILT_ID, KEY, read_bytes
 from meet_your_code.security import host_name
 from meet_your_code.state import PlanError
 
@@ -1526,7 +1526,7 @@ def _file(name, source):
             {
                 "id": cid,
                 "labels": [{"text": ident if node.type in CLASSES else f"{ident}()"}],
-                "asbuilt": info,
+                KEY: info,
             }
         )
         if counts[key] <= 1 and def_counts[key] == 1 and key not in assigned:
@@ -1894,7 +1894,7 @@ def chart(path, skipped=None):
             }
         ]
     return {
-        "id": "asbuilt:built",
+        "id": BUILT_ID,
         "children": boxes,
         **({"edges": list(edges.values())} if edges else {}),
     }
@@ -2404,7 +2404,7 @@ def find_components(
             cid = child["id"]
             names[cid] = child["labels"][0]["text"]
             file_of[cid] = rel
-            lines_of[cid] = list(child.get("asbuilt", {}).get("lines", []))
+            lines_of[cid] = list(child.get(KEY, {}).get("lines", []))
             defs_by_file[rel].append(cid)
         for edge in fbox.get("edges", []):
             if not edge.get("labels"):

@@ -1,12 +1,12 @@
 // Lay out an already-parsed plan with ELK (passed in). Returns { width, height, boxes, arrows } in absolute
 // coordinates; refusals come from prepare() and ELK. Read: id, labels[0].text and labels[1].text, width, height, children, edges
-// (and an arrow's labels[0].text), and asbuilt.mark when an item has one (the mark compare writes).
+// (and an arrow's labels[0].text), and meet_your_code.mark when an item has one (the mark compare writes).
 import { LANES, lanes } from "./lanes.js";
 import { ARROW_ROOM, noteOf, PADDING, prepare } from "./prepare.js";
 
-// Extract `asbuilt.mark` (from compare.py) and `asbuilt.badges` (from marks.py) when present on an item.
-const markOf = (item) => (item.asbuilt?.mark === undefined ? {} : { mark: item.asbuilt.mark });
-const badgesOf = (item) => (Array.isArray(item.asbuilt?.badges) ? { badges: item.asbuilt.badges.filter((b) => typeof b === "string") } : {});
+// Extract `meet_your_code.mark` (from compare.py) and `meet_your_code.badges` (from marks.py) when present on an item.
+const markOf = (item) => (item.meet_your_code?.mark === undefined ? {} : { mark: item.meet_your_code.mark });
+const badgesOf = (item) => (Array.isArray(item.meet_your_code?.badges) ? { badges: item.meet_your_code.badges.filter((b) => typeof b === "string") } : {});
 const OPTIONS = {
   "elk.algorithm": "layered",
   "elk.direction": "DOWN",

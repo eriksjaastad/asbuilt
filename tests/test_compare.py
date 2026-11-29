@@ -23,7 +23,7 @@ def box(bid, *kids, labels=None):
 
 def tree(plan):
     return " ".join(
-        f"{kid['id'] or '_'}:{kid['asbuilt']['mark']}{kid['asbuilt']['why']}"
+        f"{kid['id'] or '_'}:{kid['meet_your_code']['mark']}{kid['meet_your_code']['why']}"
         + (f"[{tree(kid)}]" if kid.get("children") else "")
         for kid in plan.get("children", [])
     )
@@ -74,7 +74,7 @@ def items(plan):
     for at in todo:
         todo += at.get("children", [])
         for item in at.get("children", []) + at.get("edges", []):
-            found[item["id"]] = item.get("asbuilt", {}).get("mark")
+            found[item["id"]] = item.get("meet_your_code", {}).get("mark")
     return found
 
 
@@ -231,13 +231,13 @@ class CompareTest(unittest.TestCase):
         ]
         out = compare(planned, built)
         self.assertEqual(
-            [(a["id"], a["asbuilt"]["mark"]) for a in out["edges"]],
+            [(a["id"], a["meet_your_code"]["mark"]) for a in out["edges"]],
             [("shop.py:main:5>load", "planned")],
         )
         built["edges"][0]["labels"] = [{"text": "starts"}]
         marked = compare(planned, built)["edges"]
         self.assertEqual(
-            [(a["id"], a["asbuilt"]["mark"]) for a in marked],
+            [(a["id"], a["meet_your_code"]["mark"]) for a in marked],
             [("shop.py:main:5>load", "changed")],
         )
 
@@ -284,21 +284,21 @@ class CompareTest(unittest.TestCase):
         dropped_meta = {"lines": [9, 10], "plain": "removed"}
         planned_box = {
             **box("shop.py:load", labels=["load()"]),
-            "asbuilt": {"plain": "old"},
+            "meet_your_code": {"plain": "old"},
         }
-        dropped_box = {**box("shop.py:gone"), "asbuilt": dropped_meta}
+        dropped_box = {**box("shop.py:gone"), "meet_your_code": dropped_meta}
         planned = box("r", planned_box, dropped_box)
         planned["edges"] = [
             {
                 "id": "e_drop",
                 "sources": ["shop.py:load"],
                 "targets": ["shop.py:gone"],
-                "asbuilt": {"plain": "dropped edge"},
+                "meet_your_code": {"plain": "dropped edge"},
             }
         ]
         built_box = {
             **box("shop.py:load:1", labels=["load()"]),
-            "asbuilt": built_meta,
+            "meet_your_code": built_meta,
         }
         built = box("r", built_box)
         built["edges"] = [
@@ -306,7 +306,7 @@ class CompareTest(unittest.TestCase):
                 "id": "e_built",
                 "sources": ["shop.py:load:1"],
                 "targets": ["shop.py:load:1"],
-                "asbuilt": arrow_meta,
+                "meet_your_code": arrow_meta,
             }
         ]
         before = copy.deepcopy((planned, built))
@@ -314,20 +314,20 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((planned, built), before)
         by_id = {c["id"]: c for c in out["children"]}
         self.assertEqual(
-            by_id["shop.py:load:1"]["asbuilt"],
+            by_id["shop.py:load:1"]["meet_your_code"],
             {**built_meta, "mark": "planned", "why": ""},
         )
         self.assertEqual(
-            by_id["shop.py:gone"]["asbuilt"],
+            by_id["shop.py:gone"]["meet_your_code"],
             {**dropped_meta, "mark": "dropped", "why": ""},
         )
         edges = {e["id"]: e for e in out["edges"]}
         self.assertEqual(
-            edges["e_built"]["asbuilt"],
+            edges["e_built"]["meet_your_code"],
             {**arrow_meta, "mark": "added", "why": ""},
         )
         self.assertEqual(
-            edges["e_drop"]["asbuilt"],
+            edges["e_drop"]["meet_your_code"],
             {"plain": "dropped edge", "mark": "dropped", "why": ""},
         )
 
@@ -337,7 +337,7 @@ class CompareTest(unittest.TestCase):
         built = box("r", box("shop.py:load:12"))
         arrow = compare(planned, built)["edges"][-1]
         self.assertEqual(arrow["sources"] + arrow["targets"], ["shop.py:load:12", "shop.py:gone"])
-        self.assertEqual(arrow["asbuilt"]["mark"], "dropped")
+        self.assertEqual(arrow["meet_your_code"]["mark"], "dropped")
 
     def test_a_dropped_box_sits_under_the_matched_built_parent(self):
         planned = box("r", box("shop.py:group", box("shop.py:group:old"), labels=["group"]))

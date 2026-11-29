@@ -193,7 +193,7 @@ class CliTest(unittest.TestCase):
         # Its own process: a bind that wrongly succeeded times out instead of hanging the suite,
         # and python -m shows __main__ passing the exit code on.
         run = subprocess.run(
-            [sys.executable, "-m", "asbuilt", "--port", "80"],
+            [sys.executable, "-m", "meet_your_code", "--port", "80"],
             capture_output=True,
             text=True,
             timeout=30,
@@ -222,7 +222,7 @@ class EntryTest(unittest.TestCase):
         self.assertIs(entry.load(), main)
 
     def test_the_address_shows_at_once_when_the_output_is_a_pipe(self):
-        command = [sys.executable, "-m", "asbuilt", "--port", "0"]
+        command = [sys.executable, "-m", "meet_your_code", "--port", "0"]
         with subprocess.Popen(
             command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
         ) as run:

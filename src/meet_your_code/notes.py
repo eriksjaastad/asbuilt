@@ -14,7 +14,7 @@ from pathlib import Path
 from meet_your_code import output
 from meet_your_code.compare import check
 from meet_your_code.connections import ConnectionFailed, ask
-from meet_your_code.plan import _object, parse, read_bytes
+from meet_your_code.plan import KEY, _object, parse, read_bytes
 from meet_your_code.state import PlanError
 
 LABELS = ("tricky part", "common pattern")
@@ -27,12 +27,12 @@ FUNCTIONS: {boxes}
 
 
 def _coded(plan):
-    """All boxes in `plan` that carry source text in `asbuilt.text`."""
+    """All boxes in `plan` that carry source text in `meet_your_code.text`."""
     found, todo = [], [plan]
     while todo:
         box = todo.pop()
         todo.extend(box.get("children") or [])
-        info = box.get("asbuilt")
+        info = box.get(KEY)
         if isinstance(info, dict) and isinstance(info.get("text"), str):
             found.append(box)
     return found
@@ -74,7 +74,7 @@ def applied(plan, notes):
     while todo:
         box = todo.pop()
         todo.extend(box.get("children") or [])
-        info = box.get("asbuilt")
+        info = box.get(KEY)
         if isinstance(info, dict) and "text" in info:
             if box["id"] in by_id:
                 info["model"] = [by_id[box["id"]]]
@@ -90,7 +90,7 @@ def annotate(plan, name, connection=None):
     if not boxes:
         return plan
     said = [
-        {"id": b["id"], "name": (b.get("labels") or [{"text": b["id"]}])[0].get("text", b["id"]), "code": b["asbuilt"]["text"]}
+        {"id": b["id"], "name": (b.get("labels") or [{"text": b["id"]}])[0].get("text", b["id"]), "code": b[KEY]["text"]}
         for b in boxes
     ]
     try:

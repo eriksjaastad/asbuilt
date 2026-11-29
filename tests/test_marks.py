@@ -7,7 +7,7 @@ from meet_your_code.marks import LOOKS_FOR
 
 def _badges(source, label):
     box = python_file("t.py", source.encode())
-    return next(c["asbuilt"].get("badges", []) for c in box["children"] if c["labels"][0]["text"] == label)
+    return next(c["meet_your_code"].get("badges", []) for c in box["children"] if c["labels"][0]["text"] == label)
 
 
 class MarkTest(unittest.TestCase):
@@ -226,7 +226,7 @@ class MarkTest(unittest.TestCase):
         for node in todo:
             todo += node.get("children", [])
             label = (node.get("labels") or [{}])[0].get("text")
-            badges = (node.get("asbuilt") or {}).get("badges")
+            badges = (node.get("meet_your_code") or {}).get("badges")
             if label in ("OpenRouter", "ClaudeCLI", "ask()", "write_atomic()"):
                 found[label] = badges or []
         self.assertIn("calls out", found["OpenRouter"])

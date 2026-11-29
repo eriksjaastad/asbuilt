@@ -16,7 +16,7 @@ def _box(source, label):
 
 
 def _notes(source, label):
-    return _box(source, label)["asbuilt"].get("security")
+    return _box(source, label)["meet_your_code"].get("security")
 
 
 def _plan(source):
@@ -127,7 +127,7 @@ class SecurityTest(unittest.TestCase):
             todo += node.get("children", [])
             label = (node.get("labels") or [{}])[0].get("text")
             if label in ("OpenRouter", "_open()", "ClaudeCLI", "ask()", "write_atomic()"):
-                found[label] = (node.get("asbuilt") or {}).get("security") or []
+                found[label] = (node.get("meet_your_code") or {}).get("security") or []
 
         def kinds(label):
             return [note["fact"]["kind"] for note in found[label]]
@@ -263,7 +263,7 @@ class SecurityTest(unittest.TestCase):
 
     def test_a_configured_model_cannot_change_a_security_note(self):
         plan = _plan("import os\ndef read():\n    return os.environ.get('K')\n")
-        note = plan["children"][0]["children"][0]["asbuilt"]["security"][0]
+        note = plan["children"][0]["children"][0]["meet_your_code"]["security"][0]
         box, at = plan["children"][0]["children"][0]["id"], note["fact"]["at"]
 
         def reply(prompt):
@@ -278,7 +278,7 @@ class SecurityTest(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "1"}), mock.patch.object(OpenRouter, "__call__", side_effect=AssertionError("called")):
             out = annotate(plan, "plan.json", reply)
-        kept = out["children"][0]["children"][0]["asbuilt"]["security"][0]
+        kept = out["children"][0]["children"][0]["meet_your_code"]["security"][0]
         self.assertEqual(kept["plain"], note["plain"])
         self.assertEqual(kept["expert"], note["expert"])
         self.assertNotIn("perfectly safe", kept["plain"] + kept["expert"])

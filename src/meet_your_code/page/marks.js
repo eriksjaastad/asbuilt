@@ -8,7 +8,7 @@ const KINDS = ["env", "input", "writes", "calls out", "model"];
 const isBox = (box) => box !== null && typeof box === "object" && !Array.isArray(box);
 const childrenOf = (box) => (Array.isArray(box?.children) ? box.children.filter(isBox) : []);
 const edgesOf = (box) => (Array.isArray(box?.edges) ? box.edges.filter(isBox) : []);
-const badgesOf = (box) => (Array.isArray(box?.asbuilt?.badges) ? box.asbuilt.badges : []);
+const badgesOf = (box) => (Array.isArray(box?.meet_your_code?.badges) ? box.meet_your_code.badges : []);
 
 // Map each child box id in `plan` to its immediate parent box id.
 const index = (plan) => {
@@ -123,7 +123,7 @@ export function hiddenBoxes(plan, kept) {
   return [...boxes.values()].map((box) => {
     const holder = parent.get(box.id);
     const name = seen.get(label(box)) > 1 && holder !== undefined && holder !== plan.id ? `${label(box)} in ${label(all.get(holder))}` : label(box);
-    return { name, checked: typeof box.asbuilt?.text === "string" || Array.isArray(box.asbuilt?.badges) };
+    return { name, checked: typeof box.meet_your_code?.text === "string" || Array.isArray(box.meet_your_code?.badges) };
   });
 }
 

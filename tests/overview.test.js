@@ -719,7 +719,7 @@ test("asbuilt DIR serves the overview, and a click walks component, file, functi
   writeFileSync(join(dir, "pkg", "util.py"), "def helper():\n    return 1\n");
   writeFileSync(join(dir, "run.py"), 'from pkg.util import helper\n\ndef main():\n    return helper()\n\nif __name__ == "__main__":\n    main()\n');
   writeFileSync(join(dir, "broken.py"), "def oops(:\n");
-  const run = spawn("uv", ["run", "-q", "asbuilt", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal });
+  const run = spawn("uv", ["run", "-q", "meet-your-code", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal });
   let err = "";
   run.stderr.on("data", (part) => (err += part));
   const address = new Promise((resolve, reject) => {
@@ -763,7 +763,7 @@ test("asbuilt DIR on a React project lists an unrendered component under no path
   writeFileSync(join(dir, "src", "Experience.tsx"), "export function Experience() { return <section/>; }\n");
   writeFileSync(join(dir, "src", "Hero.tsx"), "export function Hero() { return <h1/>; }\n");
   writeFileSync(join(dir, "src", "main.tsx"), "import { createRoot } from 'react-dom/client';\nimport { Hero } from './Hero';\nfunction App() { return <Hero/>; }\ncreateRoot(document.getElementById('root')!).render(<App/>);\n");
-  const run = spawn("uv", ["run", "-q", "asbuilt", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal });
+  const run = spawn("uv", ["run", "-q", "meet-your-code", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal });
   let err = "";
   run.stderr.on("data", (part) => (err += part));
   const address = new Promise((resolve, reject) => {
@@ -807,7 +807,7 @@ test("asbuilt DIR shows the questions you'll be asked, and one lights its functi
   writeFileSync(join(dir, "run.py"), 'import os\n\ndef main():\n    return os.environ.get("API_KEY")\n\nif __name__ == "__main__":\n    main()\n');
   const offline = { ...process.env };
   delete offline.ASBUILT_MODEL; // the default: no model is ever called
-  const run = spawn("uv", ["run", "-q", "asbuilt", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal, env: offline });
+  const run = spawn("uv", ["run", "-q", "meet-your-code", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal, env: offline });
   let err = "";
   run.stderr.on("data", (part) => (err += part));
   const address = new Promise((resolve, reject) => {

@@ -54,7 +54,7 @@ export function resolveFocus(plan, focus) {
 const reached = ({ parent, kids, edges }, start) => {
   const next = new Map();
   for (const edge of edges) {
-    if (edge.asbuilt?.mark === "dropped") continue;
+    if (edge.meet_your_code?.mark === "dropped") continue;
     const [from, to] = [edge.sources?.[0], edge.targets?.[0]];
     if (!next.has(from)) next.set(from, []);
     next.get(from).push(to);
