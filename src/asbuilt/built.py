@@ -1,4 +1,4 @@
-"""As-built chart: the code, read into the ELK JSON the page draws.
+"""Meet Your Code chart: the code, read into the ELK JSON the page draws.
 
 python -m asbuilt.built PATH OUT writes one Python file, or a folder of Python files, as a
 plan the page can draw. A file is one box, and each top-level function and class is a box inside

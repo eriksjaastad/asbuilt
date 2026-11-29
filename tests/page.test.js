@@ -547,7 +547,7 @@ test("a dropped server still says the connection was lost while an empty mark is
     await page.locator("#chart > .empty").waitFor();
     server.kill();
     await page.locator("#chart > .error").waitFor();
-    assert.match(await page.locator("#chart > .error").innerText(), /Lost the connection to asbuilt/);
+    assert.match(await page.locator("#chart > .error").innerText(), /Lost the connection to Meet Your Code/);
     assert.equal(await page.locator("#chart > .empty").count(), 0);
   } finally {
     server.kill();

@@ -214,7 +214,7 @@ def _network_failures_question(boxes: list[dict], unread: str = "") -> dict:
             )
         if no_timeout_count:
             parts.append(
-                f"{no_timeout_count} call{'s' if no_timeout_count != 1 else ''} {'omits' if no_timeout_count == 1 else 'omit'} a timeout or pass timeout=None, which means a slow server or command could hang."
+                f"{no_timeout_count} call{'s' if no_timeout_count != 1 else ''} {'omits a timeout or passes' if no_timeout_count == 1 else 'omit a timeout or pass'} timeout=None, which means a slow server or command could hang."
             )
         vibe_summary = " ".join(parts)
         pro_summary = (

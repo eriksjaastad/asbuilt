@@ -22,7 +22,7 @@ def read_bytes(path):
     except FileNotFoundError:
         # Where it was looked for, in full: the page cannot see the folder the command was started in.
         raise PlanError(
-            f"{name} was not found: {path.absolute()}. Save a plan there, or start asbuilt with its path."
+            f"{name} was not found: {path.absolute()}. Save a plan there, or start meet-your-code with its path."
         ) from None
     except OSError as exc:
         raise PlanError(

@@ -147,4 +147,4 @@ document.getElementById("toolbar").addEventListener("click", (event) => {
 
 const events = new EventSource("/events");
 events.onmessage = (event) => show(event.data);
-events.onerror = () => show(JSON.stringify({ ok: false, error: "Lost the connection to asbuilt. Trying again." }));
+events.onerror = () => show(JSON.stringify({ ok: false, error: "Lost the connection to Meet Your Code. Trying again." }));

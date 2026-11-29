@@ -280,15 +280,15 @@ class TeachTest(unittest.TestCase):
             with self.assertRaises(PlanError):
                 build(Path(tmp))
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TeachGrammarTest(unittest.TestCase):
     def test_one_call_reads_in_the_singular(self):
         with tempfile.TemporaryDirectory() as tmp:
             write_files(Path(tmp), {"app.py": "import requests\n\n\ndef fetch():\n    return requests.get('https://example.com')\n"})
             q = next(q for q in build(Path(tmp))["questions"] if q["id"] == "network_failures")
         self.assertIn("1 of them is not inside a try block", q["vibe_summary"])
-        self.assertIn("1 call omits a timeout", q["vibe_summary"])
+        self.assertIn("1 call omits a timeout or passes timeout=None", q["vibe_summary"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
