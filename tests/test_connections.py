@@ -7,8 +7,8 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from asbuilt.connections import FLAGS as ARGS
-from asbuilt.connections import STATUS, ClaudeCLI, ConnectionFailed, ask, stopped
+from meet_your_code.connections import FLAGS as ARGS
+from meet_your_code.connections import STATUS, ClaudeCLI, ConnectionFailed, ask, stopped
 
 NO = "^claude is not signed in to claude.ai: run claude auth login[.]$"
 IN = (
@@ -119,7 +119,7 @@ def _reply(content):
 
 class OpenRouterTest(unittest.TestCase):
     def test_the_real_call_is_off_until_asked_and_then_goes_to_openrouter_without_leaking_the_key(self):
-        from asbuilt import connections as c
+        from meet_your_code import connections as c
 
         key, seen = "k", {}
 
@@ -156,7 +156,7 @@ class OpenRouterTest(unittest.TestCase):
 
 class ClaudeChoiceTest(unittest.TestCase):
     def test_claude_uses_the_installed_program_and_does_not_touch_the_openrouter_key(self):
-        from asbuilt import connections as c
+        from meet_your_code import connections as c
 
         def program(self, prompt):
             self.ran = prompt

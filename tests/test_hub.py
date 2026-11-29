@@ -1,7 +1,7 @@
 import threading
 import unittest
 
-from asbuilt.hub import Hub
+from meet_your_code.hub import Hub
 
 
 class HubTest(unittest.TestCase):

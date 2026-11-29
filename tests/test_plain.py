@@ -4,9 +4,9 @@ import re
 import unittest
 from pathlib import Path
 
-from asbuilt.built import python_file
+from meet_your_code.built import python_file
 
-_CONNECTIONS = Path("src/asbuilt/connections.py")
+_CONNECTIONS = Path("src/meet_your_code/connections.py")
 _ORDINARY = Path("tests/ordinary.py")
 
 

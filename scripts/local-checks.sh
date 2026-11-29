@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local checks for asbuilt: the Python tests, then the page's JavaScript tests.
+# Local checks for Meet Your Code: the Python tests, then the page's JavaScript tests.
 #
 # Run by a shared local-checks runner that checks the commit out in a fresh
 # worktree and sets LOCAL_CHECKS_CLEAN and LOCAL_CHECKS_SHA. It runs on every

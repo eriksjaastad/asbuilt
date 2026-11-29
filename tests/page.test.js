@@ -41,7 +41,7 @@ test("a parsed TypeScript import and call draw, and clicking the function opens 
   writeFileSync(join(dir, "app.test.ts"), "invalid syntax that must never be parsed");
   let server, browser;
   try {
-    execFileSync("uv", ["run", "--offline", "python", "-m", "asbuilt.javascript", dir, file], { timeout: 30_000 });
+    execFileSync("uv", ["run", "--offline", "python", "-m", "meet_your_code.javascript", dir, file], { timeout: 30_000 });
     const serving = serve(file, t.signal);
     server = serving.run;
     serving.address.catch(() => {});

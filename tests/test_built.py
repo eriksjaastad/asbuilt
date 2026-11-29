@@ -10,9 +10,9 @@ import unittest
 import warnings
 from pathlib import Path
 
-import asbuilt
-from asbuilt.built import CHAR_CAP, PASSES, _text, main, python_file
-from asbuilt.compare import compare
+import meet_your_code
+from meet_your_code.built import CHAR_CAP, PASSES, _text, main, python_file
+from meet_your_code.compare import compare
 
 HEADS = [b""] * 7 + [b"# coding: %s\n" % c for c in b"latin-1 utf-7 utf-16 hex".split()]
 HEADS += [b"# coding: unicode_escape\n", b"# coding: rot_13\n", b"# coding: nope\n"]
@@ -86,8 +86,8 @@ class PythonFileTest(unittest.TestCase):
             self.assertEqual(note(source), "", source)
 
     def test_as_builts_own_files_each_get_a_box_with_no_note(self):
-        # As-Built's own repo is its first test project: its real files, not generated ones.
-        files = sorted(Path(asbuilt.__file__).parent.rglob("*.py"))
+        # Its own repo is its first test project: its real files, not generated ones.
+        files = sorted(Path(meet_your_code.__file__).parent.rglob("*.py"))
         self.assertGreater(len(files), 10)
         for path in files:
             self.assertEqual(note(path.read_bytes(), path.name), "", path)
@@ -342,7 +342,7 @@ class SourceTextTest(unittest.TestCase):
 
     def test_minified_code_keeps_a_bounded_slice_of_its_one_line(self):
         """One-line bundles: every box used to carry the whole line, so a chart grew to 284 MB."""
-        from asbuilt import javascript
+        from meet_your_code import javascript
 
         line = "var e=1;" + ";".join(f"function f{i}(a){{return a+{i}}}" for i in range(3000))
         boxes = javascript._file("web/bundle.js", (line + "\n").encode())[0]["children"]
@@ -481,7 +481,7 @@ class BuiltCommandTest(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main([str(Path(tmp, "missing.py")), str(out)]), 2)
             self.assertEqual(err.getvalue().count("\n"), 1)
-            self.assertTrue(err.getvalue().startswith("asbuilt.built: "))
+            self.assertTrue(err.getvalue().startswith("meet_your_code.built: "))
             self.assertFalse(out.exists())
             with contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main([str(src), str(src)]), 2)
@@ -788,7 +788,7 @@ class BuiltCommandTest(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()) as err:
                     self.assertEqual(main([str(refused), str(refused_out)]), 2, refused)
                 self.assertEqual(err.getvalue().count("\n"), 1, refused)
-                self.assertTrue(err.getvalue().startswith("asbuilt.built: "), refused)
+                self.assertTrue(err.getvalue().startswith("meet_your_code.built: "), refused)
                 self.assertFalse(refused_out.exists(), refused)
 
             only_tests = Path(tmp, "only_tests")
@@ -819,7 +819,7 @@ class BuiltCommandTest(unittest.TestCase):
         out_dir = tempfile.TemporaryDirectory()
         with out_dir:
             out = Path(out_dir.name, "self.json")
-            src = Path(__file__).resolve().parent.parent / "src" / "asbuilt"
+            src = Path(__file__).resolve().parent.parent / "src" / "meet_your_code"
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(main([str(src), str(out)]), 0)
             plan = json.loads(out.read_text())
@@ -964,7 +964,7 @@ class BuiltCommandTest(unittest.TestCase):
             out = Path(tmp, "out.json")
             with contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main([str(root), str(out)]), 0)
-            self.assertEqual(err.getvalue(), "asbuilt.built: skipped build\n")
+            self.assertEqual(err.getvalue(), "meet_your_code.built: skipped build\n")
 
     def test_only_skipped_folders_are_named_in_the_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -990,7 +990,7 @@ class BuiltCommandTest(unittest.TestCase):
             out = Path(tmp, "out.json")
             with contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main([str(root), str(out)]), 0)
-            self.assertEqual(err.getvalue(), "asbuilt.built: skipped build\n")
+            self.assertEqual(err.getvalue(), "meet_your_code.built: skipped build\n")
             folder = json.loads(out.read_text())["children"][0]
             self.assertEqual([box["id"] for box in folder["children"]], ["load.py"])
 
@@ -1020,7 +1020,7 @@ class BuiltCommandTest(unittest.TestCase):
             self.assertEqual(json.loads(out.read_text()), want)
 
     def test_sys_path_parents_handles_bases_huge_and_negative_indices(self):
-        from asbuilt.built import sys_paths, tree
+        from meet_your_code.built import sys_paths, tree
 
         source = (
             "import sys\n"

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright-core";
-import { MAX_FILE_BYTES, collectProjectFiles } from "../src/asbuilt/page/browser.js";
+import { MAX_FILE_BYTES, collectProjectFiles } from "../src/meet_your_code/page/browser.js";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -98,7 +98,7 @@ test("static browser-only page charts a picked folder with internet off and send
   const sampleProjectDir = join(root, "private-vibe-app");
   const SENTINEL = "ULTRA_PRIVATE_CODE_SENTINEL_88412";
 
-  // Build `index.html`, `overview.js`, `browser.js`, `browser_worker.js`, and `asbuilt_src.json` via Python.
+  // Build `index.html`, `overview.js`, `browser.js`, `browser_worker.js`, and `meet_your_code_src.json` via Python.
   execFileSync(
     "uv",
     [
@@ -107,7 +107,7 @@ test("static browser-only page charts a picked folder with internet off and send
       "--offline",
       "python",
       "-c",
-      `from pathlib import Path; from asbuilt.browser import write_app_files; write_app_files(Path(${JSON.stringify(siteDir)}))`,
+      `from pathlib import Path; from meet_your_code.browser import write_app_files; write_app_files(Path(${JSON.stringify(siteDir)}))`,
     ],
     { timeout: 30_000 }
   );

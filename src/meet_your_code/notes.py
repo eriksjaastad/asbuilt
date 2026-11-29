@@ -1,4 +1,4 @@
-"""Model notes for boxes that already have source. python -m asbuilt.notes PLAN OUT
+"""Model notes for boxes that already have source. python -m meet_your_code.notes PLAN OUT
 
 The model only comments: it cannot add or remove a box. A reply that is not the JSON
 asked for is refused, the command exits 2, and nothing is written. A run that returns no
@@ -11,11 +11,11 @@ import json
 import sys
 from pathlib import Path
 
-from asbuilt import output
-from asbuilt.compare import check
-from asbuilt.connections import ConnectionFailed, ask
-from asbuilt.plan import _object, parse, read_bytes
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.compare import check
+from meet_your_code.connections import ConnectionFailed, ask
+from meet_your_code.plan import _object, parse, read_bytes
+from meet_your_code.state import PlanError
 
 LABELS = ("tricky part", "common pattern")
 NOTE_MAX = 200
@@ -104,7 +104,7 @@ def annotate(plan, name, connection=None):
 
 def main(argv=None):
     """Exit 0 with OUT written, or 2 with one line and nothing written."""
-    parser = argparse.ArgumentParser(prog="python -m asbuilt.notes", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog="python -m meet_your_code.notes", description=__doc__.split("\n\n")[0])
     parser.add_argument("plan", type=Path, help="the plan to annotate")
     parser.add_argument("out", type=Path, help="where the annotated plan is written")
     args = parser.parse_args(argv)
@@ -114,7 +114,7 @@ def main(argv=None):
         out = annotate(plan, args.plan.name)
         output.write_atomic(args.out, output.plan_bytes(out, args.out.name))
     except (PlanError, ConnectionFailed) as exc:
-        return output.fail("asbuilt.notes", exc)
+        return output.fail("meet_your_code.notes", exc)
     return 0
 
 

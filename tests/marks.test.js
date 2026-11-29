@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { byMarks, carries, hiddenBoxes, looked, markCounts, showing, shown } from "../src/asbuilt/page/marks.js";
-import { pipeline } from "../src/asbuilt/page/pipeline.js";
+import { byMarks, carries, hiddenBoxes, looked, markCounts, showing, shown } from "../src/meet_your_code/page/marks.js";
+import { pipeline } from "../src/meet_your_code/page/pipeline.js";
 
 // The shape marks.py LOOKS_FOR sends. Its names are checked against marks.py in test_marks.py.
 const looks = {
@@ -113,7 +113,7 @@ test("hidden boxes that share a label are told apart by the box that holds them"
 });
 
 test("what asBuilt does not look for is never said to be absent from the code", () => {
-  // The shape asbuilt.built gives this probe: os.popen, aiohttp, f.write, shutil.copy and urllib3
+  // The shape meet_your_code.built gives this probe: os.popen, aiohttp, f.write, shutil.copy and urllib3
   // are not looked for, so a() to e() carry no mark; g() reads os.getenv.
   const fn = (id, body, badges) => ({ id, labels: [{ text: `${id}()` }], asbuilt: { text: `def ${id}():\n    ${body}\n`, ...(badges ? { badges } : {}) } });
   const probe = { id: "app", children: [{ id: "probe.py", labels: [{ text: "probe.py" }], children: [

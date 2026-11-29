@@ -3,8 +3,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_FILE_BYTES } from "../src/asbuilt/page/browser.js";
-import { MAX_FILES, fetchRepo, parseRepo } from "../src/asbuilt/page/repo.js";
+import { MAX_FILE_BYTES } from "../src/meet_your_code/page/browser.js";
+import { MAX_FILES, fetchRepo, parseRepo } from "../src/meet_your_code/page/repo.js";
 
 test("parseRepo accepts owner/name and github.com links, and nothing else", () => {
   assert.equal(parseRepo("psf/requests"), "psf/requests");

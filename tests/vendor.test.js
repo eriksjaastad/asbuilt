@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-const dir = new URL("../src/asbuilt/page/vendor/", import.meta.url);
+const dir = new URL("../src/meet_your_code/page/vendor/", import.meta.url);
 const read = (name) => readFileSync(new URL(name, dir));
 const { files } = JSON.parse(read("manifest.json"));
 const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url))).packages;

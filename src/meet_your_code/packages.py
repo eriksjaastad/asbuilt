@@ -1,6 +1,6 @@
 """Read declared Python and JavaScript packages from local project manifests.
 
-Usage: python -m asbuilt.packages PATH
+Usage: python -m meet_your_code.packages PATH
 
 Each package is the name a manifest declares, with its version spec, its registry
 link, whether it is a dev dependency, and `tags` naming an npm section other than
@@ -16,8 +16,8 @@ import tomllib
 from pathlib import Path
 from urllib.parse import quote
 
-from asbuilt import output
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.state import PlanError
 
 MANIFEST_FILES = ("pyproject.toml", "requirements.txt", "package.json")
 DEV_GROUPS = frozenset(
@@ -387,7 +387,7 @@ def find(folder: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     """Print declared packages as JSON and report unreadable or unparsed entries on stderr."""
     parser = argparse.ArgumentParser(
-        prog="python -m asbuilt.packages",
+        prog="python -m meet_your_code.packages",
         description="List declared Python and JavaScript packages for a project.",
     )
     parser.add_argument("path", nargs="?", default=Path("."), type=Path, help="project directory or file")
@@ -395,12 +395,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         found = find(args.path)
     except PlanError as exc:
-        return output.fail("asbuilt.packages", exc)
+        return output.fail("meet_your_code.packages", exc)
     print(json.dumps(found, indent=2, ensure_ascii=False))
     for name in found.get("unreadable", []):
-        print(f"asbuilt.packages: could not read {name}", file=sys.stderr)
+        print(f"meet_your_code.packages: could not read {name}", file=sys.stderr)
     for item in found["not_read"]:
-        print(f"asbuilt.packages: not read: {item}", file=sys.stderr)
+        print(f"meet_your_code.packages: not read: {item}", file=sys.stderr)
     return 1 if found.get("unreadable") else 0
 
 

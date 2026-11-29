@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prepare } from "../src/asbuilt/page/prepare.js";
+import { prepare } from "../src/meet_your_code/page/prepare.js";
 
 const leaf = (id, extra) => ({ id, width: 40, height: 20, ...extra });
 const arrow = (id, a, b) => ({ id, sources: [a], targets: [b] });

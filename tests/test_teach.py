@@ -1,4 +1,4 @@
-"""Tests for the deterministic teaching curriculum and 'Questions You'll Be Asked' packet (`asbuilt.teach`)."""
+"""Tests for the deterministic teaching curriculum and 'Questions You'll Be Asked' packet (`meet_your_code.teach`)."""
 
 import contextlib
 import io
@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from asbuilt.state import PlanError
-from asbuilt.teach import QUESTION_IDS, build, main
+from meet_your_code.state import PlanError
+from meet_your_code.teach import QUESTION_IDS, build, main
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,7 +25,7 @@ class TeachTest(unittest.TestCase):
     def test_asbuilt_repo_teaches_its_own_secrets_network_writes_libraries_and_architecture(self):
         packet = build(REPO_ROOT)
         self.assertEqual(json.loads(json.dumps(packet, ensure_ascii=False)), packet)
-        self.assertEqual(packet["project"], "asbuilt")
+        self.assertEqual(packet["project"], "meet-your-code")
         self.assertEqual(set(packet["modes"]), {"vibe", "pro"})
         self.assertEqual(tuple(q["id"] for q in packet["questions"]), QUESTION_IDS)
 
@@ -75,7 +75,7 @@ class TeachTest(unittest.TestCase):
         # The page's scorecards and pills read `counts` keys; a key teach never emits shows a confident 0.
         import re
 
-        page = (REPO_ROOT / "src/asbuilt/page/overview.js").read_text(encoding="utf-8")
+        page = (REPO_ROOT / "src/meet_your_code/page/overview.js").read_text(encoding="utf-8")
 
         def body(start: str, end: str) -> str:
             return page[page.index(start) : page.index(end)]
@@ -215,7 +215,7 @@ class TeachTest(unittest.TestCase):
             self.assertNotIn("Every charted function", summary, qid)
 
     def test_reachability_is_not_claimed_when_nothing_was_proven_to_run(self):
-        from asbuilt.teach import from_overview
+        from meet_your_code.teach import from_overview
 
         payload = {"project": "demo", "packages": [], "components": None, "files": ["a.py"],
                    "boxes": {}, "skipped": []}
@@ -243,7 +243,7 @@ class TeachTest(unittest.TestCase):
         self.assertNotIn("each one with its makers", libraries["vibe_summary"])
 
     def test_the_libraries_answer_promises_descriptions_only_for_installed_packages(self):
-        from asbuilt.teach import from_overview
+        from meet_your_code.teach import from_overview
 
         def answer(summaries):
             pkgs = [{"name": f"p{i}", "registry": "pypi", "dev": False, "summary": s} for i, s in enumerate(summaries)]
@@ -273,12 +273,13 @@ class TeachTest(unittest.TestCase):
                 bad_code = main([str(Path(tmp, "does-not-exist"))])
             self.assertEqual(bad_code, 2)
             self.assertEqual(out_err.getvalue(), "")
-            self.assertIn("asbuilt.teach:", err_err.getvalue())
+            self.assertIn("meet_your_code.teach:", err_err.getvalue())
 
     def test_empty_folder_raises_plan_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(PlanError):
                 build(Path(tmp))
+
 
 class TeachGrammarTest(unittest.TestCase):
     def test_one_call_reads_in_the_singular(self):

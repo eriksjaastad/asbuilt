@@ -3,7 +3,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from asbuilt.watch import snapshot, watch
+from meet_your_code.watch import snapshot, watch
 
 
 class Script:  # stands in for threading.Event: each wait() applies the next step to the file

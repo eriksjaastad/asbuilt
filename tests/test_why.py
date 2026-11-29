@@ -1,4 +1,4 @@
-"""Tests for recovering the historical 'why' from DECISIONS.md and git history (`asbuilt.why`)."""
+"""Tests for recovering the historical 'why' from DECISIONS.md and git history (`meet_your_code.why`)."""
 
 import contextlib
 import io
@@ -8,9 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from asbuilt.state import PlanError
-from asbuilt.teach import build as build_teach
-from asbuilt.why import build, main, parse_decisions_text
+from meet_your_code.state import PlanError
+from meet_your_code.teach import build as build_teach
+from meet_your_code.why import build, main, parse_decisions_text
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -39,7 +39,7 @@ class WhyTest(unittest.TestCase):
     def test_asbuilt_repo_recovers_git_commits_and_optional_local_decisions(self):
         result = build(
             REPO_ROOT,
-            file_ids=["README.md", "src/asbuilt/overview.py", "src/asbuilt/security.py"],
+            file_ids=["README.md", "src/meet_your_code/overview.py", "src/meet_your_code/security.py"],
         )
         self.assertTrue(result["is_git_repo"])
         self.assertGreater(len(result["recent_commits"]), 0)
@@ -133,7 +133,7 @@ class WhyTest(unittest.TestCase):
                 bad_code = main([str(Path(tmp, "missing"))])
             self.assertEqual(bad_code, 2)
             self.assertEqual(out_bad.getvalue(), "")
-            self.assertIn("asbuilt.why:", err_bad.getvalue())
+            self.assertIn("meet_your_code.why:", err_bad.getvalue())
 
     def test_a_git_failure_is_reported_not_read_as_an_empty_history(self):
         from unittest import mock
@@ -143,7 +143,7 @@ class WhyTest(unittest.TestCase):
             (root / ".git").mkdir()
             (root / "a.py").write_text("x = 1\n", encoding="utf-8")
             refused = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership in repository\n")
-            with mock.patch("asbuilt.why.subprocess.run", return_value=refused):
+            with mock.patch("meet_your_code.why.subprocess.run", return_value=refused):
                 got = build(root)
         self.assertEqual(got["git_error"], "fatal: detected dubious ownership in repository")
         self.assertIn("could not read this project's git history", got["vibe_summary"])

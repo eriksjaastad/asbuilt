@@ -1,7 +1,7 @@
-"""Dispatch `python -m meet_your_code` to the same command-line entry as `python -m asbuilt`."""
+"""Dispatch `python -m meet_your_code` to `meet_your_code.cli.main` and exit with its status code."""
 
 import sys
 
-from asbuilt.cli import main
+from meet_your_code.cli import main
 
 sys.exit(main())

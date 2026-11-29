@@ -1,5 +1,5 @@
 [project]
-name = "asbuilt"
+name = "meet-your-code"
 version = "0.0.0"
 description = "Draw the plan for a program before it is built, then compare it with what was built."
 readme = "README.md"
@@ -14,8 +14,8 @@ dependencies = [
 ]
 
 [project.scripts]
-asbuilt = "asbuilt.cli:main"
-meet-your-code = "asbuilt.cli:main"
+asbuilt = "meet_your_code.cli:main"
+meet-your-code = "meet_your_code.cli:main"
 
 [build-system]
 requires = ["uv_build==0.10.12"]

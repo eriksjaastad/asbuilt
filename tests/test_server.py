@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from asbuilt.hub import Hub
-from asbuilt.server import FILES, PAGE, Server
+from meet_your_code.hub import Hub
+from meet_your_code.server import FILES, PAGE, Server
 
 JS, HTML = "text/javascript; charset=utf-8", "text/html; charset=utf-8"
 NOT_LISTED = ["/nope", "/../x", "/%2e%2e/x", "//x", "/vendor/", "/vendor/manifest.json"]
@@ -63,7 +63,7 @@ class ServerTest(ServerCase):
         for name in FILES:
             tmp = Path(self.enterContext(tempfile.TemporaryDirectory())) / "page"
             shutil.copytree(PAGE, tmp, ignore=shutil.ignore_patterns(Path(name).name))
-            self.enterContext(mock.patch("asbuilt.server.PAGE", tmp))
+            self.enterContext(mock.patch("meet_your_code.server.PAGE", tmp))
             with self.assertRaisesRegex(FileNotFoundError, re.escape(name)):
                 Server(0, self.hub)
 

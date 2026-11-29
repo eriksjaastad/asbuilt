@@ -25,7 +25,7 @@ import {
   renderOverview,
   renderPackages,
   safeUrl,
-} from "../src/asbuilt/page/overview.js";
+} from "../src/meet_your_code/page/overview.js";
 
 function samplePythonData() {
   return {

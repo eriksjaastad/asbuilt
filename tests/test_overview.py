@@ -13,13 +13,13 @@ from unittest import mock
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from asbuilt import cli
-from asbuilt.overview import build, main
-from asbuilt.server import OverviewServer
-from asbuilt.state import PlanError
+from meet_your_code import cli
+from meet_your_code.overview import build, main
+from meet_your_code.server import OverviewServer
+from meet_your_code.state import PlanError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SRC_ASBUILT = REPO_ROOT / "src" / "asbuilt"
+SRC_ASBUILT = REPO_ROOT / "src" / "meet_your_code"
 
 BOX_KEYS = {
     "id",
@@ -66,7 +66,7 @@ class OverviewTest(unittest.TestCase):
     def test_asbuilt_repo_overview(self):
         result = build(SRC_ASBUILT)
         self.assertEqual(json.loads(json.dumps(result, ensure_ascii=False)), result)
-        self.assertEqual(result["project"], "asbuilt")
+        self.assertEqual(result["project"], "meet-your-code")
         self.assertTrue(any(p["registry"] == "pypi" and p["url"].startswith("https://pypi.org/") for p in result["packages"]))
         self.assertEqual(result["packages_unreadable"], [])
         self.assertIsNone(result["js_error"])
@@ -87,7 +87,7 @@ class OverviewTest(unittest.TestCase):
 
     def test_asbuilt_repo_root_charts_its_code_and_never_its_tests(self):
         res = build(REPO_ROOT)
-        self.assertEqual(res["project"], "asbuilt")
+        self.assertEqual(res["project"], "meet-your-code")
         file_ids = {f["id"] for f in res["files"]}
         expected = {p.relative_to(REPO_ROOT).as_posix() for p in SRC_ASBUILT.glob("*.py")}
         expected |= {p.relative_to(REPO_ROOT).as_posix() for p in (SRC_ASBUILT / "page").glob("*.js")}
@@ -179,7 +179,7 @@ class OverviewTest(unittest.TestCase):
             self.assertIn("could not read broken.py", err.getvalue())
 
     def test_a_folder_is_read_once_and_function_bindings_are_reused(self):
-        from asbuilt import built, components, security
+        from meet_your_code import built, components, security
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "proj")
@@ -322,7 +322,7 @@ class OverviewTest(unittest.TestCase):
                 code = main([str(Path(tmp, "missing-dir"))])
             self.assertEqual(code, 2)
             self.assertEqual(stdout.getvalue(), "")
-            self.assertIn("asbuilt.overview:", stderr.getvalue())
+            self.assertIn("meet_your_code.overview:", stderr.getvalue())
 
 
 class OverviewServerTest(unittest.TestCase):

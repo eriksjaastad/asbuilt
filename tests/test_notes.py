@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from asbuilt.connections import ClaudeCLI, ConnectionFailed
-from asbuilt.notes import annotate, main
-from asbuilt.state import PlanError
+from meet_your_code.connections import ClaudeCLI, ConnectionFailed
+from meet_your_code.notes import annotate, main
+from meet_your_code.state import PlanError
 
 SENTENCE = "This function calls one other function and returns whatever that returns."
 
@@ -65,12 +65,12 @@ class NotesTest(unittest.TestCase):
             written = json.loads(kept)
             self.assertNotIn("model", written["children"][0]["children"][0]["asbuilt"])
             self.assertEqual(ids(written), ids(chart()))
-            with quiet, mock.patch("asbuilt.notes.ask", return_value="not json"), contextlib.redirect_stderr(io.StringIO()) as err:
+            with quiet, mock.patch("meet_your_code.notes.ask", return_value="not json"), contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main([str(src), str(out)]), 2)
             self.assertEqual(err.getvalue().count("\n"), 1)
-            self.assertTrue(err.getvalue().startswith("asbuilt.notes: "))
+            self.assertTrue(err.getvalue().startswith("meet_your_code.notes: "))
             failed = ConnectionFailed("OpenRouter could not be reached.")
-            with quiet, mock.patch("asbuilt.notes.ask", side_effect=failed), contextlib.redirect_stderr(io.StringIO()) as err:
+            with quiet, mock.patch("meet_your_code.notes.ask", side_effect=failed), contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main([str(src), str(out)]), 2)
             self.assertIn("could not be reached", err.getvalue())
             self.assertEqual(out.read_text(), kept)
@@ -97,7 +97,7 @@ class NotesTest(unittest.TestCase):
 
             with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "claude"}, clear=False):
                 os.environ.pop("OPENROUTER_API_KEY", None)
-                with mock.patch("asbuilt.connections.ClaudeCLI", missing):
+                with mock.patch("meet_your_code.connections.ClaudeCLI", missing):
                     with contextlib.redirect_stderr(io.StringIO()) as err:
                         self.assertEqual(main([str(src), str(out)]), 2)
             self.assertEqual(err.getvalue().count("\n"), 1)

@@ -1,4 +1,4 @@
-"""Command-line entry point for `asbuilt`: serve a live plan chart or a folder's component overview."""
+"""Command-line entry point for `meet-your-code`: serve a live plan chart or a folder's component overview."""
 
 import argparse
 import contextlib
@@ -9,11 +9,11 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from asbuilt import overview, plan
-from asbuilt.hub import Hub
-from asbuilt.server import OverviewServer, Server
-from asbuilt.state import PlanError, build
-from asbuilt.watch import snapshot, watch
+from meet_your_code import overview, plan
+from meet_your_code.hub import Hub
+from meet_your_code.server import OverviewServer, Server
+from meet_your_code.state import PlanError, build
+from meet_your_code.watch import snapshot, watch
 
 USAGE = """\
 Open the address it prints. Saving the file redraws the page. If the file is
@@ -42,7 +42,7 @@ For example:
 def _report_bind_error(port, exc):
     """Print why the localhost HTTP server could not bind to `port` and return exit code 2."""
     why = exc
-    # Taken is usually the default port, which whoever started asbuilt never chose: say what to do.
+    # Taken is usually the default port, which whoever started meet-your-code never chose: say what to do.
     if getattr(exc, "errno", None) == errno.EADDRINUSE:
         why = "it is in use, perhaps by meet-your-code already running. "
         why += "Stop that one, or choose another port with --port N."

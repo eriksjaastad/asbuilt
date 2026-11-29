@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import ELK from "elkjs/lib/elk.bundled.js";
-import { LANES, lanes } from "../src/asbuilt/page/lanes.js";
-import { layout, MAX_WIDTH } from "../src/asbuilt/page/layout.js";
-import { prepare } from "../src/asbuilt/page/prepare.js";
+import { LANES, lanes } from "../src/meet_your_code/page/lanes.js";
+import { layout, MAX_WIDTH } from "../src/meet_your_code/page/layout.js";
+import { prepare } from "../src/meet_your_code/page/prepare.js";
 import { arrow, big, leaf } from "./plans.js";
 
 const elk = new ELK();

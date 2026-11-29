@@ -1,9 +1,9 @@
 """Build the JSON project overview the overview page draws, from parsing alone.
 
-Usage: python -m asbuilt.overview PATH
+Usage: python -m meet_your_code.overview PATH
 
-The payload holds each language's components as asbuilt.components.find or
-asbuilt.javascript.find_components return them, every charted function or class
+The payload holds each language's components as meet_your_code.components.find or
+meet_your_code.javascript.find_components return them, every charted function or class
 by id, the files they sit in, and the packages the project's manifests declare.
 What could not be read is named, never left out: files that did not parse
 (`not_read`), folders skipped (`skipped`), manifests that could not be read
@@ -18,9 +18,9 @@ import json
 import sys
 from pathlib import Path
 
-from asbuilt import built, components, javascript, output, packages
-from asbuilt.plan import read_bytes
-from asbuilt.state import PlanError
+from meet_your_code import built, components, javascript, output, packages
+from meet_your_code.plan import read_bytes
+from meet_your_code.state import PlanError
 
 
 def _file_boxes(children):
@@ -185,7 +185,7 @@ def problems(payload):
 def main(argv=None):
     """Print the overview JSON to stdout and what was not read to stderr, or fail with exit 2."""
     parser = argparse.ArgumentParser(
-        prog="python -m asbuilt.overview",
+        prog="python -m meet_your_code.overview",
         description="Build a JSON project overview for a Python or JavaScript/TypeScript path.",
     )
     parser.add_argument(
@@ -199,9 +199,9 @@ def main(argv=None):
     try:
         payload = build(args.path)
     except (PlanError, OSError) as exc:
-        return output.fail("asbuilt.overview", exc)
+        return output.fail("meet_your_code.overview", exc)
     for line in problems(payload):
-        print(f"asbuilt.overview: {line}", file=sys.stderr)
+        print(f"meet_your_code.overview: {line}", file=sys.stderr)
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     return 0
 

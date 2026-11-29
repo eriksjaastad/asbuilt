@@ -1,4 +1,4 @@
-"""Tests for the static browser-only site builder (`asbuilt.browser`)."""
+"""Tests for the static browser-only site builder (`meet_your_code.browser`)."""
 
 import contextlib
 import hashlib
@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from asbuilt import browser
-from asbuilt.state import PlanError
+from meet_your_code import browser
+from meet_your_code.state import PlanError
 
 
 def _populate_fake_runtime(folder: Path) -> list[dict]:
@@ -35,7 +35,7 @@ class BrowserBuildTest(unittest.TestCase):
         """browser.js keeps its own copy of the rule; a folder it drops silently loses charted code."""
         import re
 
-        from asbuilt import built, javascript
+        from meet_your_code import built, javascript
 
         js = (browser.PAGE_DIR / "browser.js").read_text(encoding="utf-8")
         block = re.search(r"export const SKIPPED_DIRS = new Set\(\[(.*?)\]\)", js, re.DOTALL).group(1)
@@ -103,9 +103,9 @@ class BrowserBuildTest(unittest.TestCase):
                 # Running build a second time is idempotent and re-verifies existing files.
                 browser.build(out_dir, runtime_dir=rt_src)
 
-            for top_file in ("index.html", "overview.js", "browser.js", "browser_worker.js", "asbuilt_src.json"):
+            for top_file in ("index.html", "overview.js", "browser.js", "browser_worker.js", "meet_your_code_src.json"):
                 self.assertTrue((out_dir / top_file).is_file(), top_file)
-            loaded_src = json.loads((out_dir / "asbuilt_src.json").read_text(encoding="utf-8"))
+            loaded_src = json.loads((out_dir / "meet_your_code_src.json").read_text(encoding="utf-8"))
             self.assertEqual(set(loaded_src), set(browser.PYTHON_MODULES))
             for spec in fake_specs:
                 built_rt = out_dir / "runtime" / spec["name"]
@@ -125,7 +125,7 @@ class BrowserBuildTest(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("sha256 mismatch", err.getvalue())
 
-            # Refuses writing onto an existing regular file or inside src/asbuilt.
+            # Refuses writing onto an existing regular file or inside src/meet_your_code.
             existing_file = Path(tmp, "not_a_dir.txt")
             existing_file.write_text("hi", encoding="utf-8")
             err2 = io.StringIO()
@@ -133,7 +133,7 @@ class BrowserBuildTest(unittest.TestCase):
                 self.assertEqual(browser.main([str(existing_file)]), 2)
             self.assertIn("existing file", err2.getvalue())
 
-            with self.assertRaisesRegex(PlanError, "refuses to write inside src/asbuilt"):
+            with self.assertRaisesRegex(PlanError, "refuses to write inside src/meet_your_code"):
                 browser.write_app_files(browser.SRC_DIR / "nested_out")
 
 

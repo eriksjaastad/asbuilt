@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from asbuilt.built import python_dir, python_file
-from asbuilt.connections import OpenRouter
-from asbuilt.notes import annotate
-from asbuilt.security import host_name
+from meet_your_code.built import python_dir, python_file
+from meet_your_code.connections import OpenRouter
+from meet_your_code.notes import annotate
+from meet_your_code.security import host_name
 
 
 def _box(source, label):

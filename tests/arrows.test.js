@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import rough from "roughjs/bundled/rough.esm.js";
-import { arrows } from "../src/asbuilt/page/arrows.js";
-import { draw } from "../src/asbuilt/page/draw.js";
+import { arrows } from "../src/meet_your_code/page/arrows.js";
+import { draw } from "../src/meet_your_code/page/draw.js";
 import { decode, escaped, evils, laid, pieces } from "./helpers.js";
 
 const coords = (svg) => [...svg.matchAll(/ d="([^"]*)"/g)].map((m) => (m[1].match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) ?? []).map(Number));

@@ -1,11 +1,11 @@
 """Interactive AI Teacher and Teach-Back verifier built on As-Built's deterministic curriculum (`D-002`, `D-028`).
 
 Usage:
-  python -m asbuilt.teacher PATH --question secrets [--style analogy|visual|pseudocode|pro] [--follow-up "..."]
-  python -m asbuilt.teacher PATH --question secrets --teach-back "My explanation..."
+  python -m meet_your_code.teacher PATH --question secrets [--style analogy|visual|pseudocode|pro] [--follow-up "..."]
+  python -m meet_your_code.teacher PATH --question secrets --teach-back "My explanation..."
 
-As-Built separates the **curriculum and truth map** (`asbuilt.teach` + `asbuilt.why`) from the
-**live teacher** (`asbuilt.connections.ask`):
+As-Built separates the **curriculum and truth map** (`meet_your_code.teach` + `meet_your_code.why`) from the
+**live teacher** (`meet_your_code.connections.ask`):
 1. `explain(packet, question_id, style, follow_up, connection)`:
    Packages the parser-proven facts and historical decisions/commits for `question_id` into a
    pedagogical prompt tailored to the student's chosen learning style (`analogy`, `visual`,
@@ -27,10 +27,10 @@ import re
 import sys
 from pathlib import Path
 
-from asbuilt import output, teach
-from asbuilt.connections import ConnectionFailed, ask
-from asbuilt.plan import _object
-from asbuilt.state import PlanError
+from meet_your_code import output, teach
+from meet_your_code.connections import ConnectionFailed, ask
+from meet_your_code.plan import _object
+from meet_your_code.state import PlanError
 
 STYLES = ("analogy", "visual", "pseudocode", "pro")
 VERDICTS = ("solid", "partial", "needs_review", "not_checked")
@@ -482,7 +482,7 @@ def check_teach_back(
 def main(argv: list[str] | None = None) -> int:
     """Run an interactive Teacher lesson or Teach-Back check from the command line and print JSON."""
     parser = argparse.ArgumentParser(
-        prog="python -m asbuilt.teacher",
+        prog="python -m meet_your_code.teacher",
         description="Teach a project's 'Questions You'll Be Asked' or verify a student's Teach-Back explanation.",
     )
     parser.add_argument(
@@ -522,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = explain(packet, args.question, style=args.style, follow_up=args.follow_up)
     except (PlanError, ConnectionFailed, OSError) as exc:
-        return output.fail("asbuilt.teacher", exc)
+        return output.fail("meet_your_code.teacher", exc)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 

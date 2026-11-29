@@ -9,9 +9,9 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from asbuilt import plan
-from asbuilt.plan import read_bytes
-from asbuilt.state import PlanError
+from meet_your_code import plan
+from meet_your_code.plan import read_bytes
+from meet_your_code.state import PlanError
 
 
 class ReadBytesTest(unittest.TestCase):

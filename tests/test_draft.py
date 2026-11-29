@@ -3,8 +3,8 @@ import random
 import sys
 import unittest
 
-from asbuilt.draft import PAGE, page_takes
-from asbuilt.state import PlanError
+from meet_your_code.draft import PAGE, page_takes
+from meet_your_code.state import PlanError
 from test_compare import made, page_says
 
 BAD = [0, -1, "1", True, None, [], {}]  # sizes the page refuses

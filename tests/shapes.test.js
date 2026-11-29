@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import rough from "roughjs/bundled/rough.esm.js";
-import { drawn, esc, seedOf } from "../src/asbuilt/page/shapes.js";
+import { drawn, esc, seedOf } from "../src/meet_your_code/page/shapes.js";
 import { decode, escaped, evils } from "./helpers.js";
 
 test("esc leaves nothing that can break out of text or an attribute, and decodes to the original", () => {

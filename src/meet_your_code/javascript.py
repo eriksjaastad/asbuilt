@@ -1,4 +1,4 @@
-"""Chart a JS/TS file or folder: python -m asbuilt.javascript PATH OUT.
+"""Chart a JS/TS file or folder: python -m meet_your_code.javascript PATH OUT.
 
 Top-level functions (including component functions), classes and function-valued
 variables use built.py's box format. Unique local names, relative ES-module
@@ -22,13 +22,13 @@ import tree_sitter
 import tree_sitter_javascript
 import tree_sitter_typescript
 
-from asbuilt import output
-from asbuilt.built import PASSES, _SKIP_DIRS, _line, _source
-from asbuilt.compare import check
-from asbuilt.marks import _ORDER as _MARK_ORDER
-from asbuilt.plan import read_bytes
-from asbuilt.security import host_name
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.built import PASSES, _SKIP_DIRS, _line, _source
+from meet_your_code.compare import check
+from meet_your_code.marks import _ORDER as _MARK_ORDER
+from meet_your_code.plan import read_bytes
+from meet_your_code.security import host_name
+from meet_your_code.state import PlanError
 
 PARSERS = {
     ".js": tree_sitter.Parser(tree_sitter.Language(tree_sitter_javascript.language())),
@@ -3008,9 +3008,9 @@ def main(argv=None):
         check(result, args.out.name)
         output.write_atomic(args.out, output.plan_bytes(result, args.out.name))
         if skipped:
-            print(f"asbuilt.javascript: skipped {', '.join(skipped)}", file=sys.stderr)
+            print(f"meet_your_code.javascript: skipped {', '.join(skipped)}", file=sys.stderr)
     except (PlanError, OSError) as exc:
-        return output.fail("asbuilt.javascript", exc)
+        return output.fail("meet_your_code.javascript", exc)
     return 0
 
 

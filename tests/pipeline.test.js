@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pipeline, resolveFocus } from "../src/asbuilt/page/pipeline.js";
+import { pipeline, resolveFocus } from "../src/meet_your_code/page/pipeline.js";
 
 const plan = {
   id: "app",

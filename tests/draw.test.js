@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ELK from "elkjs/lib/elk.bundled.js";
 import rough from "roughjs/bundled/rough.esm.js";
-import { draw } from "../src/asbuilt/page/draw.js";
-import { layout } from "../src/asbuilt/page/layout.js";
-import { MARKS } from "../src/asbuilt/page/shapes.js";
+import { draw } from "../src/meet_your_code/page/draw.js";
+import { layout } from "../src/meet_your_code/page/layout.js";
+import { MARKS } from "../src/meet_your_code/page/shapes.js";
 import { decode, escaped, evils, laid, pieces } from "./helpers.js";
 
 const one = (id) => ({ id, x: 0, y: 0, w: 50, h: 20, level: 1, label: id });
@@ -31,7 +31,7 @@ test("every label, note and arrow label sits on a paper halo drawn under its let
   assert.equal(labels.length, 52);
   for (const t of labels) assert.match(t, / fill="#2F2E2C" stroke="#F9F5EB" stroke-width="4" stroke-linejoin="round" paint-order="stroke">$/);
   assert.ok(svg.lastIndexOf("data-arrow") < svg.indexOf("<text"));
-  assert.match(readFileSync(new URL("../src/asbuilt/page/index.html", import.meta.url), "utf8"), /background: #F9F5EB;/);
+  assert.match(readFileSync(new URL("../src/meet_your_code/page/index.html", import.meta.url), "utf8"), /background: #F9F5EB;/);
 });
 
 test("a redraw is byte-identical, and a box looks the same wherever it sits in the list", () => {

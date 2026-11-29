@@ -7,9 +7,9 @@ the page shows the security lines after them, expert included. No model is calle
 import builtins
 import json
 
-from asbuilt.built import one_name
-from asbuilt.marks import call_arguments, layer, reaches_out, reads_env, resolve
-from asbuilt.security import (
+from meet_your_code.built import one_name
+from meet_your_code.marks import call_arguments, layer, reaches_out, reads_env, resolve
+from meet_your_code.security import (
     assigned,
     call_way,
     facts as security_facts,

@@ -11,8 +11,8 @@ import ast
 import ipaddress
 from urllib.parse import urlparse
 
-from asbuilt.built import COND, imported, one_name, pattern
-from asbuilt.marks import call_arguments, layer, reaches_out, reads_env, resolve
+from meet_your_code.built import COND, imported, one_name, pattern
+from meet_your_code.marks import call_arguments, layer, reaches_out, reads_env, resolve
 
 _HTTP = ("request", "get", "post", "put", "patch", "delete", "head", "options", "send")
 _ENV_KEY_OP = ("get", "pop", "setdefault", "getenv")

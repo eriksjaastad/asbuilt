@@ -1,6 +1,6 @@
 """Meet Your Code chart: the code, read into the ELK JSON the page draws.
 
-python -m asbuilt.built PATH OUT writes one Python file, or a folder of Python files, as a
+python -m meet_your_code.built PATH OUT writes one Python file, or a folder of Python files, as a
 plan the page can draw. A file is one box, and each top-level function and class is a box inside
 it. A folder holds a box per file and a box per subfolder that has one. A nested file's id is
 its path (`sub/util.py:name`). An arrow crosses files only when an import proves the call. A
@@ -26,13 +26,13 @@ from pathlib import Path
 import tree_sitter
 import tree_sitter_python
 
-from asbuilt import output
-from asbuilt.compare import check
-from asbuilt.marks import of as _marks
-from asbuilt.marks import resolve
-from asbuilt.marks import scope_of as _mark_scope
-from asbuilt.plan import read_bytes
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.compare import check
+from meet_your_code.marks import of as _marks
+from meet_your_code.marks import resolve
+from meet_your_code.marks import scope_of as _mark_scope
+from meet_your_code.plan import read_bytes
+from meet_your_code.state import PlanError
 
 PYTHON = tree_sitter.Parser(tree_sitter.Language(tree_sitter_python.language()))
 CAP = 40  # lines of a definition kept on the box; the rest stays in the file, named, not summarized
@@ -314,9 +314,9 @@ def python_file(name, source):
             else:
                 decoded, definitions = text.decode(), _definitions(root)
                 scope = _mark_scope(list(root.named_children))
-                from asbuilt.plain import for_box as plain_for_box
-                from asbuilt.security import constants as security_constants
-                from asbuilt.security import for_box
+                from meet_your_code.plain import for_box as plain_for_box
+                from meet_your_code.security import constants as security_constants
+                from meet_your_code.security import for_box
 
                 constants = security_constants(list(root.named_children))
     box = {"id": name, "labels": [{"text": t} for t in (name, note) if t]}
@@ -1120,7 +1120,7 @@ def _clashes(out, source):
 def main(argv=None):
     """Exit 0 with OUT written, or 2 with one line naming the file and why, and nothing written."""
     parser = argparse.ArgumentParser(
-        prog="python -m asbuilt.built", description=__doc__.split("\n\n")[0]
+        prog="python -m meet_your_code.built", description=__doc__.split("\n\n")[0]
     )
     parser.add_argument("file", type=Path, help="the Python file or folder to chart")
     parser.add_argument("out", type=Path, help="where the plan is written")
@@ -1144,9 +1144,9 @@ def main(argv=None):
         check(plan, args.out.name)
         output.write_atomic(args.out, output.plan_bytes(plan, args.out.name))
         if skipped:
-            print(f"asbuilt.built: skipped {', '.join(sorted(skipped))}", file=sys.stderr)
+            print(f"meet_your_code.built: skipped {', '.join(sorted(skipped))}", file=sys.stderr)
     except PlanError as exc:
-        return output.fail("asbuilt.built", exc)
+        return output.fail("meet_your_code.built", exc)
     return 0
 
 

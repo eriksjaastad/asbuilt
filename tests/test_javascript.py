@@ -7,11 +7,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from asbuilt.built import PASSES
-from asbuilt.compare import check
-from asbuilt.javascript import _module, chart, find_components, main
-from asbuilt.marks import _ORDER as MARK_ORDER
-from asbuilt.state import PlanError
+from meet_your_code.built import PASSES
+from meet_your_code.compare import check
+from meet_your_code.javascript import _module, chart, find_components, main
+from meet_your_code.marks import _ORDER as MARK_ORDER
+from meet_your_code.state import PlanError
 
 
 class JavaScript(unittest.TestCase):
@@ -442,7 +442,7 @@ class JavaScript(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(main([str(self.root), str(out)]), 0)
         self.assertEqual(
-            err.getvalue(), "asbuilt.javascript: skipped bad_utf8.js, broken.ts\n"
+            err.getvalue(), "meet_your_code.javascript: skipped bad_utf8.js, broken.ts\n"
         )
         self.assertTrue(out.is_file())
 
@@ -1776,8 +1776,8 @@ class JavaScript(unittest.TestCase):
             ["unreachedFn()"],
         )
 
-        # Verify on asBuilt's own src/asbuilt/page JS modules (main.js and overview.js)
-        page_dir = Path(__file__).resolve().parent.parent / "src" / "asbuilt" / "page"
+        # Verify on its own src/meet_your_code/page JS modules (main.js and overview.js)
+        page_dir = Path(__file__).resolve().parent.parent / "src" / "meet_your_code" / "page"
         page_found = find_components(page_dir)
         pages = {g["kind"]: g["components"] for g in page_found["groups"]}
         self.assertIn("main", pages["web pages"])
@@ -2162,7 +2162,7 @@ class JavaScript(unittest.TestCase):
         )
         skipped: list[str] = []
         precomputed = chart(self.root, skipped=skipped)
-        with mock.patch("asbuilt.javascript.chart") as mocked_chart:
+        with mock.patch("meet_your_code.javascript.chart") as mocked_chart:
             comp = find_components(self.root, skipped=skipped, chart_data=precomputed)
             mocked_chart.assert_not_called()
         self.assertEqual(
