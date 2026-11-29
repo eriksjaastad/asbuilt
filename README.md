@@ -68,7 +68,7 @@ rest: the defaults, what the page does when the file is broken, and the plan for
 ## Compare a plan with what was built
 
 ```
-uv run python -m asbuilt.compare planned.json built.json compared.json
+uv run python -m meet_your_code.compare planned.json built.json compared.json
 uv run meet-your-code compared.json
 ```
 
@@ -83,7 +83,7 @@ not a difference.
 ## Read JavaScript or TypeScript
 
 ```
-uv run python -m asbuilt.javascript path/to/project built.json
+uv run python -m meet_your_code.javascript path/to/project built.json
 uv run meet-your-code built.json
 ```
 
@@ -118,7 +118,7 @@ JSX component functions are included, but a JSX use is not presented as a direct
 ## Read one Python file
 
 ```
-uv run python -m asbuilt.built t.py built.json
+uv run python -m meet_your_code.built t.py built.json
 uv run meet-your-code built.json
 ```
 
@@ -161,7 +161,7 @@ hidden directories are skipped quietly. Test files (`test_*.py`, `*_test.py`) ar
 folder chart and refused when named directly, as JavaScript and TypeScript test files are.
 
 ```
-uv run python -m asbuilt.built . built.json
+uv run python -m meet_your_code.built . built.json
 uv run meet-your-code built.json
 ```
 
@@ -175,7 +175,7 @@ With a Claude subscription, `ASBUILT_MODEL=claude` uses the Claude program alrea
 this machine. There is no per-call charge.
 
 ```
-ASBUILT_MODEL=claude uv run python -m asbuilt.notes built.json noted.json
+ASBUILT_MODEL=claude uv run python -m meet_your_code.notes built.json noted.json
 ```
 
 `ASBUILT_MODEL=1` sends each function and class to OpenRouter and may cost money. The key is
@@ -183,7 +183,7 @@ the environment variable `OPENROUTER_API_KEY` (Meet Your Code never stores it). 
 `x-ai/grok-4.7`.
 
 ```
-ASBUILT_MODEL=1 uv run python -m asbuilt.notes built.json noted.json
+ASBUILT_MODEL=1 uv run python -m meet_your_code.notes built.json noted.json
 uv run meet-your-code noted.json
 ```
 
@@ -220,8 +220,8 @@ uv run meet-your-code path/to/project
 - **JSON.** Print the overview payload or the package list:
 
 ```
-uv run python -m asbuilt.overview path/to/project
-uv run python -m asbuilt.packages path/to/project
+uv run python -m meet_your_code.overview path/to/project
+uv run python -m meet_your_code.packages path/to/project
 ```
 
 ## Browser-only static page (zero install for testers, zero upload)
@@ -232,7 +232,7 @@ inside that browser tab—with no Python install, no server execution, and no pr
 their machine. Once the page says it is ready, it works with Wi-Fi off, which anyone can check.
 
 ```
-uv run python -m asbuilt.browser dist/browser-site
+uv run python -m meet_your_code.browser dist/browser-site
 ```
 
 Every WebAssembly and Pyodide runtime file written to `dist/browser-site/runtime/` is checked

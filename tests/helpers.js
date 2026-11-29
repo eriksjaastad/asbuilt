@@ -1,5 +1,5 @@
 import ELK from "elkjs/lib/elk.bundled.js";
-import { layout } from "../src/asbuilt/page/layout.js";
+import { layout } from "../src/meet_your_code/page/layout.js";
 import { big } from "./plans.js";
 
 export const laid = await layout(big, new ELK());

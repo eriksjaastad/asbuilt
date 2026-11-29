@@ -1,6 +1,6 @@
 """Build a self-contained static browser-only As-Built site (`D-028`, `#9219`).
 
-Usage: python -m asbuilt.browser OUT_DIR [--runtime-dir DIR]
+Usage: python -m meet_your_code.browser OUT_DIR [--runtime-dir DIR]
 
 Produces a static directory at `OUT_DIR` that runs As-Built's Python and
 JavaScript/TypeScript parsers, component finder, and teaching curriculum
@@ -27,16 +27,16 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from asbuilt import output
-from asbuilt.connections import _NoRedirect
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.connections import _NoRedirect
+from meet_your_code.state import PlanError
 
 SRC_DIR = Path(__file__).resolve().parent
 PAGE_DIR = SRC_DIR / "page"
 DOWNLOAD_TIMEOUT = 60
 MAX_RUNTIME_ASSET_BYTES = 64 * 1024 * 1024
 
-# Exact pure-Python modules mounted into Pyodide's in-memory `/asbuilt_pkg/asbuilt/` package.
+# Exact pure-Python modules mounted into Pyodide's in-memory `/meet_your_code_pkg/meet_your_code/` package.
 PYTHON_MODULES = (
     "__init__.py",
     "built.py",
@@ -147,7 +147,7 @@ def render_index_html(template_name: str = "browser.html") -> bytes:
     """Render a static page by splicing `fonts.css` and `overview.html`'s stylesheet into `template_name`."""
     fonts_path = PAGE_DIR / "fonts.css"
     if not fonts_path.is_file():
-        raise PlanError("fonts.css is missing from src/asbuilt/page")
+        raise PlanError("fonts.css is missing from src/meet_your_code/page")
     fonts_css = fonts_path.read_text(encoding="utf-8")
     overview_html = (PAGE_DIR / "overview.html").read_text(encoding="utf-8")
     match = _STYLE_BLOCK_RE.search(overview_html)
@@ -162,19 +162,19 @@ def render_index_html(template_name: str = "browser.html") -> bytes:
 
 
 def _check_out_dir(out_dir: Path) -> Path:
-    """Validate `out_dir` is not an existing file, symlink, or inside `src/asbuilt`."""
+    """Validate `out_dir` is not an existing file, symlink, or inside `src/meet_your_code`."""
     if out_dir.is_symlink():
         raise PlanError(f"{out_dir.name}: output path cannot be a symlink")
     if out_dir.exists() and not out_dir.is_dir():
         raise PlanError(f"{out_dir.name}: output path is an existing file, not a folder")
     resolved = out_dir.resolve()
     if resolved == SRC_DIR or SRC_DIR in resolved.parents:
-        raise PlanError(f"{out_dir.name}: refuses to write inside src/asbuilt")
+        raise PlanError(f"{out_dir.name}: refuses to write inside src/meet_your_code")
     return out_dir
 
 
 def write_app_files(out_dir: Path) -> None:
-    """Write `index.html`, `repo.html`, their scripts, and `asbuilt_src.json` into `out_dir`."""
+    """Write `index.html`, `repo.html`, their scripts, and `meet_your_code_src.json` into `out_dir`."""
     target = _check_out_dir(Path(out_dir))
     target.mkdir(parents=True, exist_ok=True)
     output.write_atomic(target / "index.html", render_index_html())
@@ -186,7 +186,7 @@ def write_app_files(out_dir: Path) -> None:
             raise PlanError(f"{asset} is missing from {PAGE_DIR}")
         output.write_atomic(target / asset, src.read_bytes())
     src_bytes = (json.dumps(bundle_python_sources(), ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
-    output.write_atomic(target / "asbuilt_src.json", src_bytes)
+    output.write_atomic(target / "meet_your_code_src.json", src_bytes)
 
 
 def _fetch_url(url: str) -> bytes:
@@ -247,7 +247,7 @@ def build(out_dir: Path, runtime_dir: Path | None = None) -> Path:
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point: build the static browser-only As-Built site into `OUT_DIR`."""
     parser = argparse.ArgumentParser(
-        prog="python -m asbuilt.browser",
+        prog="python -m meet_your_code.browser",
         description="Build a static, zero-upload browser-only Meet Your Code site into OUT_DIR.",
     )
     parser.add_argument("out_dir", type=Path, help="destination folder for the static site")
@@ -261,8 +261,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         build(args.out_dir, runtime_dir=args.runtime_dir)
     except (PlanError, OSError) as exc:
-        return output.fail("asbuilt.browser", exc)
-    print(f"asbuilt.browser: wrote static browser site to {args.out_dir}")
+        return output.fail("meet_your_code.browser", exc)
+    print(f"meet_your_code.browser: wrote static browser site to {args.out_dir}")
     return 0
 
 

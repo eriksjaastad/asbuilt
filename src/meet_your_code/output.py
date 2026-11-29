@@ -6,12 +6,12 @@ import os
 import sys
 import tempfile
 
-from asbuilt.plan import MAX_BYTES
-from asbuilt.state import PlanError
+from meet_your_code.plan import MAX_BYTES
+from meet_your_code.state import PlanError
 
 
 def plan_bytes(plan, name):
-    """`plan` as the bytes of a plan file asbuilt reads back, or a PlanError naming the file; nothing is opened."""
+    """`plan` as the bytes of a plan file Meet Your Code reads back, or a PlanError naming the file; nothing is opened."""
     try:  # each is a ValueError or RecursionError: a lone surrogate, NaN, inf, too many digits, too deep
         raw = (
             json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n"

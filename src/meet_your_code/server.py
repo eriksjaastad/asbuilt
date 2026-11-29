@@ -5,9 +5,9 @@ import json
 import sys
 from pathlib import Path
 
-from asbuilt import teach, teacher
-from asbuilt.connections import ConnectionFailed
-from asbuilt.state import PlanError
+from meet_your_code import teach, teacher
+from meet_your_code.connections import ConnectionFailed
+from meet_your_code.state import PlanError
 
 PAGE = Path(__file__).with_name("page")
 FILES = (  # exactly what the page loads, as paths under the page folder

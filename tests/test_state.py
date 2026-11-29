@@ -3,8 +3,8 @@ import io
 import json
 import unittest
 
-from asbuilt.marks import LOOKS_FOR
-from asbuilt.state import FALLBACK, NOT_SENDABLE, PlanError, build
+from meet_your_code.marks import LOOKS_FOR
+from meet_your_code.state import FALLBACK, NOT_SENDABLE, PlanError, build
 
 
 def parsed(source):

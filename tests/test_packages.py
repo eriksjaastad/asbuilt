@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from asbuilt.packages import find, main
-from asbuilt.state import PlanError
+from meet_your_code.packages import find, main
+from meet_your_code.state import PlanError
 
 
 class PackagesTest(unittest.TestCase):

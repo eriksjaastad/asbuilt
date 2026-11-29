@@ -12,8 +12,8 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from asbuilt.compare import check, compare, main
-from asbuilt.state import PlanError
+from meet_your_code.compare import check, compare, main
+from meet_your_code.state import PlanError
 
 
 def box(bid, *kids, labels=None):
@@ -29,7 +29,7 @@ def tree(plan):
     )
 
 
-PAGE = """import { prepare } from "./src/asbuilt/page/prepare.js"; let text = "";
+PAGE = """import { prepare } from "./src/meet_your_code/page/prepare.js"; let text = "";
 for await (const part of process.stdin) text += part;
 const says = (plan) => { try { prepare(plan); return null; } catch (e) { return e.message; } };
 console.log(JSON.stringify(JSON.parse(text).map(says)));"""
@@ -432,7 +432,7 @@ class CommandTest(unittest.TestCase):
         ]:
             code, err, files = self.run_main(planned, built, out)
             self.assertEqual((code, err.count("\n")), (2, 1), err)
-            self.assertTrue(err.startswith(f"asbuilt.compare: {says}"), err)
+            self.assertTrue(err.startswith(f"meet_your_code.compare: {says}"), err)
             self.assertNotIn("out.json", files)
 
     def test_a_samefile_permission_error_is_a_named_refusal(self):
@@ -452,7 +452,7 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((code, err.getvalue().count("\n")), (2, 1), err.getvalue())
         self.assertTrue(
             err.getvalue().startswith(
-                "asbuilt.compare: planned.json cannot be read: Permission denied"
+                "meet_your_code.compare: planned.json cannot be read: Permission denied"
             ),
             err.getvalue(),
         )
@@ -472,7 +472,7 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(err.getvalue().count("\n"), 1)
         self.assertTrue(
-            err.getvalue().startswith("asbuilt.compare: built.json is not valid JSON")
+            err.getvalue().startswith("meet_your_code.compare: built.json is not valid JSON")
         )
         self.assertEqual(out.read_text(encoding="utf-8"), old)
 
@@ -487,7 +487,7 @@ class CommandTest(unittest.TestCase):
                 self.assertEqual(
                     (code, err.count("\n"), "out.json" in files), (2, 1, False)
                 )
-                want = f'asbuilt.compare: built.json: box "a" at plan.children[0]: {key} is not'
+                want = f'meet_your_code.compare: built.json: box "a" at plan.children[0]: {key} is not'
                 self.assertTrue(err.startswith(want), (key, bad, err))
                 if bad in json_safe:
                     self.assertEqual(
@@ -508,7 +508,7 @@ class CommandTest(unittest.TestCase):
             self.assertEqual((code, "out.json" in files), (2, False))
             self.assertTrue(
                 err.startswith(
-                    "asbuilt.compare: planned.json: plan.meta: is not a finite"
+                    "meet_your_code.compare: planned.json: plan.meta: is not a finite"
                 ),
                 err,
             )
@@ -516,7 +516,7 @@ class CommandTest(unittest.TestCase):
             built["children"][0]["meta"] = bad
             code, err, files = self.run_main(good, built)
             self.assertTrue(
-                err.startswith("asbuilt.compare: built.json: plan.children[0].meta:"),
+                err.startswith("meet_your_code.compare: built.json: plan.children[0].meta:"),
                 err,
             )
         surr = "\ud800"
@@ -532,7 +532,7 @@ class CommandTest(unittest.TestCase):
             self.assertEqual((code, "out.json" in files), (2, False), err)
             self.assertTrue(
                 err.startswith(
-                    f"asbuilt.compare: built.json: {where}: holds text that is not Unicode"
+                    f"meet_your_code.compare: built.json: {where}: holds text that is not Unicode"
                 ),
                 err,
             )
@@ -540,10 +540,10 @@ class CommandTest(unittest.TestCase):
     def test_python_m_runs_it(self):
         src = str(Path(__file__).resolve().parents[1] / "src")
         env = dict(os.environ, PYTHONPATH=src)
-        run = [sys.executable, "-m", "asbuilt.compare", "p.json", "b.json", "o.json"]
+        run = [sys.executable, "-m", "meet_your_code.compare", "p.json", "b.json", "o.json"]
         at = self.enterContext(tempfile.TemporaryDirectory())
         done = subprocess.run(
             run, cwd=at, env=env, capture_output=True, text=True, timeout=60
         )
         self.assertEqual((done.returncode, done.stdout), (2, ""))
-        self.assertRegex(done.stderr, r"\Aasbuilt.compare: p.json was not found.*\n\Z")
+        self.assertRegex(done.stderr, r"\Ameet_your_code.compare: p.json was not found.*\n\Z")

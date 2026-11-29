@@ -1,7 +1,7 @@
 """Poll a plan file and notify a callback once a change holds still for a full tick."""
 
-from asbuilt.plan import read_bytes
-from asbuilt.state import PlanError
+from meet_your_code.plan import read_bytes
+from meet_your_code.state import PlanError
 
 
 def snapshot(path):

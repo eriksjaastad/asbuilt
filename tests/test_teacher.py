@@ -1,4 +1,4 @@
-"""Tests for the interactive AI Teacher and Teach-Back verifier (`asbuilt.teacher` & `server.py`)."""
+"""Tests for the interactive AI Teacher and Teach-Back verifier (`meet_your_code.teacher` & `server.py`)."""
 
 import contextlib
 import io
@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from asbuilt import teach, teacher
-from asbuilt.state import PlanError
-from asbuilt.teacher import STYLES, check_teach_back, explain, main
+from meet_your_code import teach, teacher
+from meet_your_code.state import PlanError
+from meet_your_code.teacher import STYLES, check_teach_back, explain, main
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -324,7 +324,8 @@ class TeacherTest(unittest.TestCase):
         with contextlib.redirect_stdout(out_bad), contextlib.redirect_stderr(err_bad):
             code_bad = main([str(Path(self.tmp.name, "missing"))])
         self.assertEqual(code_bad, 2)
-        self.assertIn("asbuilt.teacher:", err_bad.getvalue())
+        self.assertIn("meet_your_code.teacher:", err_bad.getvalue())
+
 
 class TeacherNameTest(unittest.TestCase):
     def test_the_live_model_is_told_the_product_is_meet_your_code(self):

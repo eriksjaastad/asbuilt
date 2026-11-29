@@ -1,8 +1,8 @@
 import unittest
 from pathlib import Path
 
-from asbuilt.built import python_dir, python_file
-from asbuilt.marks import LOOKS_FOR
+from meet_your_code.built import python_dir, python_file
+from meet_your_code.marks import LOOKS_FOR
 
 
 def _badges(source, label):

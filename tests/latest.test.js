@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { latest } from "../src/asbuilt/page/latest.js";
+import { latest } from "../src/meet_your_code/page/latest.js";
 
 // A state is just a name; its work finishes when finish[name]() is called, so a test sets the order.
 const setup = () => {

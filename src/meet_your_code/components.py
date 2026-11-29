@@ -1,6 +1,6 @@
 """A program's components, found by parsing (D-026): each one thing the program does.
 
-python -m asbuilt.components PATH OUT writes the component list of a Python folder (or file) as
+python -m meet_your_code.components PATH OUT writes the component list of a Python folder (or file) as
 JSON to OUT and prints it as text.
 
 Entry points: a [project.scripts] line in the nearest pyproject.toml, an
@@ -12,7 +12,7 @@ function, are one component listing each way in. Each component is grouped by ki
 entry points alone: commands (console scripts and click commands/groups), web pages (FastAPI or
 Flask apps/routers), or scripts (standalone __main__ entry points).
 
-A component holds what its entry functions reach along the arrows asbuilt.built proves, plus
+A component holds what its entry functions reach along the arrows meet_your_code.built proves, plus
 what a file's module-level code calls once a component reaches anything in that file, since
 loading the file runs that code. A function or class reached from exactly one component is in
 that component. One reached from two or more is in a shared box, one per file, named by the file;
@@ -25,7 +25,7 @@ subcommands, scheduled jobs and routers added in a function are not looked for; 
 that looks like a command or route but is not proven is listed as not proven.
 
 A folder a file puts on sys.path, with insert or append at a path the parser proves, is an
-import root for that file and every file its imports reach (asbuilt.built.links). A module name
+import root for that file and every file its imports reach (meet_your_code.built.links). A module name
 two files could then be is not followed. Any other sys.path change, or a folder known only when
 the program runs, is listed as not proven."""
 
@@ -35,12 +35,12 @@ import sys
 import tomllib
 from pathlib import Path
 
-from asbuilt import output
-from asbuilt.built import _clashes, _definitions, _direct_calls, _live, _overloads, links
-from asbuilt.built import local_names, python_dir_links, python_file, targets, tree
-from asbuilt.marks import resolve
-from asbuilt.plan import read_bytes
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.built import _clashes, _definitions, _direct_calls, _live, _overloads, links
+from meet_your_code.built import local_names, python_dir_links, python_file, targets, tree
+from meet_your_code.marks import resolve
+from meet_your_code.plan import read_bytes
+from meet_your_code.state import PlanError
 
 CLICK = {("click", "command"), ("click", "group")}
 APPS = {("fastapi", "FastAPI"), ("fastapi", "APIRouter"), ("flask", "Flask"), ("flask", "Blueprint")}
@@ -423,7 +423,7 @@ def summary(found):
 
 def main(argv=None):
     """Exit 0 with OUT written and the summary printed, or 2 with one line and nothing written."""
-    parser = argparse.ArgumentParser(prog="python -m asbuilt.components", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog="python -m meet_your_code.components", description=__doc__.split("\n\n")[0])
     parser.add_argument("path", type=Path, help="the Python folder or file")
     parser.add_argument("out", type=Path, help="where the component list is written, as JSON")
     args = parser.parse_args(argv)
@@ -440,7 +440,7 @@ def main(argv=None):
         data = (json.dumps(found, indent=2, ensure_ascii=False) + "\n").encode()
         output.write_atomic(args.out, data)
     except PlanError as exc:
-        return output.fail("asbuilt.components", exc)
+        return output.fail("meet_your_code.components", exc)
     print(summary(found))
     return 0
 

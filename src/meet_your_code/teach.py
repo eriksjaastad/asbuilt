@@ -1,9 +1,9 @@
 """Build the deterministic teaching curriculum and "Questions You'll Be Asked" packet from parsing alone.
 
-Usage: python -m asbuilt.teach PATH
+Usage: python -m meet_your_code.teach PATH
 
 Turns the parser-proven overview of a Python or JavaScript/TypeScript file or folder
-(`asbuilt.overview.build`) into a structured teaching packet (`D-002`, `D-028`) with two modes:
+(`meet_your_code.overview.build`) into a structured teaching packet (`D-002`, `D-028`) with two modes:
 - `vibe`: everyday words, real-world mental models, and clear explanations for vibe coders
   who want to own how their project works without reading raw syntax.
 - `pro`: exact function/class names, their files and line numbers, timeout/try states,
@@ -26,8 +26,8 @@ import json
 import sys
 from pathlib import Path
 
-from asbuilt import output, overview, why
-from asbuilt.state import PlanError
+from meet_your_code import output, overview, why
+from meet_your_code.state import PlanError
 
 QUESTION_IDS = (
     "secrets",
@@ -608,7 +608,7 @@ def build(target: Path | str) -> dict:
 def main(argv: list[str] | None = None) -> int:
     """Print the teaching curriculum packet as JSON to stdout and any unread items to stderr."""
     parser = argparse.ArgumentParser(
-        prog="python -m asbuilt.teach",
+        prog="python -m meet_your_code.teach",
         description="Build the deterministic 'Questions You'll Be Asked' teaching curriculum for a project.",
     )
     parser.add_argument(
@@ -622,9 +622,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         packet = build(args.path)
     except (PlanError, OSError) as exc:
-        return output.fail("asbuilt.teach", exc)
+        return output.fail("meet_your_code.teach", exc)
     for line in packet["problems"]:
-        print(f"asbuilt.teach: {line}", file=sys.stderr)
+        print(f"meet_your_code.teach: {line}", file=sys.stderr)
     print(json.dumps(packet, indent=2, ensure_ascii=False))
     return 0
 

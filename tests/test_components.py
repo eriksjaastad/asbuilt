@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from asbuilt.components import COMMANDS, KINDS, NO_PATH, OTHER, SCRIPTS, WEB_PAGES, _kind, find, main, summary
-from asbuilt.state import PlanError
+from meet_your_code.components import COMMANDS, KINDS, NO_PATH, OTHER, SCRIPTS, WEB_PAGES, _kind, find, main, summary
+from meet_your_code.state import PlanError
 
 MAIN = 'if __name__ == "__main__":\n    main()\n'
 

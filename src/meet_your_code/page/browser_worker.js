@@ -1,5 +1,5 @@
 // Web Worker that boots local Pyodide + web-tree-sitter WASM from `./runtime/`, mounts As-Built's
-// Python modules from `./asbuilt_src.json`, and charts user-picked files entirely in memory.
+// Python modules from `./meet_your_code_src.json`, and charts user-picked files entirely in memory.
 
 const BOOT_PYTHON = `
 import json
@@ -11,7 +11,7 @@ from pathlib import Path
 import js
 import tree_sitter as _native_ts
 
-sys.path.insert(0, "/asbuilt_pkg")
+sys.path.insert(0, "/meet_your_code_pkg")
 
 class _WtsNode:
     __slots__ = (
@@ -121,11 +121,11 @@ for _mod_name, _funcs in (
         setattr(_m, _fn_name, _fn)
     sys.modules[_mod_name] = _m
 
-from asbuilt import built as _built_mod
-from asbuilt import overview as _ov_mod
-from asbuilt import teach as _teach_mod
-from asbuilt import teacher as _teacher_mod
-from asbuilt import why as _why_mod
+from meet_your_code import built as _built_mod
+from meet_your_code import overview as _ov_mod
+from meet_your_code import teach as _teach_mod
+from meet_your_code import teacher as _teacher_mod
+from meet_your_code import why as _why_mod
 
 _ORIG_NOTE = _built_mod._note
 _WASM_MAX_BRACKET_DEPTH = 300
@@ -145,8 +145,8 @@ def _wasm_safe_note(source):
 
 _built_mod._note = _wasm_safe_note
 
-from asbuilt import javascript as _js_mod
-from asbuilt.state import PlanError as _PlanError
+from meet_your_code import javascript as _js_mod
+from meet_your_code.state import PlanError as _PlanError
 
 _ORIG_JS_FILE = _js_mod._file
 _TOO_BIG = set()
@@ -228,7 +228,7 @@ function ensureDir(fs, dirPath) {
 
 async function initRuntime() {
   const runtimeBase = new URL("./runtime/", import.meta.url).href;
-  const srcJsonUrl = new URL("./asbuilt_src.json", import.meta.url).href;
+  const srcJsonUrl = new URL("./meet_your_code_src.json", import.meta.url).href;
 
   const [pyodideMod, wtsMod, srcResp] = await Promise.all([
     import(new URL("./pyodide.mjs", runtimeBase).href),
@@ -236,7 +236,7 @@ async function initRuntime() {
     fetch(srcJsonUrl),
   ]);
   if (!srcResp.ok) {
-    throw new Error(`Could not load asbuilt_src.json (HTTP ${srcResp.status})`);
+    throw new Error(`Could not load meet_your_code_src.json (HTTP ${srcResp.status})`);
   }
   const pySources = await srcResp.json();
 
@@ -340,10 +340,10 @@ async function initRuntime() {
   const pyodide = await pyodideMod.loadPyodide({ indexURL: runtimeBase });
   await pyodide.loadPackage(["tree-sitter", "tree-sitter-python"]);
 
-  ensureDir(pyodide.FS, "/asbuilt_pkg/asbuilt");
+  ensureDir(pyodide.FS, "/meet_your_code_pkg/meet_your_code");
   const enc = new TextEncoder();
   for (const [name, source] of Object.entries(pySources)) {
-    pyodide.FS.writeFile(`/asbuilt_pkg/asbuilt/${name}`, enc.encode(source));
+    pyodide.FS.writeFile(`/meet_your_code_pkg/meet_your_code/${name}`, enc.encode(source));
   }
   await pyodide.runPythonAsync(BOOT_PYTHON);
   return pyodide;

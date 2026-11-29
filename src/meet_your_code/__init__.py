@@ -1,5 +1,6 @@
-"""Meet Your Code: the product's new name for the `asbuilt` package (D-029).
+"""Meet Your Code: a live flowchart page for a program's plan and its parser-proven code structure.
 
-The code still lives in `asbuilt`. This package gives the new name a working command
-(`python -m meet_your_code`) now; moving the modules here comes next (#9261).
+The package entry point (`meet-your-code`) serves a plan file or a project folder's component
+overview on localhost; individual modules under `meet_your_code.*` read code into charts, compare
+plans with what was built, and inspect components, marks, packages, and security facts.
 """

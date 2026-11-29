@@ -2,7 +2,7 @@
 // project exactly as the command line does (D-002), with Wi-Fi off and no request leaving the tab.
 //
 // The runtime is about 16 MB, so this test needs it on disk: set ASBUILT_BROWSER_RUNTIME to a folder
-// holding the files `python -m asbuilt.browser` downloads (for example dist/browser-site/runtime).
+// holding the files `python -m meet_your_code.browser` downloads (for example dist/browser-site/runtime).
 // Without it the test is skipped and says so; a skip is not a pass.
 
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright-core";
-import { READY } from "../src/asbuilt/page/browser.js";
+import { READY } from "../src/meet_your_code/page/browser.js";
 
 const RUNTIME = process.env.ASBUILT_BROWSER_RUNTIME;
 const MIME = {
@@ -88,7 +88,7 @@ test("browser page with the real runtime charts exactly what the command line ch
   const site = join(root, "site");
   const project = join(root, "demo");
   sampleProject(project);
-  execFileSync("uv", ["run", "--frozen", "--offline", "python", "-m", "asbuilt.browser", site, "--runtime-dir", RUNTIME], { timeout: 120_000 });
+  execFileSync("uv", ["run", "--frozen", "--offline", "python", "-m", "meet_your_code.browser", site, "--runtime-dir", RUNTIME], { timeout: 120_000 });
 
   const server = http.createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);

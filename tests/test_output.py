@@ -5,8 +5,8 @@ import tempfile
 import unittest.mock
 from pathlib import Path
 
-from asbuilt.output import fail, plan_bytes, write_atomic
-from asbuilt.state import PlanError
+from meet_your_code.output import fail, plan_bytes, write_atomic
+from meet_your_code.state import PlanError
 
 
 class OutputTest(unittest.TestCase):

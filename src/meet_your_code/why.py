@@ -1,6 +1,6 @@
 """Recover the historical 'why' behind a project's files and decisions from git history and decision docs.
 
-Usage: python -m asbuilt.why PATH
+Usage: python -m meet_your_code.why PATH
 
 Parsing proves *what* the code does today, never *why* it was built that way—and an AI
 coding agent's reasoning disappears when its terminal session closes (`D-028`). This module
@@ -24,8 +24,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from asbuilt import output
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.state import PlanError
 
 _DECISION_HEADING_RE = re.compile(
     r"^##\s+(D-\d+)\s+(.+?)\s*$"
@@ -321,7 +321,7 @@ def build(
 def main(argv: list[str] | None = None) -> int:
     """Print the recovered 'why' history as JSON to stdout."""
     parser = argparse.ArgumentParser(
-        prog="python -m asbuilt.why",
+        prog="python -m meet_your_code.why",
         description="Recover the historical 'why' behind a project from DECISIONS.md and git history.",
     )
     parser.add_argument(
@@ -335,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         payload = build(args.path)
     except (PlanError, OSError) as exc:
-        return output.fail("asbuilt.why", exc)
+        return output.fail("meet_your_code.why", exc)
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     return 0
 

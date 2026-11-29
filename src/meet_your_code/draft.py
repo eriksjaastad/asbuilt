@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from asbuilt.state import PlanError
+from meet_your_code.state import PlanError
 
 PAGE = f"""import {{ prepare }} from {json.dumps((Path(__file__).parent / "page/prepare.js").as_uri())};
 process.stdin.setEncoding("utf8"); let text = ""; for await (const part of process.stdin) text += part;

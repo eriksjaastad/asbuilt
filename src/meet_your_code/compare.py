@@ -6,7 +6,7 @@ only on the plan is not a change: the built side has no caption to differ. Built
 their place; a dropped box goes under its planned parent, a dropped arrow on the top box,
 joining its planned ends.
 
-python -m asbuilt.compare PLANNED BUILT OUT writes that plan to OUT, and `asbuilt OUT` draws each
+python -m meet_your_code.compare PLANNED BUILT OUT writes that plan to OUT, and `meet-your-code OUT` draws each
 mark with its tag, dash and hue (MARKS in page/shapes.js)."""
 
 import argparse
@@ -15,9 +15,9 @@ import math
 import sys
 from pathlib import Path
 
-from asbuilt import output
-from asbuilt.plan import parse, read_bytes
-from asbuilt.state import PlanError
+from meet_your_code import output
+from meet_your_code.plan import parse, read_bytes
+from meet_your_code.state import PlanError
 
 
 def _q(text):
@@ -275,7 +275,7 @@ def compare(planned, built):
 
 def main(argv=None):
     """Exit 0 with OUT written, or 2 with one line naming the file and why, and nothing written."""
-    parser = argparse.ArgumentParser(prog="python -m asbuilt.compare")
+    parser = argparse.ArgumentParser(prog="python -m meet_your_code.compare")
     parser.add_argument("planned", type=Path, help="the planned chart's plan file")
     parser.add_argument("built", type=Path, help="the built chart's plan file")
     parser.add_argument("out", type=Path, help="where the marked plan is written")
@@ -298,7 +298,7 @@ def main(argv=None):
             raise PlanError(f"{args.built.name}: {exc}") from None
         output.write_atomic(args.out, output.plan_bytes(out, args.out.name))
     except PlanError as exc:
-        return output.fail("asbuilt.compare", exc)
+        return output.fail("meet_your_code.compare", exc)
     return 0
 
 

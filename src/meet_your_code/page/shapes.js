@@ -1,6 +1,6 @@
 // What drawing boxes and arrows share: escaping, seeding from an id, and turning a rough.js drawable into SVG paths.
 export const INK = "#2F2E2C";
-// How a mark from python -m asbuilt.compare is drawn. Each has a tag, and dropped and changed a dash, so a mark
+// How a mark from python -m meet_your_code.compare is drawn. Each has a tag, and dropped and changed a dash, so a mark
 // never rests on colour alone; the hue is a muted Okabe-Ito one, and a dropped item is faded. "planned", no mark
 // or a mark not in this table draws as it always has.
 export const MARKS = {

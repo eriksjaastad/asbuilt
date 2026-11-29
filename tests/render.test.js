@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ELK from "elkjs/lib/elk.bundled.js";
 import rough from "roughjs/bundled/rough.esm.js";
-import { keepLastGood, render } from "../src/asbuilt/page/render.js";
+import { keepLastGood, render } from "../src/meet_your_code/page/render.js";
 import { decode, escaped, evils } from "./helpers.js";
 import { big, leaf } from "./plans.js";
 
@@ -95,7 +95,7 @@ test("main validates state.plan before committing plan/looks or returning empty-
   };
 
   try {
-    await import("../src/asbuilt/page/main.js");
+    await import("../src/meet_your_code/page/main.js");
     const flush = async () => {
       for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 15));
     };
@@ -186,7 +186,7 @@ test("Whole chart button hidden state tracks pipeline focus, survives a line mov
   };
 
   try {
-    await import("../src/asbuilt/page/main.js?case=whole-and-line-move");
+    await import("../src/meet_your_code/page/main.js?case=whole-and-line-move");
     const flush = async () => {
       for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 15));
     };

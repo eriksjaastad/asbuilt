@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { find, html, titled } from "../src/asbuilt/page/code.js";
+import { find, html, titled } from "../src/meet_your_code/page/code.js";
 
 const sentence = "This function calls one other function and returns whatever that returns.";
 

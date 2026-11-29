@@ -14,8 +14,8 @@ from pathlib import Path
 from unittest import mock
 from urllib.request import urlopen
 
-from asbuilt import cli, plan
-from asbuilt.cli import main
+from meet_your_code import cli, plan
+from meet_your_code.cli import main
 
 ONE = '{"id": "root", "children": [{"id": "one"}]}'
 TWO = '{"id": "root", "children": [{"id": "two"}]}'
@@ -250,5 +250,26 @@ class NewNameTest(unittest.TestCase):
 
     def test_both_console_scripts_point_at_the_same_entry(self):
         scripts = {e.name: e.value for e in importlib.metadata.entry_points(group="console_scripts")}
-        self.assertEqual(scripts.get("meet-your-code"), "asbuilt.cli:main")
-        self.assertEqual(scripts.get("asbuilt"), "asbuilt.cli:main")
+        self.assertEqual(scripts.get("meet-your-code"), "meet_your_code.cli:main")
+        self.assertEqual(scripts.get("asbuilt"), "meet_your_code.cli:main")
+
+
+class OldNameShimTest(unittest.TestCase):
+    """Until the contract step (#9263), the asbuilt name reaches the same modules, never copies (D-029)."""
+
+    def test_an_old_import_is_the_new_module_itself(self):
+        import asbuilt.state
+        import asbuilt.teach
+        import meet_your_code.state
+        import meet_your_code.teach
+
+        self.assertIs(asbuilt.teach, meet_your_code.teach)
+        self.assertIs(asbuilt.state.PlanError, meet_your_code.state.PlanError)
+
+    def test_an_old_module_command_runs_the_new_one(self):
+        def help_of(module):
+            run = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return run.stdout
+
+        self.assertEqual(help_of("asbuilt.built"), help_of("meet_your_code.built"))
