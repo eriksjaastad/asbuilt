@@ -14,12 +14,8 @@ dependencies = [
 ]
 
 [project.scripts]
-asbuilt = "meet_your_code.cli:main"
 meet-your-code = "meet_your_code.cli:main"
 
 [build-system]
 requires = ["uv_build==0.10.12"]
 build-backend = "uv_build"
-
-[tool.uv.build-backend]
-module-name = ["asbuilt", "meet_your_code"]

@@ -254,7 +254,7 @@ def _calling(name):
 
 
 class LooksForTest(unittest.TestCase):
-    """What the page says asBuilt looks for is exactly what marks.py marks."""
+    """What the page says Meet Your Code looks for is exactly what marks.py marks."""
 
     def test_every_listed_name_is_marked(self):
         self.assertEqual(sorted(_WRITE_SAMPLES), sorted(LOOKS_FOR["writes"]))

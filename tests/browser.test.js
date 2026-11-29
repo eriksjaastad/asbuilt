@@ -93,7 +93,7 @@ test("collectProjectFiles sends folders only JavaScript skips, so Python files t
 });
 
 test("static browser-only page charts a picked folder with internet off and sends zero network requests with project content", { timeout: 60_000 }, async () => {
-  const root = mkdtempSync(join(tmpdir(), "asbuilt-browser-site-"));
+  const root = mkdtempSync(join(tmpdir(), "myc-browser-site-"));
   const siteDir = join(root, "site");
   const sampleProjectDir = join(root, "private-vibe-app");
   const SENTINEL = "ULTRA_PRIVATE_CODE_SENTINEL_88412";

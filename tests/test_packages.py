@@ -482,7 +482,7 @@ dependencies = [
             )
 
             # 3. A well-known package with no metadata installed in this project has no summary:
-            # asBuilt shows only what it reads.
+            # Meet Your Code shows only what it reads.
             self.assertEqual(by_name["tree-sitter"]["summary"], "")
             self.assertEqual(by_name["elkjs"]["summary"], "")
 

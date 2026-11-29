@@ -22,7 +22,7 @@ def write_files(root: Path, files: dict[str, str]) -> None:
 
 
 class TeachTest(unittest.TestCase):
-    def test_asbuilt_repo_teaches_its_own_secrets_network_writes_libraries_and_architecture(self):
+    def test_own_repo_teaches_its_own_secrets_network_writes_libraries_and_architecture(self):
         packet = build(REPO_ROOT)
         self.assertEqual(json.loads(json.dumps(packet, ensure_ascii=False)), packet)
         self.assertEqual(packet["project"], "meet-your-code")

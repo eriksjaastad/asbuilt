@@ -19,7 +19,7 @@ from meet_your_code.server import OverviewServer
 from meet_your_code.state import PlanError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SRC_ASBUILT = REPO_ROOT / "src" / "meet_your_code"
+SRC_OWN = REPO_ROOT / "src" / "meet_your_code"
 
 BOX_KEYS = {
     "id",
@@ -63,8 +63,8 @@ MAIN_TS = 'import { fetchStatus } from "./api";\n\nexport function initApp() {\n
 
 
 class OverviewTest(unittest.TestCase):
-    def test_asbuilt_repo_overview(self):
-        result = build(SRC_ASBUILT)
+    def test_own_repo_overview(self):
+        result = build(SRC_OWN)
         self.assertEqual(json.loads(json.dumps(result, ensure_ascii=False)), result)
         self.assertEqual(result["project"], "meet-your-code")
         self.assertTrue(any(p["registry"] == "pypi" and p["url"].startswith("https://pypi.org/") for p in result["packages"]))
@@ -85,12 +85,12 @@ class OverviewTest(unittest.TestCase):
         file_ids = {f["id"] for f in result["files"]}
         self.assertTrue({"built.py", "components.py", "page/overview.js"} <= file_ids)
 
-    def test_asbuilt_repo_root_charts_its_code_and_never_its_tests(self):
+    def test_own_repo_root_charts_its_code_and_never_its_tests(self):
         res = build(REPO_ROOT)
         self.assertEqual(res["project"], "meet-your-code")
         file_ids = {f["id"] for f in res["files"]}
-        expected = {p.relative_to(REPO_ROOT).as_posix() for p in SRC_ASBUILT.glob("*.py")}
-        expected |= {p.relative_to(REPO_ROOT).as_posix() for p in (SRC_ASBUILT / "page").glob("*.js")}
+        expected = {p.relative_to(REPO_ROOT).as_posix() for p in SRC_OWN.glob("*.py")}
+        expected |= {p.relative_to(REPO_ROOT).as_posix() for p in (SRC_OWN / "page").glob("*.js")}
         self.assertTrue(expected <= file_ids, expected - file_ids)
         for fid in file_ids:
             self.assertFalse(fid.startswith("tests/"), fid)

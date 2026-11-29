@@ -87,7 +87,7 @@ class BrowserBuildTest(unittest.TestCase):
             self.assertTrue((Path(tmp) / "site" / "repo.js").is_file())
 
     def test_verify_sha256_accepts_exact_digest_and_refuses_mismatch(self):
-        data = b"asbuilt-wasm-bytes"
+        data = b"wasm-bytes"
         good = hashlib.sha256(data).hexdigest()
         browser.verify_sha256(data, good, "sample.wasm")
         with self.assertRaisesRegex(PlanError, "sample.wasm: sha256 mismatch"):

@@ -815,7 +815,7 @@ class BuiltCommandTest(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(main([str(repo / "tests" / "helper.py"), str(Path(tmp, "t.json"))]), 2)
 
-    def test_asbuilts_own_plain_notes_draw_arrows_to_the_shared_argument_reader(self):
+    def test_its_own_plain_notes_draw_arrows_to_the_shared_argument_reader(self):
         out_dir = tempfile.TemporaryDirectory()
         with out_dir:
             out = Path(out_dir.name, "self.json")

@@ -15,7 +15,7 @@ class OutputTest(unittest.TestCase):
             call(*args)
         return str(caught.exception).partition(" cannot be written: ")[2]
 
-    def test_plan_bytes_are_the_file_asbuilt_reads_up_to_its_limit(self):
+    def test_plan_bytes_are_the_file_it_reads_up_to_its_limit(self):
         n = 5_000_000 - 14  # the longest "k" text whose file is exactly MAX_BYTES
         self.assertEqual(plan_bytes({"id": "é"}, "O"), b'{\n  "id": "\xc3\xa9"\n}\n')
         self.assertEqual(len(plan_bytes({"k": "a" * n}, "OUT")), 5_000_000)

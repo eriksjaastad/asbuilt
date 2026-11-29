@@ -215,9 +215,9 @@ class CliTest(unittest.TestCase):
 
 
 class EntryTest(unittest.TestCase):
-    def test_the_asbuilt_command_runs_main(self):
+    def test_the_meet_your_code_command_runs_main(self):
         [entry] = importlib.metadata.entry_points(
-            group="console_scripts", name="asbuilt"
+            group="console_scripts", name="meet-your-code"
         )
         self.assertIs(entry.load(), main)
 
@@ -237,47 +237,26 @@ class EntryTest(unittest.TestCase):
         self.assertRegex(first[0], r"^meet-your-code: drawing .+ at http://127\.0\.0\.1:\d+/$")
 
 
-class NewNameTest(unittest.TestCase):
-    """The Meet Your Code names run the same command as the asbuilt names during the rename (D-029)."""
+class OnlyTheNewNameTest(unittest.TestCase):
+    """After the rename (D-029, #9263) only the Meet Your Code names exist."""
 
-    def test_both_module_names_print_the_same_help(self):
-        def help_of(module):
-            run = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True, text=True, timeout=60)
-            self.assertEqual(run.returncode, 0, run.stderr)
-            return run.stdout
+    def test_the_module_runs_and_the_old_package_is_gone(self):
+        run = subprocess.run([sys.executable, "-m", "meet_your_code", "--help"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertTrue(run.stdout.startswith("usage: meet-your-code"))
+        # No code answers to the old name. (A folder named asbuilt on the path, such as this checkout's own
+        # folder before it is moved, is an empty namespace, not the old package.)
+        import importlib.util
 
-        self.assertEqual(help_of("meet_your_code"), help_of("asbuilt"))
+        for old in ("asbuilt.cli", "asbuilt.teach", "asbuilt.__main__"):
+            with self.subTest(old=old):
+                try:
+                    found = importlib.util.find_spec(old)
+                except ModuleNotFoundError:
+                    found = None
+                self.assertIsNone(found)
 
-    def test_both_console_scripts_point_at_the_same_entry(self):
+    def test_only_the_new_command_is_installed(self):
         scripts = {e.name: e.value for e in importlib.metadata.entry_points(group="console_scripts")}
         self.assertEqual(scripts.get("meet-your-code"), "meet_your_code.cli:main")
-        self.assertEqual(scripts.get("asbuilt"), "meet_your_code.cli:main")
-
-
-class OldNameShimTest(unittest.TestCase):
-    """Until the contract step (#9263), the asbuilt name reaches the same modules, never copies (D-029)."""
-
-    def test_an_old_import_is_the_new_module_itself(self):
-        import asbuilt.state
-        import asbuilt.teach
-        import meet_your_code.state
-        import meet_your_code.teach
-
-        self.assertIs(asbuilt.teach, meet_your_code.teach)
-        self.assertIs(asbuilt.state.PlanError, meet_your_code.state.PlanError)
-
-    def test_an_old_module_command_runs_the_new_one(self):
-        def help_of(module):
-            run = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True, text=True, timeout=60)
-            self.assertEqual(run.returncode, 0, run.stderr)
-            return run.stdout
-
-        self.assertEqual(help_of("asbuilt.built"), help_of("meet_your_code.built"))
-        self.assertEqual(help_of("asbuilt"), help_of("meet_your_code"))
-
-    def test_from_the_old_package_import_gives_the_new_module(self):
-        from asbuilt import teach
-
-        import meet_your_code.teach
-
-        self.assertIs(teach, meet_your_code.teach)
+        self.assertNotIn("asbuilt", scripts)

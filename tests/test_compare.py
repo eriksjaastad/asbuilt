@@ -269,7 +269,7 @@ class CompareTest(unittest.TestCase):
         ):
             compare(planned, built)
 
-    def test_compare_preserves_existing_asbuilt_metadata_when_marking(self):
+    def test_compare_preserves_existing_metadata_when_marking(self):
         built_meta = {
             "lines": [1, 5],
             "text": "def load(): pass",
