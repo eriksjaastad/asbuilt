@@ -429,6 +429,22 @@ test("the Vibe/Pro switch changes the answer and default style, and the choice i
   assert.equal(saved, "vibe");
 });
 
+test("a mode saved under the old asbuilt key is still honoured, and new saves use the new key", () => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const items = new Map([["asbuilt-mode", "pro"]]);
+  const fake = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)) };
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => fake });
+    assert.equal(modeStore.get(), "pro");
+    modeStore.set("vibe");
+    assert.equal(items.get("meet-your-code-mode"), "vibe");
+    assert.equal(modeStore.get(), "vibe");
+  } finally {
+    if (real) Object.defineProperty(globalThis, "localStorage", real);
+    else delete globalThis.localStorage;
+  }
+});
+
 test("the remembered mode survives storage that throws or is missing", () => {
   const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   try {
