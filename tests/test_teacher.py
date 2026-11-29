@@ -154,6 +154,36 @@ class TeacherTest(unittest.TestCase):
             self.assertNotIn(":", names, qid)  # names, not raw ids like kiln.py:fire_kiln:4
         self.assertNotRegex(teacher._STYLE_GUIDANCE["visual"], r"\bchart\b")
 
+    def test_no_sentence_shows_a_raw_path_colon_line_location(self):
+        """#9229, Erik's first test: "OpenRouterTransport (app/connections.py:725-877)" read like a log."""
+        import re
+
+        raw = re.compile(r"[\w./-]+\.(?:py|pyi|js|jsx|ts|tsx|mjs|cjs|mts|cts):\d")
+        seen = 0
+        for qid in teach.QUESTION_IDS:
+            for style in STYLES:
+                text = json.dumps(explain(self.packet, qid, style=style), ensure_ascii=False)
+                self.assertNotRegex(text.replace('"box_ids"', ""), raw, (qid, style))
+            back = check_teach_back(self.packet, qid, "It reads the key and calls out.")
+            visible = {k: v for k, v in back.items() if k not in ("box_ids", "fact_ids")}
+            text = json.dumps(visible, ensure_ascii=False)
+            self.assertNotRegex(text, raw, qid)
+            seen += len(re.findall(r"\bat lines? \d+", text))
+        self.assertGreater(seen, 0, "the fixture must exercise at least one location sentence")
+        # A live model sees the packet and the style guidance: neither may hand it the raw form to copy.
+        prompts = []
+
+        def capture(prompt):
+            prompts.append(prompt)
+            return json.dumps({"lesson": "ok", "analogy": "a", "check_question": "q?", "box_ids": []})
+
+        for qid in teach.QUESTION_IDS:
+            for style in STYLES:
+                explain(self.packet, qid, style=style, connection=capture)
+        self.assertTrue(prompts)
+        for prompt in prompts:
+            self.assertNotRegex(prompt, raw)
+
     def test_the_walk_names_a_function_only_when_the_packet_says_its_name(self):
         """Ids can carry line and column suffixes (a.js:f:3:7): parsing one would name "3"."""
         for ids, named in (
@@ -215,13 +245,13 @@ class TeacherTest(unittest.TestCase):
         self.assertEqual(res["verdict"], "solid")
         self.assertEqual(res["what_you_nailed"], [
             "reads environment variable STUDIO_API_KEY",
-            "touches the environment in fire_kiln() (kiln.py:4-9)",
+            "touches the environment in fire_kiln(), at lines 4-9 of kiln.py",
         ])
         # Any fact the student got wrong means it is never "solid"; one left out is "partial".
         wrong = check_teach_back(self.packet, "secrets", "x",
                                  connection=self.live(correct_fact_ids=["F1"], wrong_fact_ids=["F2"]))
         self.assertEqual((wrong["verdict"], wrong["what_to_fix"]),
-                         ("needs_review", ["touches the environment in fire_kiln() (kiln.py:4-9)"]))
+                         ("needs_review", ["touches the environment in fire_kiln(), at lines 4-9 of kiln.py"]))
         partial = check_teach_back(self.packet, "secrets", "x",
                                    connection=self.live(correct_fact_ids=["F1"], missing_fact_ids=["F2"]))
         self.assertEqual(partial["verdict"], "partial")
@@ -229,7 +259,7 @@ class TeacherTest(unittest.TestCase):
         self.assertEqual(nothing["verdict"], "needs_review")
         skipped = check_teach_back(self.packet, "secrets", "x", connection=self.live(correct_fact_ids=["F1"]))
         self.assertEqual((skipped["verdict"], skipped["what_to_add"]),
-                         ("partial", ["touches the environment in fire_kiln() (kiln.py:4-9)"]))
+                         ("partial", ["touches the environment in fire_kiln(), at lines 4-9 of kiln.py"]))
         empty = Path(self.tmp.name, "plain-app")
         write_files(empty, {"main.py": "def main():\n    return 1\n"})
         bare = check_teach_back(teach.build(empty), "secrets", "x", connection=self.live())

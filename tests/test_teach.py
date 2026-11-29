@@ -140,7 +140,7 @@ class TeachTest(unittest.TestCase):
 
             secrets = by_id["secrets"]
             self.assertEqual(secrets["named_keys"], ["OPENAI_API_KEY"])
-            self.assertEqual(secrets["items"][0]["span"], "app.py:5-10")
+            self.assertEqual(secrets["items"][0]["span"], "lines 5-10 of app.py")
 
             data_q = by_id["data_and_writes"]
             self.assertEqual(data_q["counts"]["entry_components"], 1)

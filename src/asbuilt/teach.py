@@ -6,7 +6,7 @@ Turns the parser-proven overview of a Python or JavaScript/TypeScript file or fo
 (`asbuilt.overview.build`) into a structured teaching packet (`D-002`, `D-028`) with two modes:
 - `vibe`: everyday words, real-world mental models, and clear explanations for vibe coders
   who want to own how their project works without reading raw syntax.
-- `pro`: exact function/class names, `file:start-end` line spans, timeout/try states,
+- `pro`: exact function/class names, their files and line numbers, timeout/try states,
   and parser-proven facts for technical code review.
 
 Answers the five predictable technical questions people ask a builder about their code:
@@ -39,12 +39,13 @@ QUESTION_IDS = (
 
 
 def _line_span(box: dict) -> str:
-    """Format a box's `[start, end]` line numbers as `file:start-end` or `file:line`."""
+    """A box's place in words, "lines 725-877 of app/net.py" or "line 4 of app/net.py": never the
+    `file:725-877` form, which reads like a log (#9229) and which a model would copy into a lesson."""
     file_id = box.get("file", "")
     lines = box.get("lines") or []
     if len(lines) == 2:
         start, end = lines[0], lines[1]
-        return f"{file_id}:{start}" if start == end else f"{file_id}:{start}-{end}"
+        return f"line {start} of {file_id}" if start == end else f"lines {start}-{end} of {file_id}"
     return file_id
 
 
@@ -585,7 +586,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
         "project": payload.get("project", ""),
         "modes": {
             "vibe": "Everyday language, analogies, and big-picture flow for builders and creators.",
-            "pro": "Exact code signatures, file:line spans, and parser-proven rules for technical review.",
+            "pro": "Exact code signatures, files and line numbers, and parser-proven rules for technical review.",
         },
         "questions": questions,
         "problems": problems,
