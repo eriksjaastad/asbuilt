@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from meet_your_code import built, components, javascript, output, packages
-from meet_your_code.plan import read_bytes
+from meet_your_code.plan import KEY, read_bytes
 from meet_your_code.state import PlanError
 
 
@@ -46,7 +46,7 @@ def _flatten(file_boxes, imports=None):
             if edge["targets"][0] not in targets:
                 targets.append(edge["targets"][0])
         for child in fbox.get("children", []):
-            info = child.get("asbuilt", {})
+            info = child.get(KEY, {})
             child_labels = child.get("labels", [])
             boxes[child["id"]] = {
                 "id": child["id"],

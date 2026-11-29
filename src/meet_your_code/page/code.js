@@ -32,7 +32,7 @@ export function titled(fact) {
 
 /** Render the side-panel HTML for `box` (title, proven pass-through, plain notes, security facts, model notes, and source). */
 export function html(box) {
-  const info = box?.asbuilt;
+  const info = box?.meet_your_code;
   if (typeof info?.text !== "string") return "";
   const proven = info.proven ? `<p class="proven">${esc(info.proven)}</p>` : "";
   const plain = (Array.isArray(info.plain) ? info.plain : [])

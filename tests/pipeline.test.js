@@ -110,10 +110,10 @@ test("compare charts ignore dropped plan arrows when computing reachability", ()
       { id: "f" },
     ],
     edges: [
-      { id: "kept-planned", sources: ["a"], targets: ["b"], asbuilt: { mark: "planned" } },
-      { id: "gone", sources: ["a"], targets: ["c"], asbuilt: { mark: "dropped" } },
-      { id: "kept-added", sources: ["a"], targets: ["d"], asbuilt: { mark: "added" } },
-      { id: "kept-changed", sources: ["d"], targets: ["e"], asbuilt: { mark: "changed" } },
+      { id: "kept-planned", sources: ["a"], targets: ["b"], meet_your_code: { mark: "planned" } },
+      { id: "gone", sources: ["a"], targets: ["c"], meet_your_code: { mark: "dropped" } },
+      { id: "kept-added", sources: ["a"], targets: ["d"], meet_your_code: { mark: "added" } },
+      { id: "kept-changed", sources: ["d"], targets: ["e"], meet_your_code: { mark: "changed" } },
       { id: "after-dropped", sources: ["c"], targets: ["f"] },
     ],
   };

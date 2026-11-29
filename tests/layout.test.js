@@ -167,7 +167,7 @@ test("generated labels on a box, a group and an arrow: drawn with their words, o
 });
 
 test("the mark compare writes on a box or an arrow comes through ELK; an item without one gets no mark key", async () => {
-  const m = (item, mark) => ({ ...item, asbuilt: { mark, why: "" } });
+  const m = (item, mark) => ({ ...item, meet_your_code: { mark, why: "" } });
   const plan = { id: "r", children: [{ id: "g", children: [m(leaf("a"), "dropped"), leaf("b")] }, m(leaf("c"), "added")], edges: [m(arrow("e", "a", "b"), "changed"), arrow("f", "b", "c")] };
   const laid = await layout(plan, elk);
   assert.deepEqual(laid.boxes.map((b) => [b.id, b.mark]), [["g", undefined], ["a", "dropped"], ["b", undefined], ["c", "added"]]);
@@ -619,7 +619,7 @@ test("generated plans: every box comes back inside its own group and clear of th
 });
 
 test("non-string badges are filtered out during layout", async () => {
-  const plan = { id: "r", children: [{ ...leaf("a"), asbuilt: { badges: [123, null, {}, "env", undefined, "writes"] } }] };
+  const plan = { id: "r", children: [{ ...leaf("a"), meet_your_code: { badges: [123, null, {}, "env", undefined, "writes"] } }] };
   const laid = await layout(plan, elk);
   assert.deepEqual(laid.boxes[0].badges, ["env", "writes"]);
 });

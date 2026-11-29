@@ -15,8 +15,8 @@ SENTENCE = "This function calls one other function and returns whatever that ret
 
 
 def chart():
-    child = lambda i, text, **extra: {"id": i, "labels": [{"text": f"{i}()"}], "asbuilt": {"text": text, **extra}}
-    return {"id": "asbuilt:built", "children": [{"id": "t.py", "labels": [{"text": "t.py"}], "children": [
+    child = lambda i, text, **extra: {"id": i, "labels": [{"text": f"{i}()"}], "meet_your_code": {"text": text, **extra}}
+    return {"id": "meet-your-code:built", "children": [{"id": "t.py", "labels": [{"text": "t.py"}], "children": [
         child("f", "def f():\n    return g()\n", proven=SENTENCE), child("h", "def h():\n    return 1\n"),
     ]}]}
 
@@ -36,12 +36,12 @@ class NotesTest(unittest.TestCase):
         reply = '```json\n{"notes": [{"id": "f", "label": "tricky part", "text": " the name hides the call "}]}\n```'
         out = annotate(plan, "plan.json", lambda prompt: reply)
         self.assertEqual(ids(out), ids(plan))
-        noted, other = [c["asbuilt"] for c in out["children"][0]["children"]]
+        noted, other = [c["meet_your_code"] for c in out["children"][0]["children"]]
         self.assertEqual(noted["model"], [{"label": "tricky part", "text": "the name hides the call"}])
         self.assertEqual(noted["proven"], SENTENCE)
         self.assertNotIn("model", other)
         with mock.patch.dict(os.environ, {"ASBUILT_MODEL": ""}):
-            self.assertNotIn("model", annotate(plan, "plan.json")["children"][0]["children"][0]["asbuilt"])
+            self.assertNotIn("model", annotate(plan, "plan.json")["children"][0]["children"][0]["meet_your_code"])
         before = json.dumps(plan)
         bad = (
             "not json",
@@ -63,7 +63,7 @@ class NotesTest(unittest.TestCase):
                 self.assertEqual(main([str(src), str(out)]), 0)
             kept = out.read_text()
             written = json.loads(kept)
-            self.assertNotIn("model", written["children"][0]["children"][0]["asbuilt"])
+            self.assertNotIn("model", written["children"][0]["children"][0]["meet_your_code"])
             self.assertEqual(ids(written), ids(chart()))
             with quiet, mock.patch("meet_your_code.notes.ask", return_value="not json"), contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main([str(src), str(out)]), 2)
@@ -80,11 +80,11 @@ class NotesTest(unittest.TestCase):
             src = Path(tmp, "plan.json")
             plan = chart()
             paid = [{"label": "tricky part", "text": "paid for"}]
-            plan["children"][0]["children"][0]["asbuilt"]["model"] = paid
+            plan["children"][0]["children"][0]["meet_your_code"]["model"] = paid
             src.write_text(json.dumps(plan))
             with mock.patch.dict(os.environ, {"ASBUILT_MODEL": ""}):
                 self.assertEqual(main([str(src), str(src)]), 0)
-            kept = json.loads(src.read_text())["children"][0]["children"][0]["asbuilt"]["model"]
+            kept = json.loads(src.read_text())["children"][0]["children"][0]["meet_your_code"]["model"]
             self.assertEqual(kept, paid)
 
     def test_a_missing_claude_program_prints_one_line_and_writes_nothing(self):

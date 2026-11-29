@@ -5,7 +5,7 @@ import { find, html, titled } from "../src/meet_your_code/page/code.js";
 const sentence = "This function calls one other function and returns whatever that returns.";
 
 test("the panel is that function's lines and the proven sentence, and a box with no lines is empty", () => {
-  const plan = { id: "r", children: [{ id: "t.py", children: [{ id: "one", labels: [{ text: "one()" }], asbuilt: {
+  const plan = { id: "r", children: [{ id: "t.py", children: [{ id: "one", labels: [{ text: "one()" }], meet_your_code: {
     text: "def one():\n    return other()\n", proven: sentence, rest: "the rest is in the file, line 9.",
   } }] }] };
   const out = html(find(plan, "one"));
@@ -13,14 +13,14 @@ test("the panel is that function's lines and the proven sentence, and a box with
   assert.ok(out.includes("line 9"));
   assert.equal(html(find(plan, "t.py")), "");
   assert.equal(find(plan, "missing"), null);
-  assert.equal(html({ id: "e", asbuilt: { text: "<script>" } }).includes("<script>"), false);
+  assert.equal(html({ id: "e", meet_your_code: { text: "<script>" } }).includes("<script>"), false);
 });
 
 test("a model note is labeled model, and the proven sentence is not", () => {
   const out = html({
     id: "f",
     labels: [{ text: "f()" }],
-    asbuilt: {
+    meet_your_code: {
       text: "def f():\n    return g()\n",
       proven: sentence,
       model: [{ label: "tricky part", text: "the name hides the call" }],
@@ -36,7 +36,7 @@ test("an everyday note comes before the security plain and expert sentences, and
   const out = html({
     id: "f",
     labels: [{ text: "f()" }],
-    asbuilt: {
+    meet_your_code: {
       text: "def f():\n    pass\n",
       plain: ["It sends a prompt to <host>."],
       security: [{ plain: "This reads <K> from the environment.", expert: "os.environ.get(KEY) reads <K>." }],
@@ -48,7 +48,7 @@ test("an everyday note comes before the security plain and expert sentences, and
   assert.ok(out.indexOf('class="plain"') < out.indexOf("<b>Expert"));
   assert.equal(out.includes("<K>"), false);
   assert.equal(out.includes("<host>"), false);
-  const bare = html({ id: "g", labels: [{ text: "g()" }], asbuilt: { text: "def g():\n    pass\n" } });
+  const bare = html({ id: "g", labels: [{ text: "g()" }], meet_your_code: { text: "def g():\n    pass\n" } });
   assert.equal(bare.includes("Plain"), false);
   assert.equal(bare.includes("Expert"), false);
   assert.equal(bare.includes("Security"), false);
@@ -59,13 +59,13 @@ test("security facts get a counted heading and one numbered, named entry each, w
     { fact: { kind: "env", how: "read", name: "K" }, plain: "This reads K from the environment: os.environ.get(K).", expert: "os.environ.get(K) reads K from the environment." },
     { fact: { kind: "calls out", way: "command" }, plain: "This runs a command outside this program: subprocess.run(...).", expert: "subprocess.run(...). This call is not inside try." },
   ];
-  const out = html({ id: "f", labels: [{ text: "f()" }], asbuilt: { text: "def f():\n    pass\n", security: facts } });
+  const out = html({ id: "f", labels: [{ text: "f()" }], meet_your_code: { text: "def f():\n    pass\n", security: facts } });
   assert.ok(out.includes('<p class="security-head">Security: 2 things to know</p>'));
   assert.ok(out.includes('<p class="fact">1. Reads an environment setting</p>'));
   assert.ok(out.includes('<p class="fact">2. Runs a program outside this one</p>'));
   for (const note of facts) assert.ok(out.includes(`${note.plain}</p>`) && out.includes(`${note.expert}</p>`));
   assert.ok(out.indexOf("1. Reads") < out.indexOf(facts[0].expert) && out.indexOf(facts[0].expert) < out.indexOf("2. Runs"));
-  const one = html({ id: "g", asbuilt: { text: "", security: [facts[0]] } });
+  const one = html({ id: "g", meet_your_code: { text: "", security: [facts[0]] } });
   assert.ok(one.includes("Security: 1 thing to know"));
 });
 

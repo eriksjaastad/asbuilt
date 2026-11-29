@@ -31,7 +31,7 @@ from meet_your_code.compare import check
 from meet_your_code.marks import of as _marks
 from meet_your_code.marks import resolve
 from meet_your_code.marks import scope_of as _mark_scope
-from meet_your_code.plan import read_bytes
+from meet_your_code.plan import BUILT_ID, KEY, read_bytes
 from meet_your_code.state import PlanError
 
 PYTHON = tree_sitter.Parser(tree_sitter.Language(tree_sitter_python.language()))
@@ -341,7 +341,7 @@ def python_file(name, source):
                 {
                     "id": child,
                     "labels": [{"text": ident if is_class else f"{ident}()"}],
-                    "asbuilt": info,
+                    KEY: info,
                 }
             )
         edges, seen = [], set()
@@ -1140,7 +1140,7 @@ def main(argv=None):
             if _is_test_path(args.file):
                 raise PlanError(f"{args.file.name}: test files are not charted.")
             box = python_file(args.file.name, read_bytes(args.file))
-        plan = {"id": "asbuilt:built", "children": [box]}
+        plan = {"id": BUILT_ID, "children": [box]}
         check(plan, args.out.name)
         output.write_atomic(args.out, output.plan_bytes(plan, args.out.name))
         if skipped:

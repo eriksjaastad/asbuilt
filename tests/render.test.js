@@ -103,8 +103,8 @@ test("main validates state.plan before committing plan/looks or returning empty-
     const goodPlan = {
       id: "r",
       children: [
-        { ...leaf("a"), asbuilt: { text: "def a(): pass", badges: ["env"] } },
-        { ...leaf(""), asbuilt: { text: "def empty(): pass" } },
+        { ...leaf("a"), meet_your_code: { text: "def a(): pass", badges: ["env"] } },
+        { ...leaf(""), meet_your_code: { text: "def empty(): pass" } },
       ],
     };
     eventSource.onmessage({ data: JSON.stringify({ ok: true, plan: goodPlan, looks: { env: ["os.getenv"] } }) });
@@ -194,7 +194,7 @@ test("Whole chart button hidden state tracks pipeline focus, survives a line mov
     const makePlan = (runId, stepId, asideId, extra = []) => ({
       id: "r",
       children: [
-        { ...leaf(runId), asbuilt: { text: "def run(): pass" } },
+        { ...leaf(runId), meet_your_code: { text: "def run(): pass" } },
         leaf(stepId),
         leaf(asideId),
         ...extra,

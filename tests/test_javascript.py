@@ -78,7 +78,7 @@ class JavaScript(unittest.TestCase):
                 self.assertEqual(
                     boxes[f"lib.{suffix}:Model:2"]["labels"], [{"text": "Model"}]
                 )
-                info = boxes[f"app.{suffix}:run:3"]["asbuilt"]
+                info = boxes[f"app.{suffix}:run:3"]["meet_your_code"]
                 self.assertEqual(
                     info,
                     {
@@ -241,7 +241,7 @@ class JavaScript(unittest.TestCase):
                         {(f"app.{suffix}:App:2", f"app.{suffix}:read:1")},
                     )
                     self.assertEqual(
-                        self.boxes(plan)[f"app.{suffix}:App:2"]["asbuilt"]["text"],
+                        self.boxes(plan)[f"app.{suffix}:App:2"]["meet_your_code"]["text"],
                         source.split("\n", 1)[1],
                     )
                     self.assertEqual(main([str(path), str(out)]), 0)
@@ -294,7 +294,7 @@ class JavaScript(unittest.TestCase):
         boxes = self.boxes(self.read())
         self.assertEqual(
             set(boxes),
-            {"asbuilt:built", self.root.name, "src/app.ts", "src/app.ts:run:1"},
+            {"meet-your-code:built", self.root.name, "src/app.ts", "src/app.ts:run:1"},
         )
         for name in ("src/app.test.tsx", "src/app.spec.js", "link.js", "alias"):
             with self.subTest(name=name), self.assertRaises(PlanError):
@@ -339,7 +339,7 @@ class JavaScript(unittest.TestCase):
                         [
                             box["labels"][0]["text"]
                             for box in self.boxes(plan).values()
-                            if "asbuilt" in box
+                            if "meet_your_code" in box
                         ],
                         ["own()"],
                     )
@@ -368,7 +368,7 @@ class JavaScript(unittest.TestCase):
     def test_source_preview_uses_the_existing_cap_and_real_lines(self):
         source = "function long() {\n" + "  doSomething();\n" * 50 + "}\n"
         path = self.put("long.js", source)
-        info = self.boxes(self.read(path))["long.js:long:1"]["asbuilt"]
+        info = self.boxes(self.read(path))["long.js:long:1"]["meet_your_code"]
         self.assertEqual(info["lines"], [1, 52])
         self.assertEqual(len(info["text"].splitlines()), 40)
         self.assertIn("41-52", info["rest"])
@@ -945,9 +945,9 @@ class JavaScript(unittest.TestCase):
     def badges_by_name(self, path):
         plan = self.read(path)
         return {
-            box["labels"][0]["text"]: box["asbuilt"].get("badges")
+            box["labels"][0]["text"]: box["meet_your_code"].get("badges")
             for box in self.boxes(plan).values()
-            if "asbuilt" in box
+            if "meet_your_code" in box
         }
 
     def test_work_marks_env_detection_and_shadowing(self):
@@ -1021,7 +1021,7 @@ class JavaScript(unittest.TestCase):
             "function enc() { process.stdin.setEncoding('utf8').pause(); }\n"
             "function done() { if (!process.stdin.isPaused()) { process.stdin.destroy(); } process.stdin.unpipe(); }\n",
         )
-        boxes = {b["labels"][0]["text"]: b.get("asbuilt", {}).get("badges", []) for b in self.read(path)["children"][0]["children"]}
+        boxes = {b["labels"][0]["text"]: b.get("meet_your_code", {}).get("badges", []) for b in self.read(path)["children"][0]["children"]}
         self.assertEqual(boxes["cleanup()"], [])
         self.assertEqual(boxes["quiet()"], [])
         for name in ("flowing()", "raw()", "enc()", "done()"):
@@ -1390,9 +1390,9 @@ class JavaScript(unittest.TestCase):
                 )
                 plan = self.read(path)
                 boxes = {
-                    b["labels"][0]["text"]: b["asbuilt"]
+                    b["labels"][0]["text"]: b["meet_your_code"]
                     for b in self.boxes(plan).values()
-                    if "asbuilt" in b
+                    if "meet_your_code" in b
                 }
                 self.assertEqual(boxes["everything()"]["badges"], list(MARK_ORDER))
                 self.assertNotIn("badges", boxes["Pure()"])
@@ -1471,11 +1471,11 @@ class JavaScript(unittest.TestCase):
             self.assertIn(expected_id, boxes)
         self.assertNotIn("components.tsx:NonFnDefined:37", boxes)
         self.assertEqual(
-            boxes["components.tsx:MemoBtn:8"]["asbuilt"].get("badges"),
+            boxes["components.tsx:MemoBtn:8"]["meet_your_code"].get("badges"),
             ["calls out"],
         )
         self.assertEqual(
-            boxes["components.tsx:ChainedCard:24"]["asbuilt"].get("badges"),
+            boxes["components.tsx:ChainedCard:24"]["meet_your_code"].get("badges"),
             ["env"],
         )
         self.assertEqual(
@@ -1515,7 +1515,7 @@ class JavaScript(unittest.TestCase):
         labels = {
             box["labels"][0]["text"]
             for box in self.boxes(self.read(path)).values()
-            if "asbuilt" in box
+            if "meet_your_code" in box
         }
         self.assertEqual(labels, {"memo()", "Base()", "Aliased()", "Spaced()"})
 
@@ -1560,7 +1560,7 @@ class JavaScript(unittest.TestCase):
             boxes["Button.tsx:Button:1"]["labels"], [{"text": "Button()"}]
         )
         self.assertEqual(
-            boxes["Button.tsx:Button:1"]["asbuilt"].get("badges"), ["calls out"]
+            boxes["Button.tsx:Button:1"]["meet_your_code"].get("badges"), ["calls out"]
         )
         self.assertIn("Card.tsx:Card:1", boxes)
         self.assertIn("Panel/index.tsx:default:1", boxes)
@@ -1799,9 +1799,9 @@ class JavaScript(unittest.TestCase):
         )
         plan = self.read(path)
         by_label = {
-            box["labels"][0]["text"]: box["asbuilt"]
+            box["labels"][0]["text"]: box["meet_your_code"]
             for box in self.boxes(plan).values()
-            if "asbuilt" in box
+            if "meet_your_code" in box
         }
         self.assertEqual(by_label["passBlock()"].get("proven"), PASSES)
         self.assertEqual(by_label["passArrow()"].get("proven"), PASSES)
@@ -1857,9 +1857,9 @@ class JavaScript(unittest.TestCase):
         )
         plan = self.read(path)
         by_label = {
-            box["labels"][0]["text"]: box["asbuilt"]
+            box["labels"][0]["text"]: box["meet_your_code"]
             for box in self.boxes(plan).values()
-            if "asbuilt" in box
+            if "meet_your_code" in box
         }
 
         self.assertEqual(
@@ -1969,9 +1969,9 @@ class JavaScript(unittest.TestCase):
             "export function copy() { process.env.A = process.env.B; }\n",
         )
         boxes = {
-            b["labels"][0]["text"]: b["asbuilt"]
+            b["labels"][0]["text"]: b["meet_your_code"]
             for b in self.boxes(self.read(path)).values()
-            if "asbuilt" in b
+            if "meet_your_code" in b
         }
         reads = {
             label: [f["fact"]["name"] for f in info.get("security", [])]
@@ -2005,7 +2005,7 @@ class JavaScript(unittest.TestCase):
         labels = {
             b["labels"][0]["text"]
             for b in self.boxes(self.read()).values()
-            if "asbuilt" in b
+            if "meet_your_code" in b
         }
         self.assertEqual(labels, {"f()", "g()", "ok()"})
         find_components(self.root)

@@ -8,6 +8,12 @@ from meet_your_code.state import PlanError
 
 MAX_BYTES = 5_000_000
 
+# The key each box and arrow keeps its parsed facts under, and the built chart's root id (D-029).
+# A plan saved before the Meet Your Code rename uses the old key; reading it moves that to the new one.
+KEY = "meet_your_code"
+OLD_KEY = "asbuilt"
+BUILT_ID = "meet-your-code:built"
+
 
 def read_bytes(path):
     """The plan file's bytes, or a PlanError naming the file and why not. O_NONBLOCK: a pipe must not hold us."""
@@ -34,13 +40,16 @@ def read_bytes(path):
 
 
 def _object(pairs, name):
-    """Build a dict from JSON key-value `pairs`, refusing any object that repeats a key."""
+    """Build a dict from JSON key-value `pairs`, refusing any object that repeats a key; an old-name key is renamed."""
     seen = set()
     for key, _ in pairs:
         if key in seen:  # json would keep the last one and draw a quietly wrong chart
             raise PlanError(f"{name} repeats the key {key[:40]!r} in one object.")
         seen.add(key)
-    return dict(pairs)
+    obj = dict(pairs)
+    if OLD_KEY in obj and KEY not in obj:
+        obj[KEY] = obj.pop(OLD_KEY)
+    return obj
 
 
 def parse(raw, name):

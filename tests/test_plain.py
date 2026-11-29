@@ -13,7 +13,7 @@ _ORDINARY = Path("tests/ordinary.py")
 def _lines(source, label):
     box = python_file("t.py", source.encode() if isinstance(source, str) else source)
     return next(
-        child["asbuilt"].get("plain") or []
+        child["meet_your_code"].get("plain") or []
         for child in box["children"]
         if child["labels"][0]["text"] == label
     )
@@ -101,7 +101,7 @@ class PlainTest(unittest.TestCase):
     def test_each_box_in_connections_says_what_it_does_in_everyday_words(self):
         box = python_file("connections.py", _CONNECTIONS.read_bytes())
         got = {
-            child["labels"][0]["text"]: child["asbuilt"].get("plain")
+            child["labels"][0]["text"]: child["meet_your_code"].get("plain")
             for child in box["children"]
         }
         self.assertEqual(got["ConnectionFailed"], ["ConnectionFailed is an exception."])
@@ -136,7 +136,7 @@ class PlainTest(unittest.TestCase):
     def test_ordinary_code_does_not_inherit_one_file_phrasing(self):
         box = python_file("ordinary.py", _ORDINARY.read_bytes())
         got = {
-            child["labels"][0]["text"]: child["asbuilt"].get("plain") or []
+            child["labels"][0]["text"]: child["meet_your_code"].get("plain") or []
             for child in box["children"]
         }
         self.assertEqual(got["missing()"], ["missing returns nothing."])
@@ -686,7 +686,7 @@ class PlainTest(unittest.TestCase):
     def test_security_sentences_stay_the_parser_text(self):
         box = python_file("connections.py", _CONNECTIONS.read_bytes())
         notes = next(
-            child["asbuilt"]["security"]
+            child["meet_your_code"]["security"]
             for child in box["children"]
             if child["labels"][0]["text"] == "OpenRouter"
         )
@@ -719,7 +719,7 @@ class PlainTest(unittest.TestCase):
             for child in box["children"]:
                 label = child["labels"][0]["text"]
                 name = label[:-2] if label.endswith("()") else label
-                lines = (child.get("asbuilt") or {}).get("plain") or []
+                lines = (child.get("meet_your_code") or {}).get("plain") or []
                 returns, state = _analyze(defined[name])
                 text = " ".join(lines)
                 for line in lines:
@@ -815,7 +815,7 @@ class PlainTest(unittest.TestCase):
             box = python_file(path.name, path.read_bytes())
             for child in box["children"]:
                 label = child["labels"][0]["text"]
-                for line in (child.get("asbuilt") or {}).get("plain") or []:
+                for line in (child.get("meet_your_code") or {}).get("plain") or []:
                     self.assertIsNone(forbidden.search(line), f"{label}: {line}")
         synthetic = (
             "import subprocess\n"

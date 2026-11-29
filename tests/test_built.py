@@ -68,7 +68,7 @@ class PythonFileTest(unittest.TestCase):
             ["one()", "two()", "three()", "Box", "holder()"],
         )
         self.assertEqual(
-            [kid["asbuilt"]["lines"] for kid in kids],
+            [kid["meet_your_code"]["lines"] for kid in kids],
             [[1, 2], [4, 5], [7, 9], [11, 13], [15, 17]],
         )
         self.assertEqual(
@@ -195,10 +195,10 @@ class PassThroughTest(unittest.TestCase):
             "class C:\n    def f(self):\n        return other()\n",
         ]
         for source in matches:
-            info = python_file("t.py", source.encode())["children"][0]["asbuilt"]
+            info = python_file("t.py", source.encode())["children"][0]["meet_your_code"]
             self.assertEqual(info.get("proven"), sentence, source)
         for source in skips:
-            info = python_file("t.py", source.encode())["children"][0]["asbuilt"]
+            info = python_file("t.py", source.encode())["children"][0]["meet_your_code"]
             self.assertNotIn("proven", info, source)
 
 
@@ -308,18 +308,18 @@ class ShadowTest(unittest.TestCase):
 class SourceTextTest(unittest.TestCase):
     def test_a_definition_keeps_its_own_lines_and_a_long_one_is_cut_not_summarized(self):
         source = "def one():\n    return 1\n\ndef two():\n    return 2\n"
-        one = python_file("t.py", source.encode())["children"][0]["asbuilt"]
+        one = python_file("t.py", source.encode())["children"][0]["meet_your_code"]
         self.assertEqual(one["text"], "def one():\n    return 1")
         self.assertNotIn("two", one["text"])
         self.assertNotIn("rest", one)
         lines = ["def long():"] + [f"    x = {i}" for i in range(45)]
-        info = python_file("t.py", ("\n".join(lines) + "\n").encode())["children"][0]["asbuilt"]
+        info = python_file("t.py", ("\n".join(lines) + "\n").encode())["children"][0]["meet_your_code"]
         self.assertEqual(info["lines"], [1, 46])
         self.assertEqual(info["text"], "\n".join(lines[:40]))
         self.assertNotIn("x = 39", info["text"])
         self.assertEqual(info["rest"], "the rest is in the file, lines 41-46.")
         short = ["def edge():"] + [f"    x = {i}" for i in range(40)]
-        edge = python_file("t.py", ("\n".join(short) + "\n").encode())["children"][0]["asbuilt"]
+        edge = python_file("t.py", ("\n".join(short) + "\n").encode())["children"][0]["meet_your_code"]
         self.assertEqual(edge["rest"], "the rest is in the file, line 41.")
 
     def test_a_docstring_or_comment_does_not_hide_a_pass_through(self):
@@ -337,7 +337,7 @@ class SourceTextTest(unittest.TestCase):
             'def f(x):\n    f"plain"\n    return g(x)\n': PASSES,
         }
         for source, expected in cases.items():
-            info = python_file("t.py", source.encode())["children"][0]["asbuilt"]
+            info = python_file("t.py", source.encode())["children"][0]["meet_your_code"]
             self.assertEqual(info.get("proven"), expected, source)
 
     def test_minified_code_keeps_a_bounded_slice_of_its_one_line(self):
@@ -347,7 +347,7 @@ class SourceTextTest(unittest.TestCase):
         line = "var e=1;" + ";".join(f"function f{i}(a){{return a+{i}}}" for i in range(3000))
         boxes = javascript._file("web/bundle.js", (line + "\n").encode())[0]["children"]
         self.assertEqual(len(boxes), 3000)
-        info = boxes[0]["asbuilt"]
+        info = boxes[0]["meet_your_code"]
         self.assertEqual(len(info["text"]), CHAR_CAP)
         self.assertTrue(line.startswith(info["text"]))
         self.assertEqual(info["rest"], f"cut at {CHAR_CAP:,} characters; the rest is in the file, line 1.")
@@ -474,7 +474,7 @@ class BuiltCommandTest(unittest.TestCase):
             src.write_text("def one():\n    return 1\n")
             self.assertEqual(main([str(src), str(out)]), 0)
             plan = json.loads(out.read_text())
-            self.assertEqual(plan["id"], "asbuilt:built")
+            self.assertEqual(plan["id"], "meet-your-code:built")
             self.assertEqual(plan["children"][0]["children"][0]["labels"][0]["text"], "one()")
             out.unlink()
             kept = src.read_text()
@@ -901,12 +901,12 @@ class BuiltCommandTest(unittest.TestCase):
             inner = {"id": "mysite/settings.py:debug", "labels": [{"text": "debug()"}]}
             file = {"id": "mysite/settings.py", "labels": [{"text": "settings.py"}], "children": [inner]}
             sub_plan = {"id": "mysite/", "labels": [{"text": "mysite"}], "children": [file]}
-            planned = {"id": "asbuilt:built", "children": [{"id": "mysite", "labels": [{"text": "mysite"}], "children": [sub_plan]}]}
+            planned = {"id": "meet-your-code:built", "children": [{"id": "mysite", "labels": [{"text": "mysite"}], "children": [sub_plan]}]}
             marked = compare(planned, plan)
             marks, todo = [], [marked]
             for box in todo:
                 todo += box.get("children", [])
-                marks += [kid["asbuilt"]["mark"] for kid in box.get("children", [])]
+                marks += [kid["meet_your_code"]["mark"] for kid in box.get("children", [])]
             self.assertEqual(marks, ["planned", "planned", "planned", "planned"])
 
     def test_dot_as_the_output_names_the_folder(self):
@@ -944,12 +944,12 @@ class BuiltCommandTest(unittest.TestCase):
             self.assertEqual(built["children"][0]["id"], "shop")
             load = {"id": "load.py:load", "labels": [{"text": "load()"}]}
             file = {"id": "load.py", "labels": [{"text": "load.py"}], "children": [load]}
-            planned = {"id": "asbuilt:built", "children": [{"id": "shop", "labels": [{"text": "shop"}], "children": [file]}]}
+            planned = {"id": "meet-your-code:built", "children": [{"id": "shop", "labels": [{"text": "shop"}], "children": [file]}]}
             marked = compare(planned, built)
             marks, todo = [], [marked]
             for box in todo:
                 todo += box.get("children", [])
-                marks += [kid["asbuilt"]["mark"] for kid in box.get("children", [])]
+                marks += [kid["meet_your_code"]["mark"] for kid in box.get("children", [])]
             self.assertEqual(marks, ["planned", "planned", "planned"])
 
     def test_the_skip_line_leaves_out_pycache_and_hidden_dirs(self):
@@ -1014,9 +1014,9 @@ class BuiltCommandTest(unittest.TestCase):
             one = {
                 "id": "t.py:one:1",
                 "labels": [{"text": "one()"}],
-                "asbuilt": {"lines": [1, 2], "text": "def one():\n    return 1"},
+                "meet_your_code": {"lines": [1, 2], "text": "def one():\n    return 1"},
             }
-            want = {"id": "asbuilt:built", "children": [{"id": "t.py", "labels": [{"text": "t.py"}], "children": [one]}]}
+            want = {"id": "meet-your-code:built", "children": [{"id": "t.py", "labels": [{"text": "t.py"}], "children": [one]}]}
             self.assertEqual(json.loads(out.read_text()), want)
 
     def test_sys_path_parents_handles_bases_huge_and_negative_indices(self):

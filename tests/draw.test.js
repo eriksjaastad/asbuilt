@@ -105,7 +105,7 @@ test("a chart with a mark gets a legend row under it, wide enough for its four e
 });
 
 test("a badge is drawn on the box and the box keeps its id", async () => {
-  const plan = { id: "root", children: [{ id: "read", labels: [{ text: "read()" }], asbuilt: { badges: ["env", "calls out"] } }] };
+  const plan = { id: "root", children: [{ id: "read", labels: [{ text: "read()" }], meet_your_code: { badges: ["env", "calls out"] } }] };
   const laid = await layout(plan, new ELK());
   const svg = draw(laid, rough.generator());
   assert.deepEqual(laid.boxes.find((b) => b.id === "read").badges, ["env", "calls out"]);
@@ -118,10 +118,10 @@ test("a compared box draws its badges beside its mark, and keeps its id and arro
   const plan = {
     id: "root",
     children: [
-      { id: "shop.py:load:1", labels: [{ text: "load()" }], asbuilt: { mark: "added", why: "", badges: ["writes"] } },
-      { id: "shop.py:save:4", labels: [{ text: "save()" }], asbuilt: { mark: "changed", why: "", badges: ["env"] } },
+      { id: "shop.py:load:1", labels: [{ text: "load()" }], meet_your_code: { mark: "added", why: "", badges: ["writes"] } },
+      { id: "shop.py:save:4", labels: [{ text: "save()" }], meet_your_code: { mark: "changed", why: "", badges: ["env"] } },
     ],
-    edges: [{ id: "e", sources: ["shop.py:load:1"], targets: ["shop.py:save:4"], asbuilt: { mark: "added", why: "" } }],
+    edges: [{ id: "e", sources: ["shop.py:load:1"], targets: ["shop.py:save:4"], meet_your_code: { mark: "added", why: "" } }],
   };
   const laid = await layout(plan, new ELK());
   const svg = draw(laid, rough.generator());
