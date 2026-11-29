@@ -31,7 +31,7 @@ On a Mac, open Terminal and paste this line. Before pressing Return, delete
 its place; that types the folder's path for you.
 
 ```
-curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uvx --from https://github.com/eriksjaastad/asbuilt/archive/refs/heads/main.zip asbuilt --open ~/path/to/your/project
+curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uvx --from https://github.com/eriksjaastad/meet-your-code/archive/refs/heads/main.zip meet-your-code --open ~/path/to/your/project
 ```
 
 The first part installs [uv](https://docs.astral.sh/uv/), the tool that runs Meet Your Code, using
@@ -40,7 +40,7 @@ project on your machine, and opens its overview in your browser. Nothing is uplo
 with Ctrl-C. If you already have uv, the second part alone is enough:
 
 ```
-uvx --from https://github.com/eriksjaastad/asbuilt/archive/refs/heads/main.zip asbuilt --open ~/path/to/your/project
+uvx --from https://github.com/eriksjaastad/meet-your-code/archive/refs/heads/main.zip meet-your-code --open ~/path/to/your/project
 ```
 
 Without `--open` it only prints the page's address.
@@ -51,8 +51,8 @@ You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). You don't ne
 libraries are included, and package.json is only for running its tests.
 
 ```
-git clone https://github.com/eriksjaastad/asbuilt
-cd asbuilt
+git clone https://github.com/eriksjaastad/meet-your-code
+cd meet-your-code
 uv run meet-your-code --help
 ```
 
