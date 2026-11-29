@@ -1053,6 +1053,11 @@ def _js_passes(node):
         return False
     if body.type == "statement_block":
         stmts = [c for c in body.named_children if c.type != "comment"]
+        # A directive prologue ('use strict') is plain strings at the top; it runs no code.
+        while len(stmts) > 1 and stmts[0].type == "expression_statement" and [
+            c.type for c in stmts[0].named_children
+        ] == ["string"]:
+            stmts = stmts[1:]
         if len(stmts) != 1 or stmts[0].type != "return_statement":
             return False
         raw = next(

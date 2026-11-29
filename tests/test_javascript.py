@@ -1792,6 +1792,9 @@ class JavaScript(unittest.TestCase):
             "export function nestedCall(x: number) { return helper(helper(x)); }\n"
             "export function twoStmts(x: number) { const y = x; return helper(y); }\n"
             "export function nonCall(x: number) { return x + 1; }\n"
+            "export function strictPass(x: number) { 'use strict'; return helper(x); }\n"
+            "export function lateString(x: number) { const y = x; 'late'; return helper(y); }\n"
+            "export function templateFirst(x: number) { `t${x}`; return helper(x); }\n"
             "export class Box { run(x: number) { return helper(x); } }\n",
         )
         plan = self.read(path)
@@ -1807,6 +1810,10 @@ class JavaScript(unittest.TestCase):
         self.assertNotIn("proven", by_label["nestedCall()"])
         self.assertNotIn("proven", by_label["twoStmts()"])
         self.assertNotIn("proven", by_label["nonCall()"])
+        # #9233: a directive prologue runs no code; a template with a substitution does.
+        self.assertEqual(by_label["strictPass()"].get("proven"), PASSES)
+        self.assertNotIn("proven", by_label["lateString()"])
+        self.assertNotIn("proven", by_label["templateFirst()"])
         self.assertNotIn("proven", by_label["Box"])
 
     def test_security_and_plain_facts_env_net_proc_file_and_throws(self):
