@@ -102,7 +102,7 @@ export function looked(kinds, looks) {
 // A view with no matching box. `reached` is the label of the pipeline's start, when one is on.
 export function carries(kinds, reached, looks) {
   const where = reached ? `in what ${reached} reaches` : "here";
-  return `asBuilt found no function or class ${where} whose own code ${what(kinds)}. ${looked(kinds, looks)}`;
+  return `Meet Your Code found no function or class ${where} whose own code ${what(kinds)}. ${looked(kinds, looks)}`;
 }
 
 // The boxes in `plan` whose ids are not in `kept`, as { name, checked }. checked means a function
@@ -144,7 +144,7 @@ export function showing(kinds, hidden, arrows, looks) {
   if (!hidden.length && !arrows) return `${head} Hiding nothing.`;
   const [checked, other] = [hidden.filter((h) => h.checked), hidden.filter((h) => !h.checked)];
   const parts = [head];
-  if (checked.length) parts.push(`Hiding ${count(checked.length, "function or class", "functions and classes")} where asBuilt found none of it: ${list(checked)}.`);
+  if (checked.length) parts.push(`Hiding ${count(checked.length, "function or class", "functions and classes")} where Meet Your Code found none of it: ${list(checked)}.`);
   if (other.length) parts.push(`Hiding ${count(other.length, "other box", "other boxes")} with no such function or class inside: ${list(other)}.`);
   if (checked.length || other.length) parts.push(looked(kinds, looks));
   if (arrows) parts.push(`Also hiding ${count(arrows, "arrow that does", "arrows that do")} not join two shown functions or classes.`);

@@ -1,10 +1,10 @@
-# As-Built
+# Meet Your Code
 
 A code-teaching and technical-ownership tool for vibe coders and solo developers building with AI agents.
 
-When an agent writes your app, it is easy to end up with a working project you cannot explain. As-Built teaches you how your own code works so you have real technical ownership and can confidently answer questions about what was built, how data moves through it, and why it is safe.
+When an agent writes your app, it is easy to end up with a working project you cannot explain. Meet Your Code teaches you how your own code works so you have real technical ownership and can confidently answer questions about what was built, how data moves through it, and why it is safe.
 
-In construction, the *as-built drawings* record what really got built, kept next to the original plans. As-Built does the same for software across three stages:
+Meet Your Code gets you acquainted with code you didn't write, across three stages:
 
 1. **Before code exists (Plan & Pseudocode view).** View and reshape your project before anything is built, as a hand-inked flowchart and plain-English pseudocode walkthrough of what each part will do. You adjust the plan with your agent, and the page in your browser redraws as the chart changes.
 2. **After code exists (What got built, what does what & how it compares).** Once code exists, the chart is built directly from parsing your Python and JavaScript/TypeScript code—never an AI guess—showing components, files, functions, declared packages, and how the finished code compares with the original plan.
@@ -12,17 +12,17 @@ In construction, the *as-built drawings* record what really got built, kept next
 
 ### Two Modes, Learning Styles & Visual Code Review
 
-Asking an AI in a chat window to explain your repo dumps a wall of text that isn't structured to teach—especially if you are dyslexic or learn visually. As-Built teaches through **visuals, real-world analogies, and step-by-step stories** that you can tailor to how you learn:
+Asking an AI in a chat window to explain your repo dumps a wall of text that isn't structured to teach—especially if you are dyslexic or learn visually. Meet Your Code teaches through **visuals, real-world analogies, and step-by-step stories** that you can tailor to how you learn:
 
 - **Vibe Coder Mode (Plain):** For builders who want the big picture in everyday words, visuals, and analogies—what goes in, what each part reaches, what comes back, and how sensitive data is handled—without needing to read raw syntax.
 - **Pro Mode (Expert):** For developers who want exact code signatures, parser-proven call and import rules, and line-level security facts beside the source code.
-- **Visual Code Review (on your schedule):** Vibe coders don't know how to read a dry `git diff`, making it easy to click "Accept All" without knowing what the agent changed. As-Built turns code review into a visual lesson whenever you're ready to review—showing what changed on the chart (`new`, `changed`, `dropped`), what someone would ask you about it, and teaching you about the updated parts without interrupting your building flow.
+- **Visual Code Review (on your schedule):** Vibe coders don't know how to read a dry `git diff`, making it easy to click "Accept All" without knowing what the agent changed. Meet Your Code turns code review into a visual lesson whenever you're ready to review—showing what changed on the chart (`new`, `changed`, `dropped`), what someone would ask you about it, and teaching you about the updated parts without interrupting your building flow.
 
 ### In-Code Documentation (Leading by Example & Opt-In Code Docs)
 
-As-Built documents its own codebase thoroughly to lead by example. For solo developers, a planned opt-in feature will ask if you would like As-Built's explanations written directly into your undocumented code as comments and docstrings—without ever modifying your existing comments or docstrings.
+Meet Your Code documents its own codebase thoroughly to lead by example. For solo developers, a planned opt-in feature will ask if you would like Meet Your Code's explanations written directly into your undocumented code as comments and docstrings—without ever modifying your existing comments or docstrings.
 
-Status: the first views work today. `asbuilt` opens a project folder as a component overview, draws a plan file as a hand-inked flowchart in your browser (redrawing each time you save), and compares a planned chart with a built one. It charts Python files and folders as well as JavaScript and TypeScript projects, marks proven work and security facts in Plain and Expert sentences, and opens a function's source code beside the chart. The interactive pseudocode planning walkthrough, deeper critical-path security tracing, and opt-in in-code docstring writing come next.
+Status: the first views work today. `meet-your-code` opens a project folder as a component overview, draws a plan file as a hand-inked flowchart in your browser (redrawing each time you save), and compares a planned chart with a built one. It charts Python files and folders as well as JavaScript and TypeScript projects, marks proven work and security facts in Plain and Expert sentences, and opens a function's source code beside the chart. The interactive pseudocode planning walkthrough, deeper critical-path security tracing, and opt-in in-code docstring writing come next.
 
 ## Install and open your project (one line)
 
@@ -34,8 +34,8 @@ its place; that types the folder's path for you.
 curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uvx --from https://github.com/eriksjaastad/asbuilt/archive/refs/heads/main.zip asbuilt --open ~/path/to/your/project
 ```
 
-The first part installs [uv](https://docs.astral.sh/uv/), the tool that runs asBuilt, using
-uv's own installer; running it again is harmless. The second part downloads asBuilt (no Git needed), reads your
+The first part installs [uv](https://docs.astral.sh/uv/), the tool that runs Meet Your Code, using
+uv's own installer; running it again is harmless. The second part downloads Meet Your Code (no Git needed), reads your
 project on your machine, and opens its overview in your browser. Nothing is uploaded. Stop it
 with Ctrl-C. If you already have uv, the second part alone is enough:
 
@@ -53,13 +53,13 @@ libraries are included, and package.json is only for running its tests.
 ```
 git clone https://github.com/eriksjaastad/asbuilt
 cd asbuilt
-uv run asbuilt --help
+uv run meet-your-code --help
 ```
 
 The help ends with an example plan. Save it as `plan.json`, then run:
 
 ```
-uv run asbuilt plan.json
+uv run meet-your-code plan.json
 ```
 
 Open the address it prints. Each time you save `plan.json` the page redraws. `--help` says the
@@ -69,7 +69,7 @@ rest: the defaults, what the page does when the file is broken, and the plan for
 
 ```
 uv run python -m asbuilt.compare planned.json built.json compared.json
-uv run asbuilt compared.json
+uv run meet-your-code compared.json
 ```
 
 The chart is the built one, with each box and arrow that differs from the plan tagged "new",
@@ -84,7 +84,7 @@ not a difference.
 
 ```
 uv run python -m asbuilt.javascript path/to/project built.json
-uv run asbuilt built.json
+uv run meet-your-code built.json
 ```
 
 This first slice reads `.js`, `.jsx`, `.ts` and `.tsx`. Each file is a box, labelled with its
@@ -119,7 +119,7 @@ JSX component functions are included, but a JSX use is not presented as a direct
 
 ```
 uv run python -m asbuilt.built t.py built.json
-uv run asbuilt built.json
+uv run meet-your-code built.json
 ```
 
 The file is the outer box. Each top-level function and class is a box inside it, and an arrow
@@ -162,7 +162,7 @@ folder chart and refused when named directly, as JavaScript and TypeScript test 
 
 ```
 uv run python -m asbuilt.built . built.json
-uv run asbuilt built.json
+uv run meet-your-code built.json
 ```
 
 When a function's only step is to call one other function and return that result, the same line
@@ -179,12 +179,12 @@ ASBUILT_MODEL=claude uv run python -m asbuilt.notes built.json noted.json
 ```
 
 `ASBUILT_MODEL=1` sends each function and class to OpenRouter and may cost money. The key is
-the environment variable `OPENROUTER_API_KEY` (As-Built never stores it). The model is
+the environment variable `OPENROUTER_API_KEY` (Meet Your Code never stores it). The model is
 `x-ai/grok-4.7`.
 
 ```
 ASBUILT_MODEL=1 uv run python -m asbuilt.notes built.json noted.json
-uv run asbuilt noted.json
+uv run meet-your-code noted.json
 ```
 
 Any other value, or leaving it unset, does not call out and adds no model notes. A reply that
@@ -193,11 +193,11 @@ cannot add boxes. A function or class nested inside another is not its own box y
 
 ## Open a project folder (component overview)
 
-Point `asbuilt` at a project folder instead of a plan file to open the component overview. As
+Point `meet-your-code` at a project folder instead of a plan file to open the component overview. As
 with a plan, it prints the page's address and serves it on this machine until Ctrl-C:
 
 ```
-uv run asbuilt path/to/project
+uv run meet-your-code path/to/project
 ```
 
 - **Components, then files, then functions.** Entry points are grouped by kind (commands, web

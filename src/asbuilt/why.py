@@ -294,11 +294,11 @@ def build(
         )
     if git_error:
         # A failed read is not an empty history: never tell someone with commits to start writing them.
-        vibe_parts.append(f"As-Built could not read this project's git history ({git_error}).")
+        vibe_parts.append(f"Meet Your Code could not read this project's git history ({git_error}).")
     if not vibe_parts:
         vibe_parts.append(
             "No DECISIONS.md file or git commit history was found for this path yet. "
-            "Writing commit messages, PR descriptions, or a DECISIONS.md file lets As-Built teach the 'why' behind your code."
+            "Writing commit messages, PR descriptions, or a DECISIONS.md file lets Meet Your Code teach the 'why' behind your code."
         )
 
     pro_summary = (

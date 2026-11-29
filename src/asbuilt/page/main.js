@@ -67,7 +67,7 @@ function sayHidden() {
     // disabled, so a keyboard still reaches the chip and its reason.
     const off = count === 0 && !chosen.has(button.dataset.mark);
     button.setAttribute("aria-disabled", String(off));
-    button.title = off ? `asBuilt found none in this view. ${looked([button.dataset.mark], looks)}` : "";
+    button.title = off ? `Meet Your Code found none in this view. ${looked([button.dataset.mark], looks)}` : "";
   }
   // The chart says the empty sentence. The toolbar line is only for a chart that still has boxes.
   if (!chosen.size || !plan || view.empty) {
@@ -147,4 +147,4 @@ document.getElementById("toolbar").addEventListener("click", (event) => {
 
 const events = new EventSource("/events");
 events.onmessage = (event) => show(event.data);
-events.onerror = () => show(JSON.stringify({ ok: false, error: "Lost the connection to asbuilt. Trying again." }));
+events.onerror = () => show(JSON.stringify({ ok: false, error: "Lost the connection to Meet Your Code. Trying again." }));

@@ -94,7 +94,7 @@ def _secrets_question(boxes: list[dict], unread: str = "") -> dict:
 
     if not items:
         vibe_summary = (
-            "As-Built found no environment variable reads (such as os.environ or process.env) in the code it read. "
+            "Meet Your Code found no environment variable reads (such as os.environ or process.env) in the code it read. "
             "If this project uses API keys or passwords, check that they are not hardcoded directly as text in a file."
         ) + unread
         pro_summary = "0 parser-proven environment touches (os.environ, os.getenv, process.env, Deno.env.get)."
@@ -165,7 +165,7 @@ def _network_failures_question(boxes: list[dict], unread: str = "") -> dict:
                 safety_vibe = "Not wrapped in a try block inside this function—if the call fails, the error stops this function unless a caller catches it."
             else:
                 unknown_catch_count += 1
-                safety_vibe = "As-Built proved this call reaches out, without a try/catch proof on this call."
+                safety_vibe = "Meet Your Code proved this call reaches out, without a try/catch proof on this call."
 
             if timeout in ("none", "absent"):
                 no_timeout_count += 1
@@ -197,24 +197,24 @@ def _network_failures_question(boxes: list[dict], unread: str = "") -> dict:
 
     if not items:
         vibe_summary = (
-            "As-Built found no external network requests or shell commands in the code it read."
+            "Meet Your Code found no external network requests or shell commands in the code it read."
         ) + unread
         pro_summary = "0 parser-proven network requests, socket connections, or subprocess commands."
     else:
         parts = [
-            f"As-Built found {len(items)} place{'s' if len(items) != 1 else ''} where your code talks to the network or runs an outside command."
+            f"Meet Your Code found {len(items)} place{'s' if len(items) != 1 else ''} where your code talks to the network or runs an outside command."
         ]
         if caught_count:
             parts.append(
-                f"{caught_count} of them sit inside a try block (a safety net that catches errors)."
+                f"{caught_count} of them {'sits' if caught_count == 1 else 'sit'} inside a try block (a safety net that catches errors)."
             )
         if uncaught_count:
             parts.append(
-                f"{uncaught_count} of them are not inside a try block in that function, meaning a failed request or command will raise an error up to whichever caller ran it."
+                f"{uncaught_count} of them {'is' if uncaught_count == 1 else 'are'} not inside a try block in that function, meaning a failed request or command will raise an error up to whichever caller ran it."
             )
         if no_timeout_count:
             parts.append(
-                f"{no_timeout_count} call{'s' if no_timeout_count != 1 else ''} omit a timeout or pass timeout=None, which means a slow server or command could hang."
+                f"{no_timeout_count} call{'s' if no_timeout_count != 1 else ''} {'omits a timeout or passes' if no_timeout_count == 1 else 'omit a timeout or pass'} timeout=None, which means a slow server or command could hang."
             )
         vibe_summary = " ".join(parts)
         pro_summary = (
@@ -307,7 +307,7 @@ def _data_and_writes_question(payload: dict, boxes: list[dict]) -> dict:
             f"Work starts from {len(entries)} entry component{'s' if len(entries) != 1 else ''} ({', '.join(kinds)})."
         )
     else:
-        vibe_parts.append("As-Built did not find a standalone command, web route, or script entry point in this target.")
+        vibe_parts.append("Meet Your Code did not find a standalone command, web route, or script entry point in this target.")
 
     if input_boxes:
         vibe_parts.append(
@@ -391,7 +391,7 @@ def _libraries_question(payload: dict) -> dict:
     if not pkgs:
         if unreadable:
             vibe_summary = (
-                f"As-Built found {', '.join(unreadable)}, but could not read it, so the package list is incomplete."
+                f"Meet Your Code found {', '.join(unreadable)}, but could not read it, so the package list is incomplete."
             )
         else:
             vibe_summary = (
@@ -505,7 +505,7 @@ def _architecture_question(payload: dict, boxes: list[dict], unread: str = "") -
     ]
     if unreached_list:
         vibe_parts.append(
-            f"As-Built found {len(unreached_list)} function or class box{'es' if len(unreached_list) != 1 else ''} "
+            f"Meet Your Code found {len(unreached_list)} function or class box{'es' if len(unreached_list) != 1 else ''} "
             "with no direct call path from a known entry point. That does not prove they are dead code "
             "(frameworks or dynamic callbacks might call them), so they are good places to ask your agent about."
         )
@@ -535,7 +535,7 @@ def _architecture_question(payload: dict, boxes: list[dict], unread: str = "") -
         "id": "architecture",
         "question": "How is this project organized, and is there any code nothing reaches?",
         "concept": (
-            "As-Built groups your project into components starting from what can actually be run (commands, web routes, pages, scripts). "
+            "Meet Your Code groups your project into components starting from what can actually be run (commands, web routes, pages, scripts). "
             "Code used by two or more components goes into a shared helper box, and anything with no proven path from a front door is flagged so nothing hides in the dark."
         ),
         "vibe_summary": " ".join(vibe_parts),
@@ -571,7 +571,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
     problems = _safe_problems(payload)
     # An absence ("no network calls") is only as good as what was read: say when it wasn't everything.
     unread = (
-        " Some of the project could not be read, so there may be more than this (As-Built lists what it skipped)."
+        " Some of the project could not be read, so there may be more than this (Meet Your Code lists what it skipped)."
         if problems or payload.get("skipped") or payload.get("not_read") or payload.get("js_error")
         else ""
     )

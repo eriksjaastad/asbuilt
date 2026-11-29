@@ -398,7 +398,7 @@ test("choosing marks keeps those boxes and the arrows between them, and all brin
     await page.locator("[data-mark='input']").click({ force: true });
     assert.equal(await page.locator("[data-mark='input']").getAttribute("aria-pressed"), null);
     assert.equal(await page.locator("#mark-all").getAttribute("aria-pressed"), "true");
-    assert.match(await page.locator("[data-mark='input']").getAttribute("title"), /asBuilt found none in this view\. It looks only in functions and classes, for: input\(\)\./);
+    assert.match(await page.locator("[data-mark='input']").getAttribute("title"), /Meet Your Code found none in this view\. It looks only in functions and classes, for: input\(\)\./);
     assert.equal(await page.locator("[data-mark='env']").getAttribute("aria-disabled"), "false");
     assert.equal(await page.locator("[data-mark='env']").getAttribute("title"), "");
     await page.locator("[data-mark='env']").click();
@@ -419,7 +419,7 @@ test("choosing marks keeps those boxes and the arrows between them, and all brin
     await page.locator("[data-box='post']").waitFor();
     await page.locator("[data-arrow='uses']").waitFor();
     await page.locator("[data-box='a.py']").waitFor();
-    assert.equal(await page.locator("#marks-note").innerText(), "Showing functions and classes whose own code uses environment settings or talks to the network or runs programs, and the boxes that hold them. Hiding 3 functions and classes where asBuilt found none of it: local(), ask(), far(). It looks only in functions and classes, for: os.environ, os.getenv; requests, httpx, urllib.request, http.client.HTTPConnection, http.client.HTTPSConnection, os.system, os.popen, subprocess.run, subprocess.Popen, subprocess.call, subprocess.check_call, subprocess.check_output, subprocess.getoutput, socket.socket, socket.create_connection, socket.create_server. Also hiding 3 arrows that do not join two shown functions or classes.");
+    assert.equal(await page.locator("#marks-note").innerText(), "Showing functions and classes whose own code uses environment settings or talks to the network or runs programs, and the boxes that hold them. Hiding 3 functions and classes where Meet Your Code found none of it: local(), ask(), far(). It looks only in functions and classes, for: os.environ, os.getenv; requests, httpx, urllib.request, http.client.HTTPConnection, http.client.HTTPSConnection, os.system, os.popen, subprocess.run, subprocess.Popen, subprocess.call, subprocess.check_call, subprocess.check_output, subprocess.getoutput, socket.socket, socket.create_connection, socket.create_server. Also hiding 3 arrows that do not join two shown functions or classes.");
     await page.locator("#mark-all").click();
     await page.locator("[data-box='local']").waitFor();
     await page.locator("[data-arrow='aside']").waitFor();
@@ -438,7 +438,7 @@ test("choosing marks keeps those boxes and the arrows between them, and all brin
     await page.locator("[data-box='post']").waitFor();
     await page.locator("[data-arrow='out']").waitFor();
     await page.locator("[data-arrow='uses']").waitFor({ state: "detached" });
-    assert.equal(await page.locator("#marks-note").innerText(), "Showing functions and classes whose own code talks to the network or runs programs or uses the OpenAI or Anthropic library, and the boxes that hold them. Hiding 2 functions and classes where asBuilt found none of it: read(), local(). It looks only in functions and classes, for: requests, httpx, urllib.request, http.client.HTTPConnection, http.client.HTTPSConnection, os.system, os.popen, subprocess.run, subprocess.Popen, subprocess.call, subprocess.check_call, subprocess.check_output, subprocess.getoutput, socket.socket, socket.create_connection, socket.create_server; openai, anthropic. Also hiding 2 arrows that do not join two shown functions or classes.");
+    assert.equal(await page.locator("#marks-note").innerText(), "Showing functions and classes whose own code talks to the network or runs programs or uses the OpenAI or Anthropic library, and the boxes that hold them. Hiding 2 functions and classes where Meet Your Code found none of it: read(), local(). It looks only in functions and classes, for: requests, httpx, urllib.request, http.client.HTTPConnection, http.client.HTTPSConnection, os.system, os.popen, subprocess.run, subprocess.Popen, subprocess.call, subprocess.check_call, subprocess.check_output, subprocess.getoutput, socket.socket, socket.create_connection, socket.create_server; openai, anthropic. Also hiding 2 arrows that do not join two shown functions or classes.");
     assert.equal(await page.locator("[data-mark='model']").innerText(), "uses the OpenAI or Anthropic library (1)");
     assert.equal(await page.locator("[data-mark='env']").innerText(), "uses environment settings (1)");
   } finally {
@@ -471,7 +471,7 @@ test("a mark no box carries is a plain empty chart, not an error over the old on
     await page.locator("[data-box='local']").waitFor({ state: "detached" });
     writeFileSync(file, JSON.stringify({ id: "app", children: [{ id: "local", labels: [{ text: "local()" }] }] }));
     await page.locator(".empty").waitFor();
-    assert.equal(await page.locator(".empty").innerText(), "asBuilt found no function or class here whose own code uses environment settings. It looks only in functions and classes, for: os.environ, os.getenv.");
+    assert.equal(await page.locator(".empty").innerText(), "Meet Your Code found no function or class here whose own code uses environment settings. It looks only in functions and classes, for: os.environ, os.getenv.");
     assert.equal(await page.locator("#marks-note").innerText(), "");
     assert.equal(await page.locator(".error").count(), 0);
     assert.equal(await page.locator(".stale").count(), 0);
@@ -488,7 +488,7 @@ test("a mark no box carries is a plain empty chart, not an error over the old on
     await page.locator("[data-mark='env']").click();
     await page.locator("#pipeline").click();
     await page.locator(".empty").waitFor();
-    assert.equal(await page.locator(".empty").innerText(), "asBuilt found no function or class in what local() reaches whose own code uses environment settings. It looks only in functions and classes, for: os.environ, os.getenv.");
+    assert.equal(await page.locator(".empty").innerText(), "Meet Your Code found no function or class in what local() reaches whose own code uses environment settings. It looks only in functions and classes, for: os.environ, os.getenv.");
     assert.equal(await page.locator("#marks-note").innerText(), "");
     assert.equal(await page.locator(".error").count(), 0);
   } finally {
@@ -547,7 +547,7 @@ test("a dropped server still says the connection was lost while an empty mark is
     await page.locator("#chart > .empty").waitFor();
     server.kill();
     await page.locator("#chart > .error").waitFor();
-    assert.match(await page.locator("#chart > .error").innerText(), /Lost the connection to asbuilt/);
+    assert.match(await page.locator("#chart > .error").innerText(), /Lost the connection to Meet Your Code/);
     assert.equal(await page.locator("#chart > .empty").count(), 0);
   } finally {
     server.kill();

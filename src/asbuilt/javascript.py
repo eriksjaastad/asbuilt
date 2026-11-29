@@ -1902,7 +1902,7 @@ def chart(path, skipped=None):
 
 COMMANDS, WEB_PAGES, SCRIPTS, OTHER = "commands", "web pages", "scripts", "other"
 KINDS = (COMMANDS, WEB_PAGES, SCRIPTS, OTHER)
-NO_PATH = "no path from an entry point found by asBuilt"
+NO_PATH = "no path from an entry point found by Meet Your Code"
 (
     _BIN_CMD,
     _SHEBANG_CMD,

@@ -1,4 +1,4 @@
-"""As-built chart: the code, read into the ELK JSON the page draws.
+"""Meet Your Code chart: the code, read into the ELK JSON the page draws.
 
 python -m asbuilt.built PATH OUT writes one Python file, or a folder of Python files, as a
 plan the page can draw. A file is one box, and each top-level function and class is a box inside
@@ -951,9 +951,9 @@ def sys_paths(rel, root, top):
         stmt = call if call is not None and method not in READS else target.parent
         side = stmt.type in ("assignment", "augmented_assignment") and stmt.child_by_field_name("left") == target
         if stmt.type == "assignment" and stmt.child_by_field_name("right") == cur:
-            found.append((stmt.start_point[0] + 1, stmt.text.decode(), None, "asBuilt does not follow sys.path under another name"))
+            found.append((stmt.start_point[0] + 1, stmt.text.decode(), None, "Meet Your Code does not follow sys.path under another name"))
         elif stmt is call or side or stmt.type == "delete_statement":
-            found.append((stmt.start_point[0] + 1, stmt.text.decode(), None, "asBuilt follows only sys.path.insert and append"))
+            found.append((stmt.start_point[0] + 1, stmt.text.decode(), None, "Meet Your Code follows only sys.path.insert and append"))
     return found
 
 

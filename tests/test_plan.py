@@ -57,7 +57,7 @@ class ReadBytesTest(unittest.TestCase):
         self.assertEqual(
             self.refused(nowhere),
             f"plan.json was not found: {Path.cwd() / nowhere}. "
-            "Save a plan there, or start asbuilt with its path.",
+            "Save a plan there, or start meet-your-code with its path.",
         )
 
     def test_the_size_limit_is_exact(self):

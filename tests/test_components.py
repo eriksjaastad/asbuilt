@@ -385,7 +385,7 @@ class SysPathTest(unittest.TestCase):
         body = "sys.path[:0] = ['lib']\nsys.path.extend(['lib'])\nsys.path += ['lib']\nsys.path = []\ndel sys.path[0]\n"
         body += "if 'lib' in sys.path:\n    print(sys.path.index('lib'), sys.path[0])\n"
         result = found({"run.py": "import sys\n" + body})
-        why = "asBuilt follows only sys.path.insert and append"
+        why = "Meet Your Code follows only sys.path.insert and append"
         stmts = ["sys.path[:0] = ['lib']", "sys.path.extend(['lib'])", "sys.path += ['lib']", "sys.path = []", "del sys.path[0]"]
         self.assertEqual(result["not_proven"], [f"run.py:{i}: {s}: {why}" for i, s in enumerate(stmts, 2)])
 
@@ -416,7 +416,7 @@ class SysPathTest(unittest.TestCase):
 
     def test_naming_a_method_is_not_a_change_and_another_name_is_not_proven(self):
         result = found({"run.py": "import sys\nprint(sys.path.append)\np = sys.path\n"})
-        self.assertEqual(result["not_proven"], ["run.py:3: p = sys.path: asBuilt does not follow sys.path under another name"])
+        self.assertEqual(result["not_proven"], ["run.py:3: p = sys.path: Meet Your Code does not follow sys.path under another name"])
 
     def test_a_module_only_the_extra_root_names_is_followed(self):
         run = "import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).parent / 'lib'))\n"

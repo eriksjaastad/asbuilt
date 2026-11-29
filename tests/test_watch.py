@@ -49,7 +49,7 @@ class WatchTest(unittest.TestCase):
             self.run_steps(None, None, b"A", b"A"),
             [
                 f"plan.json was not found: {self.path}. "
-                "Save a plan there, or start asbuilt with its path.",
+                "Save a plan there, or start meet-your-code with its path.",
                 b"A",
             ],
         )

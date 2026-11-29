@@ -44,9 +44,9 @@ def _report_bind_error(port, exc):
     why = exc
     # Taken is usually the default port, which whoever started asbuilt never chose: say what to do.
     if getattr(exc, "errno", None) == errno.EADDRINUSE:
-        why = "it is in use, perhaps by asbuilt already running. "
+        why = "it is in use, perhaps by meet-your-code already running. "
         why += "Stop that one, or choose another port with --port N."
-    print(f"asbuilt: cannot start on 127.0.0.1:{port}: {why}", file=sys.stderr)
+    print(f"meet-your-code: cannot start on 127.0.0.1:{port}: {why}", file=sys.stderr)
     return 2
 
 
@@ -61,16 +61,16 @@ def _serve_overview(project_dir, port, open_it=False):
     try:
         payload = overview.build(project_dir)
     except (PlanError, OSError) as exc:
-        print(f"asbuilt: {exc}", file=sys.stderr)
+        print(f"meet-your-code: {exc}", file=sys.stderr)
         return 2
     for line in overview.problems(payload):
-        print(f"asbuilt: {line}", file=sys.stderr)
+        print(f"meet-your-code: {line}", file=sys.stderr)
     try:
         server = OverviewServer(port, payload)
     except (OSError, OverflowError) as exc:
         return _report_bind_error(port, exc)
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"asbuilt: showing {project_dir} at {url}", flush=True)
+    print(f"meet-your-code: showing {project_dir} at {url}", flush=True)
     _show(url, open_it)
     with server, contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
@@ -80,7 +80,7 @@ def _serve_overview(project_dir, port, open_it=False):
 def main(argv=None):
     """Serve the plan file as a chart on this machine, redrawn when it is saved, or a folder's overview, until interrupted."""
     parser = argparse.ArgumentParser(
-        "asbuilt",
+        "meet-your-code",
         description="Draw a plan file as a chart in the browser, or open the component overview of a project folder, on this machine only.",
         epilog=USAGE,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -120,13 +120,13 @@ def main(argv=None):
     threading.Thread(target=watching, daemon=True).start()
     # flush: piped or captured output is block-buffered, and the address must show before serving starts.
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"asbuilt: drawing {args.plan} at {url}", flush=True)
+    print(f"meet-your-code: drawing {args.plan} at {url}", flush=True)
     _show(url, args.open)
     with server, contextlib.suppress(KeyboardInterrupt):  # leaving closes the socket
         server.serve_forever()
     stop.set()
     if failed:
-        print(f"asbuilt: stopped, the watch of {args.plan} failed:", file=sys.stderr)
+        print(f"meet-your-code: stopped, the watch of {args.plan} failed:", file=sys.stderr)
         traceback.print_exception(failed[0])
         return 1
     return 0

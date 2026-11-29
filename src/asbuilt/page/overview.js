@@ -2,8 +2,8 @@
 // answers the five predictable technical questions on a chalkboard with dual-coded visual
 // diagrams (D-002, D-028), and supports interactive explanations and Feynman teach-back.
 
-export const NO_PATH_LABEL = "No path from an entry point found by asBuilt";
-export const NO_PATH_HINT = "asBuilt found nothing that runs this; worth asking your agent";
+export const NO_PATH_LABEL = "No path from an entry point found by Meet Your Code";
+export const NO_PATH_HINT = "Meet Your Code found nothing that runs this; worth asking your agent";
 export const PACKAGES_TITLE = "Packages this project declares";
 
 // [state key, payload field, label]: the component sets a project can have, in this order.
@@ -151,10 +151,10 @@ export function renderHeader(data) {
     : "";
   const notices = [
     jsError,
-    notice("Files asBuilt could not read", list(data?.not_read), "alert"),
+    notice("Files Meet Your Code could not read", list(data?.not_read), "alert"),
     ...found.flatMap((s) => [
       notice(`${s.label}: entry points that reach no charted function`, list(s.info.entries_reaching_nothing)),
-      notice(`${s.label}: entry points asBuilt could not prove`, list(s.info.not_proven)),
+      notice(`${s.label}: entry points Meet Your Code could not prove`, list(s.info.not_proven)),
     ]),
     notice("Skipped", list(data?.skipped)),
   ]
@@ -485,7 +485,7 @@ function renderNoPath(info, boxes, mode = "vibe") {
       <h2>${esc(NO_PATH_LABEL)}</h2>
       <p class="ov-soft-hint">${esc(NO_PATH_HINT)}</p>
       <div class="ov-card-meta">
-        asBuilt did not find a static call path from a detected entry point to these definitions.
+        Meet Your Code did not find a static call path from a detected entry point to these definitions.
         This does not mean they are unused — dynamic calls, callbacks, plugins, or external callers are not followed.
       </div>
     </div>
@@ -549,11 +549,11 @@ export const MODES = [
   ["pro", "Pro"],
 ];
 
-// The remembered mode: a per-viewer convenience, so a blocked or empty storage just means "vibe".
 // The saved Vibe/Pro choice. The key before the Meet Your Code rename is still read (D-029).
 const MODE_KEY = "meet-your-code-mode";
 const OLD_MODE_KEY = "asbuilt-mode";
 
+// The remembered mode: a per-viewer convenience, so a blocked or empty storage just means "vibe".
 export const modeStore = {
   get() {
     try {
@@ -658,8 +658,8 @@ function bullets(title, items) {
 // Who wrote these words: As-Built from the parsed code, or the user's AI model (which As-Built did not check).
 function sourceLine(result) {
   return result?.source === "model"
-    ? `<p class="ov-card-meta">Written by your AI model from As-Built's facts. As-Built did not check its wording.</p>`
-    : `<p class="ov-card-meta">Written by As-Built from what it read in your code.</p>`;
+    ? `<p class="ov-card-meta">Written by your AI model from the facts Meet Your Code found; its wording was not checked.</p>`
+    : `<p class="ov-card-meta">Written by Meet Your Code from what it read in your code.</p>`;
 }
 
 /** The lesson `explain` returned, or the error that stopped it. */
@@ -694,7 +694,7 @@ export function renderCheck(result, answer = "") {
   // Only a model's judgement is ever shown as a verdict; anything else reads as unchecked, never as a pass.
   if (result.source !== "model" || !Object.hasOwn(VERDICT_TEXT, result.verdict)) {
     return `<div class="ov-check" data-verdict="not_checked">
-      <p><strong>As-Built can't tell whether your explanation is right.</strong> It can show you what your code does.</p>
+      <p><strong>Meet Your Code can't tell whether your explanation is right.</strong> It can show you what your code does.</p>
       ${codeDoes(result.what_the_code_does)}
       ${bullets("Facts you named:", result.you_named)}
       ${bullets("Facts you didn't mention:", result.what_to_add)}
@@ -913,7 +913,7 @@ function renderQuestion(q, boxes, talk, mode = "vibe") {
   const cards = ids.length
     ? `<h3 class="ov-section-head">Where this is in your code</h3>${more}
        <div class="ov-fn-list">${shownIds.map((id) => renderFunctionCard(boxes[id], boxes, "", mode)).join("")}</div>`
-    : `<p class="ov-empty">No function or class in the code As-Built read is part of this answer.</p>`;
+    : `<p class="ov-empty">No function or class Meet Your Code read is part of this answer.</p>`;
   const answer = mode === "pro" ? q.pro_summary || q.vibe_summary : q.vibe_summary;
   const conceptHtml =
     mode === "pro"
@@ -1148,7 +1148,7 @@ export async function boot(root) {
     }
     const data = await response.json();
     if (data?.project && typeof document !== "undefined") {
-      document.title = `As-Built — ${data.project}`;
+      document.title = `Meet Your Code — ${data.project}`;
     }
     createApp(root, data, await loadTeach());
   } catch (err) {

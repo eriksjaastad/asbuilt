@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entry point: build the static browser-only As-Built site into `OUT_DIR`."""
     parser = argparse.ArgumentParser(
         prog="python -m asbuilt.browser",
-        description="Build a static, zero-upload browser-only As-Built site into OUT_DIR.",
+        description="Build a static, zero-upload browser-only Meet Your Code site into OUT_DIR.",
     )
     parser.add_argument("out_dir", type=Path, help="destination folder for the static site")
     parser.add_argument(
