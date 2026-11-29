@@ -65,7 +65,7 @@ function sampleProject(root) {
 
 function cliCharts(projectDir) {
   const code =
-    "import json,sys\nfrom pathlib import Path\nfrom asbuilt import overview, why, teach\n" +
+    "import json,sys\nfrom pathlib import Path\nfrom meet_your_code import overview, why, teach\n" +
     "root=Path(sys.argv[1]); p=overview.build(root)\n" +
     "w=why.build(root, file_ids=[f['id'] for f in p.get('files') or []])\n" +
     "print(json.dumps({'overview': p, 'teach': teach.from_overview(p, why_payload=w)}))\n";

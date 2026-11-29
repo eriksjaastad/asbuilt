@@ -273,3 +273,11 @@ class OldNameShimTest(unittest.TestCase):
             return run.stdout
 
         self.assertEqual(help_of("asbuilt.built"), help_of("meet_your_code.built"))
+        self.assertEqual(help_of("asbuilt"), help_of("meet_your_code"))
+
+    def test_from_the_old_package_import_gives_the_new_module(self):
+        from asbuilt import teach
+
+        import meet_your_code.teach
+
+        self.assertIs(teach, meet_your_code.teach)

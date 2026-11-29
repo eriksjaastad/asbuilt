@@ -1,8 +1,9 @@
 """The product's old name, kept while the rename to Meet Your Code finishes (D-029).
 
 `import asbuilt.teach` and `python -m asbuilt.built` still work: every `asbuilt.<name>` is the
-`meet_your_code.<name>` module itself, never a second copy. This package goes away in the
-contract step (#9263).
+`meet_your_code.<name>` module itself, never a second copy. Importing a module by the old name
+first leaves its `__spec__` naming the old name, so `importlib.reload` of it does nothing; this
+package goes away in the contract step (#9263).
 """
 
 import importlib

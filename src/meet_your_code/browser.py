@@ -1,8 +1,8 @@
-"""Build a self-contained static browser-only As-Built site (`D-028`, `#9219`).
+"""Build a self-contained static browser-only Meet Your Code site (`D-028`, `#9219`).
 
 Usage: python -m meet_your_code.browser OUT_DIR [--runtime-dir DIR]
 
-Produces a static directory at `OUT_DIR` that runs As-Built's Python and
+Produces a static directory at `OUT_DIR` that runs Meet Your Code's Python and
 JavaScript/TypeScript parsers, component finder, and teaching curriculum
 entirely inside the user's browser tab via a Web Worker (Pyodide +
 web-tree-sitter WASM). A user picks a project folder locally; no server
