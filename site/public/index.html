@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meet Your Code — Someone's going to ask how your app works</title>
+  <meta name="description" content="Meet Your Code reads the code your AI wrote and gets you ready to answer questions about it. Free, in your browser, and your code never leaves your computer." />
+  <link rel="canonical" href="https://meetyourcode.com/" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <script src="/analytics.js" defer></script>
+  <link rel="stylesheet" href="/fonts.css" />
+  <style>
+    /* Meet Your Code's look (D-006, D-028): warm paper, ink, hand lettering, colored chalk.
+       One accent, the button's blue, used only on things you click. */
+    :root {
+      --paper: #f6f1e7;
+      --paper-card: #fbf8f2;
+      --ink: #2b2925;
+      --ink-soft: #5b564d;
+      --rule: #cfc6b6;
+      --accent: #2f5fb3;
+      --accent-dark: #244c91;
+      --board: #27332e;
+      --chalk: #f1ede3;
+      --chalk-dim: #b9b5ab;
+      --chalk-yellow: #f3df86;
+      --chalk-pink: #f1a9a0;
+      --chalk-blue: #a9cff2;
+      --wobble: 255px 15px 225px 15px / 15px 225px 15px 255px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.30  0 0 0 0 0.28  0 0 0 0 0.24  0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
+      font-family: "Atkinson Hyperlegible", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 1.125rem;
+      line-height: 1.55;
+    }
+    a { color: var(--accent); }
+    a:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 1rem; }
+    header.top { display: flex; justify-content: flex-start; align-items: center; padding: 1.25rem 0; }
+    header.top a { color: var(--ink-soft); text-decoration: none; }
+    .brand { font-family: "Kalam", cursive; font-weight: 700; font-size: 1.5rem; color: var(--ink) !important; }
+    h1, h2, h3 { font-family: "Kalam", cursive; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; }
+
+    .hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: 3rem; align-items: center; padding: 2.5rem 0 4.5rem; }
+    h1 { font-size: clamp(2.5rem, 5.6vw, 4rem); margin: 0 0 1rem; }
+    .lede { font-size: 1.3rem; color: var(--ink-soft); margin: 0 0 2rem; max-width: 30ch; }
+    .btn {
+      display: inline-block; padding: 0.9rem 1.6rem; font-family: "Kalam", cursive; font-weight: 700; font-size: 1.35rem;
+      color: #fff; background: var(--accent); text-decoration: none; border: 2px solid var(--ink);
+      border-radius: var(--wobble); box-shadow: 4px 5px 0 var(--ink);
+      transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+    }
+    .btn:hover { background: var(--accent-dark); }
+    .btn:active { transform: translate(3px, 4px); box-shadow: 1px 1px 0 var(--ink); }
+    .reassure { margin: 1rem 0 0; font-size: 0.98rem; color: var(--ink-soft); }
+
+    /* The chalkboard: the before and after, the one picture that says what Meet Your Code is for. */
+    .board {
+      position: relative; margin: 0; padding: 2rem 1.75rem 1.75rem; color: var(--chalk);
+      font-family: "Patrick Hand", "Kalam", cursive; font-size: 1.45rem; line-height: 1.3;
+      background-color: var(--board);
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='c'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23c)'/></svg>");
+      border: 12px solid #8a6a46; border-radius: 6px;
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45), 6px 8px 0 rgba(43, 41, 37, 0.18);
+      transform: rotate(0.8deg);
+    }
+    .board p { margin: 0; }
+    .who { color: var(--chalk-dim); font-size: 1.05rem; margin-bottom: 0.2rem !important; }
+    .ask { color: var(--chalk-yellow); font-size: 1.7rem; margin-bottom: 1.4rem !important; }
+    .before { color: var(--chalk-pink); position: relative; display: inline-block; margin-bottom: 1.3rem !important; }
+    .before s { text-decoration-thickness: 3px; text-decoration-color: rgba(241, 237, 227, 0.85); }
+    .after { color: var(--chalk-blue); }
+    .after strong { color: var(--chalk); font-weight: 400; border-bottom: 2px solid var(--chalk-yellow); white-space: nowrap; }
+    .tag { display: block; font-size: 1rem; color: var(--chalk-dim); margin-bottom: 0.15rem; }
+
+    section { padding: 3.5rem 0; }
+    h2 { font-size: clamp(2rem, 4vw, 2.6rem); margin: 0 0 1.75rem; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; list-style: none; padding: 0; margin: 0; }
+    .step {
+      background: var(--paper-card); border: 2px solid var(--ink); border-radius: var(--wobble);
+      padding: 1.4rem 1.3rem 1.3rem; text-align: center;
+    }
+    .step:nth-child(2) { transform: rotate(-0.6deg); }
+    .step:nth-child(3) { transform: rotate(0.5deg); }
+    .step svg { width: 88px; height: 72px; margin-bottom: 0.4rem; }
+    .step h3 { font-size: 1.45rem; margin: 0; }
+    .num { font-family: "Kalam", cursive; color: var(--ink-soft); font-size: 1.05rem; }
+
+    .shot { margin: 0 auto; max-width: 900px; }
+    .shot img {
+      width: 100%; height: auto; display: block; border: 2px solid var(--ink); border-radius: var(--wobble);
+      box-shadow: 6px 8px 0 rgba(43, 41, 37, 0.18); transform: rotate(-0.4deg);
+    }
+    .shot figcaption { text-align: center; margin-top: 1.1rem; font-size: 1.1rem; }
+
+    .honest { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; list-style: none; padding: 0; margin: 0; }
+    .honest li { font-family: "Kalam", cursive; font-size: 1.35rem; line-height: 1.25; padding-left: 2.2rem; position: relative; }
+    .honest li::before { content: "✓"; position: absolute; left: 0; top: -0.1rem; font-size: 1.6rem; color: var(--ink); }
+    .honest small { display: block; font-family: "Atkinson Hyperlegible", sans-serif; font-size: 0.98rem; color: var(--ink-soft); margin-top: 0.25rem; }
+
+    .closing { text-align: center; padding-bottom: 4.5rem; }
+    .closing p { color: var(--ink-soft); }
+    details { max-width: 60ch; margin: 1.5rem auto 0; text-align: left; color: var(--ink-soft); font-size: 1rem; }
+    summary { cursor: pointer; color: var(--accent); text-align: center; }
+    pre { white-space: pre-wrap; word-break: break-all; font-size: 0.85rem; background: var(--paper-card); border: 1px solid var(--rule); border-radius: 6px; padding: 0.8rem; }
+    footer { padding: 2rem 0 2.5rem; border-top: 2px dashed var(--rule); color: var(--ink-soft); font-size: 0.95rem; }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; gap: 2.5rem; padding-top: 1rem; }
+      .steps, .honest { grid-template-columns: 1fr; }
+      .board { font-size: 1.3rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .btn { transition: none; }
+      .btn:active { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="/">Meet Your Code</a>
+    </header>
+
+    <main class="hero">
+      <div>
+        <h1>Someone's going to ask how your app works.</h1>
+        <p class="lede">Meet Your Code reads the code your AI wrote and gets you ready to answer.</p>
+        <a class="btn" href="/try/">Try it on your code</a>
+        <p class="reassure">Free. In your browser. Your code never leaves your computer.</p>
+      </div>
+
+      <figure class="board" aria-label="A chalkboard: someone asks what happens if the payment call fails. Before: “Uh… the AI wrote that part.” After: “It's caught, and it has a timeout. Lines 40–52 of checkout.py.”">
+        <p class="who">a customer, an investor, a new teammate:</p>
+        <p class="ask">“What happens if the payment call fails?”</p>
+        <p class="before"><span class="tag">before</span><s>“Uh… the AI wrote that part.”</s></p>
+        <p class="after"><span class="tag">after</span>“It's caught, and it has a timeout. <strong>Lines 40–52</strong> of <strong>checkout.py</strong>.”</p>
+      </figure>
+    </main>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>Three steps</h2>
+      <ol class="steps">
+        <li class="step">
+          <svg viewBox="0 0 88 72" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 18c0-4 2-6 6-6h18l7 8h34c4 0 6 2 6 6l-1 34c0 4-2 6-6 6H14c-4 0-6-2-6-6z" fill="#f3df86"/>
+            <path d="M9 30c22-1 46 1 70-1"/>
+          </svg>
+          <div class="num">1</div>
+          <h3>Pick your project folder</h3>
+        </li>
+        <li class="step">
+          <svg viewBox="0 0 88 72" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 12c22-2 46-1 68 1 3 0 4 2 4 5l-1 28c0 3-2 5-5 5H40l-14 12 2-12H13c-3 0-5-2-5-5l1-29c0-3 1-5 1-5z" fill="#a9cff2"/>
+            <path d="M38 24c1-6 13-6 13 1 0 5-7 5-7 11"/>
+            <path d="M44 42v1"/>
+          </svg>
+          <div class="num">2</div>
+          <h3>See the questions you'll be asked</h3>
+        </li>
+        <li class="step">
+          <svg viewBox="0 0 88 72" aria-hidden="true" fill="none" stroke="#2b2925" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 58l8-2 40-40-7-7-40 40z" fill="#f1a9a0"/>
+            <path d="M52 12l7 7"/>
+            <path d="M12 64c14-3 32 2 50-2 6-1 12 0 16 1"/>
+          </svg>
+          <div class="num">3</div>
+          <h3>Explain it back in your own words</h3>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>It reads the real code</h2>
+      <figure class="shot">
+        <img src="/teach.png" width="1280" height="900" loading="lazy" alt="Meet Your Code answering “What happens when an external network call or command fails?” for its own code, in plain words with counts." />
+        <figcaption><a href="/try/repo.html?repo=psf/requests">See it on a famous project</a> — no install, nothing to sign up for.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Honest by design</h2>
+      <ul class="honest">
+        <li>Reads your code. Never guesses.<small>Every answer comes from what it found.</small></li>
+        <li>Says what it skipped.<small>No filling gaps with made-up answers.</small></li>
+        <li>Your code stays yours.<small>It runs in your browser tab. Nothing is uploaded.</small></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="closing">
+    <div class="wrap">
+      <a class="btn" href="/try/">Try it on your code</a>
+      <p>Code on GitHub? <a href="/try/repo.html">Chart a public repository</a>.</p>
+      <details>
+        <summary>Prefer the terminal?</summary>
+        <p>On a Mac, paste this into Terminal, swapping in your project's folder. It installs <a href="https://docs.astral.sh/uv/">uv</a> and opens your project in your browser.</p>
+        <pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh &amp;&amp; ~/.local/bin/uvx --from https://github.com/eriksjaastad/meet-your-code/archive/refs/heads/main.zip meet-your-code --open ~/path/to/your/project</code></pre>
+      </details>
+      <p style="margin-top:2rem">We're looking for early testers. Try it on your own project, then <a href="mailto:hello@meetyourcode.com?subject=Meet%20Your%20Code%20feedback">tell us what confused you</a>.</p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">Meet Your Code is made by <a href="https://synthinsightlabs.com/">SynthInsight Labs</a> and is open source under the MIT license. <a href="/privacy/">Privacy</a></div>
+  </footer>
+</body>
+</html>
