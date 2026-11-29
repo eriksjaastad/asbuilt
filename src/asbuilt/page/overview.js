@@ -550,17 +550,23 @@ export const MODES = [
 ];
 
 // The remembered mode: a per-viewer convenience, so a blocked or empty storage just means "vibe".
+// The saved Vibe/Pro choice. The key before the Meet Your Code rename is still read (D-029).
+const MODE_KEY = "meet-your-code-mode";
+const OLD_MODE_KEY = "asbuilt-mode";
+
 export const modeStore = {
   get() {
     try {
-      return globalThis.localStorage?.getItem("asbuilt-mode") === "pro" ? "pro" : "vibe";
+      const store = globalThis.localStorage;
+      const saved = store?.getItem(MODE_KEY) ?? store?.getItem(OLD_MODE_KEY);
+      return saved === "pro" ? "pro" : "vibe";
     } catch {
       return "vibe";
     }
   },
   set(mode) {
     try {
-      globalThis.localStorage?.setItem("asbuilt-mode", mode);
+      globalThis.localStorage?.setItem(MODE_KEY, mode);
     } catch {
       // A private window or blocked storage: the switch still works for this visit.
     }

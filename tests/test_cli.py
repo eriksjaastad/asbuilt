@@ -235,3 +235,20 @@ class EntryTest(unittest.TestCase):
             run.kill()  # it serves until stopped
             reader.join()
         self.assertRegex(first[0], r"^asbuilt: drawing .+ at http://127\.0\.0\.1:\d+/$")
+
+
+class NewNameTest(unittest.TestCase):
+    """The Meet Your Code names run the same command as the asbuilt names during the rename (D-029)."""
+
+    def test_both_module_names_print_the_same_help(self):
+        def help_of(module):
+            run = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return run.stdout
+
+        self.assertEqual(help_of("meet_your_code"), help_of("asbuilt"))
+
+    def test_both_console_scripts_point_at_the_same_entry(self):
+        scripts = {e.name: e.value for e in importlib.metadata.entry_points(group="console_scripts")}
+        self.assertEqual(scripts.get("meet-your-code"), "asbuilt.cli:main")
+        self.assertEqual(scripts.get("asbuilt"), "asbuilt.cli:main")
