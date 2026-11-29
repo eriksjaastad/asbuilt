@@ -5,263 +5,863 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>As-Built — Project Overview</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/fonts.css">
   <style>
+    /* Unified Meet Your Code / As-Built visual system (D-006, D-028):
+       warm paper with subtle grain, hand-lettered Kalam headings, Braille Institute's
+       Atkinson Hyperlegible body type, colored-chalk-on-slate teaching board, and one
+       clickable blue accent (#2f5fb3). */
     :root {
-      --paper: #faf8f4;
-      --paper-card: #fffdf9;
-      --paper-tint: #f3efe6;
-      --ink: #2f2e2c;
-      --ink-muted: #5f584e;
-      --ink-soft: #7a7267;
-      --rule: #dcd5c9;
-      --rule-strong: #bfb6a6;
-      /* Muted Okabe-Ito accents (red-green colorblind-safe) */
-      --accent-blue: #2e6f95;
-      --accent-blue-bg: #eaf2f7;
-      --accent-teal: #2e7d67;
-      --accent-teal-bg: #e9f4f0;
-      --accent-amber: #b36226;
-      --accent-amber-bg: #faf0e6;
-      --accent-purple: #785086;
-      --accent-purple-bg: #f3ecf6;
-      --accent-rust: #9e4332;
-      --accent-rust-bg: #f9ecea;
-      --code-bg: #2f2e2c;
-      --code-ink: #faf8f4;
+      --paper: #f6f1e7;
+      --paper-card: #fbf8f2;
+      --paper-tint: #efe8da;
+      --ink: #2b2925;
+      --ink-muted: #524d44;
+      --ink-soft: #6b6459;
+      --rule: #cfc6b6;
+      --rule-strong: #948a79;
+      --accent: #2f5fb3;
+      --accent-dark: #244c91;
+      --accent-bg: #e7eef9;
+      /* Chalkboard & Okabe-Ito colorblind-safe pastel fills */
+      --board: #27332e;
+      --board-frame: #8a6a46;
+      --chalk: #f4f0e6;
+      --chalk-dim: #c7c2b8;
+      --chalk-yellow: #f3df86;
+      --chalk-pink: #f1a9a0;
+      --chalk-blue: #a9cff2;
+      --chalk-mint: #bfe3d0;
+      --chalk-lavender: #dcd0ee;
+      --accent-blue: #2f5fb3;
+      --accent-blue-bg: #e7eef9;
+      --accent-teal: #216854;
+      --accent-teal-bg: #e3f2ec;
+      --accent-amber: #944f1a;
+      --accent-amber-bg: #fbf0dc;
+      --accent-purple: #664175;
+      --accent-purple-bg: #f1e9f6;
+      --accent-rust: #8f3929;
+      --accent-rust-bg: #faeae6;
+      --code-bg: #27332e;
+      --code-ink: #f4f0e6;
+      --wobble: 255px 15px 225px 15px / 15px 225px 15px 255px;
+      --wobble-card: 16px 6px 14px 8px / 7px 15px 6px 16px;
     }
 
     *, *::before, *::after {
       box-sizing: border-box;
     }
 
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
-      background: var(--paper);
+      background-color: var(--paper);
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.30  0 0 0 0 0.28  0 0 0 0 0.24  0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
       color: var(--ink);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      font-size: 15px;
-      line-height: 1.5;
+      font-family: "Atkinson Hyperlegible", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 17px;
+      line-height: 1.55;
       overflow-x: hidden;
+    }
+
+    h1, h2, h3 {
+      font-family: "Kalam", cursive;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
     }
 
     code, pre, .mono {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
     }
 
-    #app {
-      max-width: 1440px;
+    a {
+      color: var(--accent);
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    #app, #browser-app {
+      max-width: 1280px;
       width: 100%;
       margin: 0 auto;
-      padding: 24px 28px 48px;
+      padding: 26px 24px 56px;
     }
 
+    /* Browser folder & GitHub repo picker hero bar */
+    .br-picker-bar {
+      background: var(--paper-card);
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble-card);
+      box-shadow: 4px 5px 0 rgba(43, 41, 37, 0.14);
+      padding: 20px 22px;
+      margin-bottom: 26px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .br-picker-lead {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      flex: 1 1 420px;
+      min-width: 0;
+    }
+
+    .br-picker-illo {
+      width: 72px;
+      height: 60px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .br-picker-copy {
+      max-width: 60ch;
+      min-width: 0;
+    }
+
+    .br-picker-heading {
+      margin: 0 0 4px;
+      font-family: "Kalam", cursive;
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--ink);
+    }
+
+    .br-picker-sub {
+      margin: 0;
+      font-size: 16px;
+      color: var(--ink-muted);
+    }
+
+    .br-picker-note {
+      margin: 6px 0 0;
+      font-size: 14px;
+      color: var(--ink-soft);
+    }
+
+    .br-picker-actions, .br-repo-form {
+      flex-shrink: 0;
+    }
+
+    .br-repo-form {
+      min-width: min(100%, 340px);
+    }
+
+    .br-repo-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .br-repo-row input {
+      font: inherit;
+      font-size: 16px;
+      min-width: 0;
+      flex: 1;
+      padding: 9px 12px;
+      color: var(--ink);
+      background: #fff;
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+    }
+
+    #repo-share {
+      overflow-wrap: anywhere;
+    }
+
+    .br-pick-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "Kalam", cursive;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: #fff;
+      background: var(--accent);
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble);
+      box-shadow: 3px 4px 0 var(--ink);
+      padding: 11px 22px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 120ms ease-out, box-shadow 120ms ease-out, background 120ms ease-out;
+    }
+
+    .br-pick-btn:hover {
+      background: var(--accent-dark);
+    }
+
+    .br-pick-btn:active {
+      transform: translate(2px, 3px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .br-pick-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .ov-welcome {
+      text-align: center;
+      padding: 40px 24px;
+      background: var(--paper-card);
+      border: 2px dashed var(--rule-strong);
+      border-radius: var(--wobble-card);
+      max-width: 680px;
+      margin: 12px auto 0;
+    }
+
+    .ov-welcome-title {
+      margin: 0 0 8px;
+      font-family: "Kalam", cursive;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .ov-welcome-sub {
+      margin: 0 auto;
+      max-width: 48ch;
+      color: var(--ink-muted);
+      font-size: 16.5px;
+    }
+
+    /* Project Overview Header */
     .ov-header {
-      border-bottom: 1.5px solid var(--rule-strong);
+      border-bottom: 2px dashed var(--rule);
       padding-bottom: 16px;
-      margin-bottom: 20px;
+      margin-bottom: 24px;
     }
 
     .ov-title-row {
       display: flex;
       flex-wrap: wrap;
-      align-items: baseline;
+      align-items: center;
       gap: 12px;
     }
 
     .ov-title {
       margin: 0;
-      font-size: 26px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
+      font-size: clamp(28px, 4vw, 38px);
       color: var(--ink);
     }
 
     .ov-lang-tag {
       display: inline-block;
-      padding: 2px 10px;
+      padding: 3px 12px;
       border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      background: var(--accent-blue-bg);
-      color: var(--accent-blue);
-      border: 1px solid #c5dce9;
+      font-size: 13.5px;
+      font-weight: 700;
+      background: var(--chalk-blue);
+      color: var(--ink);
+      border: 1.5px solid var(--ink);
     }
 
     .ov-summary {
       margin: 8px 0 0;
       color: var(--ink-muted);
-      font-size: 14px;
+      font-size: 15.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Calm, compact scope & diagnostic strips so skipped folders never push teaching below the fold */
+    .ov-notices-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
     }
 
     .ov-notice {
-      margin-top: 14px;
-      padding: 10px 14px;
-      border-radius: 6px;
-      border: 1px solid #e4c6a8;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--rule);
+      background: var(--paper-card);
+      color: var(--ink-muted);
+      font-size: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px 10px;
+    }
+
+    .ov-notice[role="alert"] {
+      border-color: var(--accent-amber);
+      border-left-width: 4px;
       background: var(--accent-amber-bg);
-      color: #6f3b14;
-      font-size: 13.5px;
+      color: var(--ink);
     }
 
     .ov-notice strong {
-      font-weight: 600;
+      font-weight: 700;
+      color: var(--ink);
     }
 
+    .ov-notice .ov-detail-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .ov-notice .ov-detail-list li {
+      background: var(--paper-tint);
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      padding: 1px 7px;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+
+    /* Main 2-column grid (Questions rail + Main teaching/component stage + Packages) */
     .ov-layout {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 320px;
-      gap: 24px;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      grid-template-areas:
+        "main questions"
+        "main packages";
+      grid-template-rows: auto 1fr;
+      gap: 20px 28px;
       align-items: start;
+    }
+
+    .ov-layout[data-no-questions="true"] {
+      grid-template-areas: "main packages";
+      grid-template-rows: auto;
     }
 
     .ov-main {
+      grid-area: main;
       min-width: 0;
     }
 
-    .ov-side {
-      display: grid;
-      gap: 16px;
-      min-width: 0;
+    .ov-questions {
+      grid-area: questions;
     }
 
-    .ov-question-list {
-      margin: 8px 0 0;
-      padding: 0;
-      list-style: none;
-      counter-reset: question;
-    }
-
-    /* The number sits beside the first line of a wrapped question (a button cannot flow inline). */
-    .ov-question-list li {
-      display: grid;
-      grid-template-columns: 1.6em 1fr;
-      align-items: start;
-      margin: 8px 0;
-      counter-increment: question;
-    }
-
-    .ov-question-list li::before {
-      content: counter(question) ".";
-      color: var(--ink-soft);
-    }
-
-    .ov-question {
-      background: none;
-      border: 0;
-      padding: 0;
-      color: var(--accent-blue);
-      font: inherit;
-      text-align: left;
-      cursor: pointer;
-    }
-
-    .ov-question[aria-pressed="true"] {
-      font-weight: 600;
-      color: var(--ink);
-    }
-
-    .ov-answer,
-    .ov-concept,
-    .ov-teacher p {
-      max-width: 75ch;
-    }
-
-    /* The box spans the column so it doesn't leave an empty gap beside it; its text stays readable. */
-    .ov-teacher {
-      display: grid;
-      gap: 8px;
-      margin: 16px 0;
-      padding: 16px;
-      background: var(--paper-card);
-      border: 1px solid var(--rule);
-      border-radius: 8px;
-    }
-
-    .ov-teacher textarea {
-      font: inherit;
-      width: 100%;
-      box-sizing: border-box;
-    }
-
-    .ov-teacher h3 {
-      margin: 0;
-    }
-
-    .ov-teacher label {
-      font-weight: 600;
-      font-size: 14px;
-    }
-
-    .ov-teacher select,
-    .ov-teacher textarea {
-      font: inherit;
-      color: var(--ink);
-      background: var(--paper);
-      border: 1px solid var(--rule-strong);
-      border-radius: 6px;
-      padding: 6px 8px;
-    }
-
-    .ov-teacher select {
-      margin-left: 8px;
-    }
-
-    .ov-teacher button {
-      justify-self: start;
-      appearance: none;
-      font: inherit;
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--paper);
-      background: var(--ink);
-      border: 1px solid var(--ink);
-      border-radius: 6px;
-      padding: 7px 13px;
-      cursor: pointer;
-    }
-
-    .ov-teacher button:active {
-      transform: scale(0.97);
-    }
-
-    .ov-teacher :focus-visible {
-      outline: 2px solid var(--accent-blue);
-      outline-offset: 2px;
-    }
-
-    .ov-fn-card.ov-lit {
-      border-color: var(--accent-amber);
-      box-shadow: 0 0 0 2px var(--accent-amber-bg);
+    .ov-packages {
+      grid-area: packages;
     }
 
     .ov-sidebar {
       min-width: 0;
       background: var(--paper-card);
-      border: 1px solid var(--rule);
-      border-radius: 8px;
-      padding: 16px;
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble-card);
+      box-shadow: 3px 4px 0 rgba(43, 41, 37, 0.1);
+      padding: 18px;
     }
 
     .ov-sidebar h2 {
-      margin: 0 0 12px;
-      font-size: 15px;
-      font-weight: 700;
+      margin: 0 0 10px;
+      font-size: 23px;
       color: var(--ink);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
 
-    .ov-count {
+    .ov-modes {
+      display: inline-flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      background: var(--paper-tint);
+      padding: 4px;
+      border-radius: 999px;
+      border: 1.5px solid var(--ink);
+    }
+
+    .ov-modes .ov-tab {
+      border: 0;
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 14px;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .ov-modes .ov-tab[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--paper-card);
+    }
+
+    /* Visual Question Cards in the Questions Rail */
+    .ov-question-list {
+      margin: 12px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ov-question-list li {
+      margin: 0;
+    }
+
+    .ov-question {
+      width: 100%;
+      appearance: none;
+      background: #fff;
+      border: 1.5px solid var(--ink);
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: var(--ink);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      display: grid;
+      grid-template-columns: 42px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      transition: transform 100ms ease-out, box-shadow 100ms ease-out, background 100ms ease-out;
+    }
+
+    .ov-question:hover {
+      background: var(--accent-bg);
+      transform: translate(-1px, -1px);
+      box-shadow: 2px 3px 0 var(--ink);
+    }
+
+    .ov-question[aria-pressed="true"] {
+      background: var(--chalk-yellow);
+      border-width: 2px;
+      box-shadow: 3px 4px 0 var(--ink);
+      font-weight: 700;
+    }
+
+    .ov-q-icon {
+      width: 40px;
+      height: 34px;
+      display: block;
+    }
+
+    .ov-q-body {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .ov-q-text {
+      font-size: 15.5px;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+
+    .ov-q-pill {
+      align-self: flex-start;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--ink-muted);
       background: var(--paper-tint);
       border: 1px solid var(--rule);
       border-radius: 999px;
       padding: 1px 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ov-question[aria-pressed="true"] .ov-q-pill {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    /* Opened Question: Signature Chalkboard Card */
+    .ov-board {
+      position: relative;
+      margin: 0 0 20px;
+      padding: 22px 24px 20px;
+      color: var(--chalk);
+      background-color: var(--board);
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='c'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23c)'/></svg>");
+      border: 10px solid var(--board-frame);
+      border-radius: 8px;
+      box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.42), 5px 7px 0 rgba(43, 41, 37, 0.18);
+    }
+
+    .ov-board-eyebrow {
+      margin: 0 0 4px;
+      font-family: "Patrick Hand", "Kalam", cursive;
+      font-size: 18px;
+      color: var(--chalk-dim);
+      letter-spacing: 0.01em;
+    }
+
+    .ov-board h2 {
+      margin: 0 0 14px;
+      font-family: "Patrick Hand", "Kalam", cursive;
+      font-size: clamp(24px, 3.2vw, 31px);
+      font-weight: 400;
+      line-height: 1.2;
+      color: var(--chalk-yellow);
+    }
+
+    .ov-board-tag {
+      display: inline-block;
+      margin-bottom: 6px;
+      font-family: "Patrick Hand", "Kalam", cursive;
+      font-size: 16px;
+      color: var(--chalk-blue);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .ov-board .ov-answer {
+      margin: 0;
+      max-width: 64ch;
+      font-size: 17.5px;
+      line-height: 1.55;
+      color: var(--chalk);
+    }
+
+    .ov-board .ov-answer.mono {
+      font-size: 15px;
+      color: var(--chalk-blue);
+    }
+
+    .ov-ans-lead {
+      margin: 0;
+      font-size: 18.5px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .ov-ans-points {
+      margin: 10px 0 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--chalk);
+      font-size: 16.5px;
+    }
+
+    .ov-ans-points li::marker {
+      color: var(--chalk-yellow);
+    }
+
+    /* Dual-Coded Visual Diagrams & Scorecards */
+    .ov-visual-card {
+      margin: 0 0 18px;
+      padding: 18px 20px;
+      background: var(--paper-card);
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble-card);
+      box-shadow: 3px 4px 0 rgba(43, 41, 37, 0.08);
+    }
+
+    .ov-visual-title {
+      margin: 0 0 12px;
+      font-family: "Kalam", cursive;
+      font-size: 20px;
+      color: var(--ink);
+    }
+
+    .ov-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    .ov-stat-tile {
+      padding: 12px 14px;
+      border: 2px solid var(--ink);
+      border-radius: 12px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ov-stat-tile[data-tone="yellow"] { background: #fdf6d6; }
+    .ov-stat-tile[data-tone="blue"] { background: #eaf3fc; }
+    .ov-stat-tile[data-tone="mint"] { background: #e6f5ed; }
+    .ov-stat-tile[data-tone="pink"] { background: #fcebe8; }
+    .ov-stat-tile[data-tone="lavender"] { background: #f3edf9; }
+
+    .ov-stat-num {
+      font-family: "Kalam", cursive;
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ov-stat-label {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .ov-stat-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      line-height: 1.35;
+    }
+
+    .ov-flow-diagram {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .ov-flow-step {
+      padding: 12px 14px;
+      border: 2px solid var(--ink);
+      border-radius: 12px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ov-flow-step[data-tone="blue"] { background: #eaf3fc; }
+    .ov-flow-step[data-tone="yellow"] { background: #fdf6d6; }
+    .ov-flow-step[data-tone="mint"] { background: #e6f5ed; }
+
+    .ov-flow-arrow {
+      align-self: center;
+      font-family: "Kalam", cursive;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--ink);
+      padding: 0 2px;
+    }
+
+    .ov-key-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .ov-key-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      background: var(--chalk-yellow);
+      border: 1.5px solid var(--ink);
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+
+    .ov-lib-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .ov-lib-mini {
+      padding: 10px 12px;
+      border: 1.5px solid var(--rule-strong);
+      border-radius: 10px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Illustrated "The Idea" Callout */
+    .ov-concept-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      margin: 0 0 18px;
+      padding: 14px 18px;
+      background: #fff;
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble-card);
+    }
+
+    .ov-concept-card svg {
+      width: 48px;
+      height: 42px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .ov-concept {
+      margin: 0;
+      max-width: 62ch;
+      font-size: 16px;
+      color: var(--ink);
+    }
+
+    /* Interactive Teacher & Feynman Teach-Back Cards */
+    .ov-teacher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 0 0 24px;
+    }
+
+    .ov-teach-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 18px;
+      background: var(--paper-card);
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble-card);
+      box-shadow: 3px 4px 0 rgba(43, 41, 37, 0.08);
+    }
+
+    .ov-teach-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ov-teach-head svg {
+      width: 36px;
+      height: 30px;
+      flex-shrink: 0;
+    }
+
+    .ov-teach-box h3 {
+      margin: 0;
+      font-size: 22px;
+      color: var(--ink);
+    }
+
+    .ov-teach-controls {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+    }
+
+    .ov-teach-controls label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ov-teacher label {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .ov-teacher select,
+    .ov-teacher textarea {
+      font: inherit;
+      font-size: 15.5px;
+      color: var(--ink);
+      background: #fff;
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .ov-teacher select {
+      max-width: 100%;
+    }
+
+    .ov-teacher textarea {
+      width: 100%;
+      min-height: 96px;
+      resize: vertical;
+    }
+
+    .ov-teacher button {
+      justify-self: start;
+      align-self: flex-start;
+      appearance: none;
+      font-family: "Kalam", cursive;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: #fff;
+      background: var(--accent);
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble);
+      box-shadow: 2px 3px 0 var(--ink);
+      padding: 8px 18px;
+      cursor: pointer;
+      transition: transform 120ms ease-out, box-shadow 120ms ease-out, background 120ms ease-out;
+    }
+
+    .ov-teacher button:hover {
+      background: var(--accent-dark);
+    }
+
+    .ov-teacher button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .ov-lesson, .ov-check {
+      margin-top: 6px;
+      padding: 14px 16px;
+      background: #fff;
+      border: 1.5px solid var(--rule-strong);
+      border-radius: 10px;
+      font-size: 15.5px;
+    }
+
+    .ov-lesson p, .ov-check p {
+      margin: 6px 0;
+      max-width: 62ch;
+    }
+
+    .ov-lesson p:first-child, .ov-check p:first-child {
+      margin-top: 0;
+    }
+
+    .ov-lesson-analogy {
+      padding: 10px 12px;
+      background: #fdf6d6;
+      border-left: 4px solid var(--ink);
+      border-radius: 6px;
+    }
+
+    .ov-lesson-prompt {
+      padding-top: 6px;
+      border-top: 1px dashed var(--rule);
+    }
+
+    .ov-check ul {
+      margin: 4px 0 8px;
+      padding-left: 20px;
+    }
+
+    .ov-count {
+      font-family: "Atkinson Hyperlegible", sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      background: var(--paper-tint);
+      border: 1.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 1px 9px;
+      font-variant-numeric: tabular-nums;
     }
 
     .ov-tabs {
@@ -274,18 +874,18 @@
     .ov-tab {
       appearance: none;
       font: inherit;
-      font-size: 13.5px;
-      font-weight: 600;
+      font-size: 15px;
+      font-weight: 700;
       color: var(--ink);
       background: var(--paper-card);
-      border: 1px solid var(--rule-strong);
-      border-radius: 6px;
-      padding: 7px 13px;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 6px 14px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      transition: background 0.12s ease, border-color 0.12s ease;
+      transition: background 120ms ease-out;
     }
 
     .ov-tab:hover {
@@ -294,19 +894,24 @@
 
     .ov-tab[aria-pressed="true"] {
       background: var(--ink);
-      color: var(--paper);
-      border-color: var(--ink);
+      color: var(--paper-card);
     }
 
     .ov-tab[aria-pressed="true"] .ov-count {
-      background: rgba(250, 248, 244, 0.18);
-      color: var(--paper);
-      border-color: rgba(250, 248, 244, 0.3);
+      background: rgba(251, 248, 242, 0.2);
+      color: var(--paper-card);
+      border-color: rgba(251, 248, 242, 0.45);
+    }
+
+    .ov-section-head {
+      margin: 0 0 12px;
+      font-size: 24px;
+      color: var(--ink);
     }
 
     .ov-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
       gap: 14px;
     }
 
@@ -316,19 +921,21 @@
       font: inherit;
       color: var(--ink);
       background: var(--paper-card);
-      border: 1px solid var(--rule);
-      border-radius: 8px;
-      padding: 15px 16px;
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble-card);
+      box-shadow: 3px 4px 0 rgba(43, 41, 37, 0.1);
+      padding: 16px 18px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+      transition: transform 120ms ease-out, box-shadow 120ms ease-out, background 120ms ease-out;
     }
 
     .ov-card:hover {
-      border-color: var(--accent-blue);
-      box-shadow: 0 2px 8px rgba(47, 46, 44, 0.06);
+      background: #fff;
+      transform: translate(-1px, -2px);
+      box-shadow: 4px 6px 0 var(--ink);
     }
 
     .ov-card-head {
@@ -339,35 +946,42 @@
     }
 
     .ov-card-title {
-      font-size: 16px;
+      font-family: "Kalam", cursive;
+      font-size: 21px;
       font-weight: 700;
+      line-height: 1.15;
       overflow-wrap: anywhere;
+    }
+
+    .ov-card-title.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 15.5px;
     }
 
     .ov-kind-badge {
       flex-shrink: 0;
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 4px;
-      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1.5px solid var(--ink);
     }
 
-    .ov-kind-commands { background: var(--accent-blue-bg); color: var(--accent-blue); border-color: #c5dce9; }
-    .ov-kind-web-pages { background: var(--accent-teal-bg); color: var(--accent-teal); border-color: #bfe0d6; }
-    .ov-kind-scripts { background: var(--accent-amber-bg); color: var(--accent-amber); border-color: #e6cbb2; }
-    .ov-kind-other { background: var(--accent-purple-bg); color: var(--accent-purple); border-color: #d9c6e0; }
-    .ov-kind-shared { background: var(--paper-tint); color: var(--ink-muted); border-color: var(--rule-strong); }
+    .ov-kind-commands { background: var(--chalk-blue); color: var(--ink); }
+    .ov-kind-web-pages { background: var(--chalk-mint); color: var(--ink); }
+    .ov-kind-scripts { background: var(--chalk-yellow); color: var(--ink); }
+    .ov-kind-other { background: var(--chalk-lavender); color: var(--ink); }
+    .ov-kind-shared { background: var(--paper-tint); color: var(--ink); }
 
     .ov-card-meta {
-      font-size: 13px;
+      font-size: 14.5px;
       color: var(--ink-muted);
     }
 
     .ov-card-ways {
       margin: 0;
-      padding-left: 16px;
-      font-size: 12.5px;
+      padding-left: 18px;
+      font-size: 13px;
       color: var(--ink-soft);
       overflow-wrap: anywhere;
     }
@@ -376,41 +990,40 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       margin-bottom: 16px;
-      font-size: 13.5px;
+      font-size: 15px;
       color: var(--ink-muted);
     }
 
     .ov-back-btn {
       appearance: none;
       font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--accent-blue);
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--accent);
       background: var(--paper-card);
-      border: 1px solid var(--rule-strong);
-      border-radius: 5px;
-      padding: 4px 10px;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px 13px;
       cursor: pointer;
     }
 
     .ov-back-btn:hover {
-      background: var(--accent-blue-bg);
-      border-color: var(--accent-blue);
+      background: var(--accent-bg);
     }
 
     .ov-detail-header {
       background: var(--paper-card);
-      border: 1px solid var(--rule);
-      border-radius: 8px;
-      padding: 16px 18px;
+      border: 2px solid var(--ink);
+      border-radius: var(--wobble-card);
+      padding: 16px 20px;
       margin-bottom: 18px;
     }
 
     .ov-detail-header h2 {
       margin: 0 0 6px;
-      font-size: 20px;
+      font-size: 25px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -420,22 +1033,22 @@
     .ov-detail-list {
       margin: 8px 0 0;
       padding-left: 18px;
-      font-size: 13.5px;
+      font-size: 14px;
       color: var(--ink-muted);
       overflow-wrap: anywhere;
     }
 
     .ov-file-section {
-      margin-bottom: 20px;
+      margin-bottom: 22px;
     }
 
     .ov-file-heading {
       margin: 0 0 10px;
-      padding: 6px 12px;
+      padding: 8px 14px;
       background: var(--paper-tint);
-      border: 1px solid var(--rule);
-      border-radius: 6px;
-      font-size: 14px;
+      border: 1.5px solid var(--ink);
+      border-radius: 8px;
+      font-size: 15px;
       font-weight: 700;
       display: flex;
       flex-wrap: wrap;
@@ -448,41 +1061,51 @@
     .ov-fn-list {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 14px;
     }
 
     .ov-fn-card {
       background: var(--paper-card);
-      border: 1px solid var(--rule);
-      border-radius: 8px;
-      padding: 14px 16px;
+      border: 2px solid var(--rule-strong);
+      border-radius: 12px;
+      padding: 16px 18px;
       min-width: 0;
+    }
+
+    .ov-fn-card.ov-lit {
+      border-color: var(--ink);
+      background: #fffdf6;
+      box-shadow: 4px 5px 0 var(--chalk-yellow), 4px 5px 0 1.5px var(--ink);
     }
 
     .ov-fn-head {
       display: flex;
       flex-wrap: wrap;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: 8px;
       margin-bottom: 6px;
     }
 
     .ov-fn-name {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 700;
       color: var(--ink);
       overflow-wrap: anywhere;
     }
 
     .ov-fn-lines {
-      font-size: 12px;
-      color: var(--ink-soft);
+      font-size: 13px;
+      padding: 2px 9px;
+      background: var(--paper-tint);
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      color: var(--ink-muted);
     }
 
     .ov-fn-why {
       margin: 0 0 8px;
-      font-size: 13px;
+      font-size: 14.5px;
       color: var(--ink-muted);
     }
 
@@ -495,71 +1118,73 @@
 
     .ov-badge {
       display: inline-block;
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 4px;
-      border: 1px solid var(--rule-strong);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 999px;
+      border: 1.5px solid var(--ink);
       background: var(--paper-tint);
       color: var(--ink);
     }
 
-    .ov-badge-env { background: var(--accent-blue-bg); color: var(--accent-blue); border-color: #c5dce9; }
-    .ov-badge-input { background: var(--accent-teal-bg); color: var(--accent-teal); border-color: #bfe0d6; }
-    .ov-badge-writes { background: var(--accent-amber-bg); color: var(--accent-amber); border-color: #e6cbb2; }
-    .ov-badge-calls-out { background: var(--accent-rust-bg); color: var(--accent-rust); border-color: #e5c3bc; }
-    .ov-badge-model { background: var(--accent-purple-bg); color: var(--accent-purple); border-color: #d9c6e0; }
+    .ov-badge-env { background: var(--chalk-yellow); }
+    .ov-badge-input { background: var(--chalk-mint); }
+    .ov-badge-writes { background: #fbd9b9; }
+    .ov-badge-calls-out { background: var(--chalk-pink); }
+    .ov-badge-model { background: var(--chalk-lavender); }
 
     .ov-plain {
-      margin: 6px 0;
-      font-size: 14px;
+      margin: 8px 0;
+      font-size: 16px;
+      max-width: 64ch;
       color: var(--ink);
     }
 
     .ov-proven {
       margin: 6px 0;
-      font-size: 13.5px;
+      font-size: 14.5px;
       color: var(--ink-muted);
-      font-style: italic;
     }
 
     .ov-security {
       margin: 10px 0;
-      padding: 10px 12px;
-      border-radius: 6px;
-      border-left: 3px solid var(--accent-amber);
-      background: var(--accent-amber-bg);
-      font-size: 13.5px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1.5px solid var(--ink);
+      border-left: 5px solid var(--accent-amber);
+      background: #fdf6e7;
+      font-size: 15px;
     }
 
     .ov-security-head {
       margin: 0 0 6px;
       font-weight: 700;
-      color: #6f3b14;
+      color: var(--ink);
     }
 
     .ov-security-item {
-      margin: 6px 0 0;
+      margin: 8px 0 0;
     }
 
     .ov-security-item p {
       margin: 2px 0;
+      max-width: 64ch;
     }
 
     .ov-calls {
       margin: 8px 0;
-      font-size: 13px;
+      font-size: 14px;
       color: var(--ink-muted);
     }
 
     .ov-call-chip {
       display: inline-block;
       margin: 2px 6px 2px 0;
-      padding: 1px 7px;
-      border-radius: 4px;
+      padding: 2px 8px;
+      border-radius: 6px;
       background: var(--paper-tint);
-      border: 1px solid var(--rule);
-      font-size: 12px;
+      border: 1px solid var(--rule-strong);
+      font-size: 12.5px;
       color: var(--ink);
       overflow-wrap: anywhere;
     }
@@ -570,20 +1195,21 @@
 
     details.ov-source summary {
       cursor: pointer;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--accent-blue);
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--accent);
       user-select: none;
     }
 
     details.ov-source pre {
       margin: 8px 0 0;
-      padding: 12px 14px;
-      border-radius: 6px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      border: 2px solid var(--ink);
       background: var(--code-bg);
       color: var(--code-ink);
-      font-size: 12.5px;
-      line-height: 1.45;
+      font-size: 13px;
+      line-height: 1.48;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       overflow-x: auto;
@@ -591,13 +1217,13 @@
 
     .ov-rest {
       margin: 6px 0 0;
-      font-size: 12.5px;
+      font-size: 13.5px;
       color: var(--ink-soft);
     }
 
     .ov-pkg-list {
       list-style: none;
-      margin: 0;
+      margin: 10px 0 0;
       padding: 0;
       display: flex;
       flex-direction: column;
@@ -605,10 +1231,10 @@
     }
 
     .ov-pkg-item {
-      padding: 8px 10px;
-      border: 1px solid var(--rule);
-      border-radius: 6px;
-      background: var(--paper);
+      padding: 9px 11px;
+      border: 1.5px solid var(--rule-strong);
+      border-radius: 8px;
+      background: #fff;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -622,8 +1248,8 @@
     }
 
     .ov-pkg-link {
-      color: var(--accent-blue);
-      font-weight: 600;
+      color: var(--accent);
+      font-weight: 700;
       text-decoration: none;
       overflow-wrap: anywhere;
     }
@@ -637,51 +1263,51 @@
       flex-wrap: wrap;
       gap: 5px;
       align-items: center;
-      font-size: 11.5px;
+      font-size: 12px;
     }
 
     .ov-pkg-spec {
       color: var(--ink-muted);
-      font-size: 12px;
+      font-size: 12.5px;
       overflow-wrap: anywhere;
     }
 
     .pkg-summary {
       margin: 2px 0;
-      font-size: 12.5px;
-      line-height: 1.4;
+      font-size: 14px;
+      line-height: 1.42;
       color: var(--ink-muted);
       overflow-wrap: anywhere;
     }
 
     .ov-soft-hint {
       margin: 0 0 8px;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: 15.5px;
+      font-weight: 700;
       color: var(--accent-amber);
     }
 
     .ov-tag-runtime {
-      padding: 1px 6px;
-      border-radius: 4px;
-      background: var(--accent-teal-bg);
-      color: var(--accent-teal);
-      border: 1px solid #bfe0d6;
-      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--chalk-mint);
+      color: var(--ink);
+      border: 1px solid var(--ink);
+      font-weight: 700;
     }
 
     .ov-tag-dev {
-      padding: 1px 6px;
-      border-radius: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
       background: var(--paper-tint);
       color: var(--ink-muted);
       border: 1px solid var(--rule-strong);
-      font-weight: 600;
+      font-weight: 700;
     }
 
     .ov-tag-reg {
-      padding: 1px 6px;
-      border-radius: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
       background: var(--paper-card);
       color: var(--ink-soft);
       border: 1px solid var(--rule);
@@ -689,27 +1315,61 @@
 
     .ov-empty {
       padding: 20px;
-      border: 1px dashed var(--rule-strong);
-      border-radius: 8px;
+      border: 2px dashed var(--rule-strong);
+      border-radius: var(--wobble-card);
       color: var(--ink-muted);
       background: var(--paper-card);
     }
 
     .ov-error {
-      padding: 18px;
+      padding: 16px 18px;
       border: 2px solid var(--accent-rust);
-      border-radius: 8px;
+      border-radius: 10px;
       background: var(--accent-rust-bg);
       color: var(--accent-rust);
       white-space: pre-wrap;
     }
 
-    @media (max-width: 960px) {
-      #app {
-        padding: 16px;
+    @media (max-width: 980px) {
+      #app, #browser-app {
+        padding: 16px 14px 44px;
       }
       .ov-layout {
         grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+          "questions"
+          "main"
+          "packages";
+      }
+      .ov-layout[data-question-open="true"] {
+        grid-template-areas:
+          "main"
+          "questions"
+          "packages";
+      }
+      .ov-layout[data-no-questions="true"] {
+        grid-template-areas:
+          "main"
+          "packages";
+      }
+      .ov-teacher {
+        grid-template-columns: 1fr;
+      }
+      .ov-flow-diagram {
+        grid-template-columns: 1fr;
+      }
+      .ov-flow-arrow {
+        transform: rotate(90deg);
+        justify-self: center;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .br-pick-btn, .ov-question, .ov-card, .ov-teacher button, .ov-tab {
+        transition: none;
+      }
+      .br-pick-btn:active, .ov-teacher button:active, .ov-card:hover, .ov-question:hover {
+        transform: none;
       }
     }
   </style>

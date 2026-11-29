@@ -16,7 +16,9 @@ import {
   modeStore,
   postTeacher,
   renderCheck,
+  renderFunctionCard,
   renderLesson,
+  renderQuestionVisual,
   esc,
   initialState,
   renderHeader,
@@ -469,6 +471,63 @@ test("no questions packet draws no panel, and a failed one says so", () => {
   const failed = renderOverview(data, initialState(data), { error: "<HTTP 500>" });
   assert.ok(failed.includes("Could not load the questions: &lt;HTTP 500&gt;"));
   assert.ok(failed.includes('role="alert"'));
+});
+
+test("dual-coded visual diagrams and chalkboard bullets render parser-proven counts and escape HTML", () => {
+  const secretsVis = renderQuestionVisual({
+    id: "secrets",
+    counts: { total: 2, named_keys: 1, dynamic_keys: 1 },
+    named_keys: ["<API_SECRET>"],
+    box_ids: ["a.py:f:1"],
+  });
+  assert.ok(secretsVis.includes("&lt;API_SECRET&gt;") && secretsVis.includes("+1 dynamic"));
+  assert.equal(secretsVis.includes("<API_SECRET>"), false);
+
+  const netVis = renderQuestionVisual({
+    id: "network_failures",
+    counts: { total: 5, caught: 3, uncaught: 2, unknown_catch: 1, no_timeout: 1 },
+  });
+  assert.ok(netVis.includes("Inside a try block") && netVis.includes("No local try block") && netVis.includes("No timeout set"));
+  assert.ok(netVis.includes("1 call has no static try/catch proof"));
+
+  const flowVis = renderQuestionVisual({
+    id: "data_and_writes",
+    counts: { entry_components: 2, input_boxes: 1, write_boxes: 3, model_boxes: 1 },
+    box_ids: ["a", "b"],
+  });
+  // Three separate tallies with no arrows: the parser proves each count, not a path between them.
+  assert.ok(flowVis.includes("Front doors") && flowVis.includes("Functions that write files") && flowVis.includes("Function that calls an AI model"));
+  assert.ok(!flowVis.includes("ov-flow-arrow"));
+
+  const libVis = renderQuestionVisual({
+    id: "libraries",
+    counts: { runtime: 2, dev: 1 },
+    items: [{ name: "<flask>", dev: false, summary: "Web <framework>" }],
+  });
+  assert.ok(libVis.includes("&lt;flask&gt;") && libVis.includes("Web &lt;framework&gt;"));
+
+  const archVis = renderQuestionVisual({
+    id: "architecture",
+    counts: { components: 4, shared_files: 2, no_path_found: 3 },
+  });
+  assert.ok(archVis.includes("Main components") && archVis.includes("Shared helper files") && archVis.includes("No proven entry path"));
+  assert.match(archVis, /<span class="ov-stat-num">3<\/span>\s*<span class="ov-stat-label">No proven entry path/);
+
+
+  // More than 8 packages: the shelf says how many it left out.
+  const many = renderQuestionVisual({ id: "libraries", counts: { runtime: 10, dev: 0 }, items: Array.from({ length: 10 }, (_, i) => ({ name: `p${i}` })) });
+  assert.ok(many.includes("+2 more"));
+
+  // Multi-sentence vibe answers split into a chalkboard headline + bullet list; Vibe function cards hide Expert syntax.
+  const data = samplePythonData();
+  const teach = sampleTeach();
+  teach.questions[0].vibe_summary = "First short sentence. Second clear fact. Third helpful point.";
+  const html = renderOverview(data, { ...initialState(data), question: "secrets", mode: "vibe" }, teach, new Set(["cli.py:run:3"]));
+  assert.ok(html.includes('class="ov-board"') && html.includes('class="ov-ans-lead"'));
+  assert.ok(html.includes("<li>Second clear fact.</li>"));
+  const box = data.boxes["cli.py:run:3"];
+  assert.equal(renderFunctionCard(box, data.boxes, "", "vibe").includes("Expert:"), false);
+  assert.ok(renderFunctionCard(box, data.boxes, "", "pro").includes("Expert:"));
 });
 
 test("esc escapes HTML characters and safeUrl rejects non-http(s) URLs", () => {

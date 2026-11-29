@@ -55,7 +55,10 @@ class BrowserBuildTest(unittest.TestCase):
     def test_render_index_html_injects_overview_styles_and_locks_csp_to_self(self):
         html = browser.render_index_html().decode("utf-8")
         self.assertNotIn("/* __OVERVIEW_STYLES__ */", html)
-        self.assertIn("--paper: #faf8f4;", html)
+        self.assertIn("--paper: #f6f1e7;", html)
+        self.assertIn('font-family: "Atkinson Hyperlegible"', html)
+        self.assertIn('font-family: "Kalam"', html)
+        self.assertIn("font-src 'self' data:;", html)
         self.assertIn("connect-src 'self'", html)
         self.assertIn("form-action 'none'", html)
         self.assertIn('id="pick-folder"', html)

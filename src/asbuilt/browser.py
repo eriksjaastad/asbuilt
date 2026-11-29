@@ -144,7 +144,11 @@ def bundle_python_sources() -> dict[str, str]:
 
 
 def render_index_html(template_name: str = "browser.html") -> bytes:
-    """Render a static page by splicing `overview.html`'s stylesheet into `template_name`."""
+    """Render a static page by splicing `fonts.css` and `overview.html`'s stylesheet into `template_name`."""
+    fonts_path = PAGE_DIR / "fonts.css"
+    if not fonts_path.is_file():
+        raise PlanError("fonts.css is missing from src/asbuilt/page")
+    fonts_css = fonts_path.read_text(encoding="utf-8")
     overview_html = (PAGE_DIR / "overview.html").read_text(encoding="utf-8")
     match = _STYLE_BLOCK_RE.search(overview_html)
     if match is None:
@@ -152,7 +156,8 @@ def render_index_html(template_name: str = "browser.html") -> bytes:
     template = (PAGE_DIR / template_name).read_text(encoding="utf-8")
     if _STYLE_PLACEHOLDER not in template:
         raise PlanError(f"{template_name} is missing the overview style placeholder")
-    rendered = template.replace(_STYLE_PLACEHOLDER, match.group(1), 1)
+    combined_css = f"\n{fonts_css}\n{match.group(1)}"
+    rendered = template.replace(_STYLE_PLACEHOLDER, combined_css, 1)
     return rendered.encode("utf-8")
 
 
