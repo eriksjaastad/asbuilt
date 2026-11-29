@@ -652,7 +652,7 @@ function bullets(title, items) {
   return rows.length ? `<p><strong>${esc(title)}</strong></p><ul>${rows.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
 }
 
-// Who wrote these words: As-Built from the parsed code, or the user's AI model (which As-Built did not check).
+// Who wrote these words: Meet Your Code from the parsed code, or the user's AI model (which Meet Your Code did not check).
 function sourceLine(result) {
   return result?.source === "model"
     ? `<p class="ov-card-meta">Written by your AI model from the facts Meet Your Code found; its wording was not checked.</p>`

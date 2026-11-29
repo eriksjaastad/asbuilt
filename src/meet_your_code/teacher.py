@@ -1,15 +1,15 @@
-"""Interactive AI Teacher and Teach-Back verifier built on As-Built's deterministic curriculum (`D-002`, `D-028`).
+"""Interactive AI Teacher and Teach-Back verifier built on Meet Your Code's deterministic curriculum (`D-002`, `D-028`).
 
 Usage:
   python -m meet_your_code.teacher PATH --question secrets [--style analogy|visual|pseudocode|pro] [--follow-up "..."]
   python -m meet_your_code.teacher PATH --question secrets --teach-back "My explanation..."
 
-As-Built separates the **curriculum and truth map** (`meet_your_code.teach` + `meet_your_code.why`) from the
+Meet Your Code separates the **curriculum and truth map** (`meet_your_code.teach` + `meet_your_code.why`) from the
 **live teacher** (`meet_your_code.connections.ask`):
 1. `explain(packet, question_id, style, follow_up, connection)`:
    Packages the parser-proven facts and historical decisions/commits for `question_id` into a
    pedagogical prompt tailored to the student's chosen learning style (`analogy`, `visual`,
-   `pseudocode`, or `pro`). When `ASBUILT_MODEL` is unset (the default `Mock` connection),
+   `pseudocode`, or `pro`). When `MEET_YOUR_CODE_MODEL` is unset (the default `Mock` connection),
    returns a deterministic lesson directly from the parsed curriculum packet without calling out.
    When a live model replies, every cited `box_id` is validated against `packet["box_ids"]`
    (`D-002`: any unknown box ID is refused with `PlanError`).

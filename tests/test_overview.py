@@ -466,7 +466,7 @@ class TeacherEndpointTest(unittest.TestCase):
         payload = {"project": "demo", "packages": [], "components": None,
                    "files": [], "boxes": {}, "skipped": []}
         self.enterContext(mock.patch.dict("os.environ"))
-        os.environ.pop("ASBUILT_MODEL", None)  # the default: no model is called
+        os.environ.pop("MEET_YOUR_CODE_MODEL", None)  # the default: no model is called
         try:
             server = OverviewServer(0, payload)
         except PermissionError:

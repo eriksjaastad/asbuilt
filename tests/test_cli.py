@@ -169,8 +169,27 @@ class CliTest(unittest.TestCase):
             runner.start()
             runner.join(10)  # a command that never ends fails here instead of hanging
         self.assertEqual(codes, [1])
-        self.assertIn("watch of asbuilt/plan.json failed", err.getvalue())
+        self.assertIn("watch of meet-your-code/plan.json failed", err.getvalue())
         self.assertIn("RuntimeError: boom", err.getvalue())
+
+    def test_with_no_plan_given_the_old_default_is_read_when_it_is_the_only_one(self):
+        def plan_used(files):
+            with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+                for rel in files:
+                    Path(rel).parent.mkdir(parents=True, exist_ok=True)
+                    Path(rel).write_text('{"id": "root"}')
+                failing = mock.patch.object(cli, "watch", side_effect=RuntimeError("boom"))
+                with failing, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                    threading.Thread(target=lambda: main(["--port", "0"]), daemon=True).start()
+                    for _ in range(100):
+                        if "watch of" in err.getvalue():
+                            break
+                        time.sleep(0.05)
+                return err.getvalue()
+
+        self.assertIn("watch of asbuilt/plan.json failed", plan_used(["asbuilt/plan.json"]))
+        self.assertIn("watch of meet-your-code/plan.json failed", plan_used(["asbuilt/plan.json", "meet-your-code/plan.json"]))
+        self.assertIn("watch of meet-your-code/plan.json failed", plan_used([]))
 
     def test_a_taken_port_ends_with_a_message_that_names_it_and_exit_code_2(self):
         with socket.socket() as taken:
@@ -207,7 +226,7 @@ class CliTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertRaises(SystemExit, main, ["--help"])
         text = out.getvalue().replace("\n", " ")
-        self.assertIn("default asbuilt/plan.json", text)
+        self.assertIn("default meet-your-code/plan.json", text)
         self.assertIn("default 8765", text)
         example = cli.USAGE[cli.USAGE.index("{") :].encode()
         self.assertIn(cli.USAGE.strip(), out.getvalue())  # verbatim, example included

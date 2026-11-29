@@ -1,4 +1,6 @@
 {
+  "name": "meet-your-code",
+  "private": true,
   "type": "module",
   "devDependencies": {
     "elkjs": "0.12.0",

@@ -86,6 +86,15 @@ class BrowserBuildTest(unittest.TestCase):
             self.assertTrue((Path(tmp) / "site" / "repo.html").is_file())
             self.assertTrue((Path(tmp) / "site" / "repo.js").is_file())
 
+    def test_a_rebuild_removes_the_bundle_named_before_the_rename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            site.mkdir()
+            (site / "asbuilt_src.json").write_text("{}")
+            browser.write_app_files(site)
+            self.assertFalse((site / "asbuilt_src.json").exists())
+            self.assertTrue((site / "meet_your_code_src.json").is_file())
+
     def test_verify_sha256_accepts_exact_digest_and_refuses_mismatch(self):
         data = b"wasm-bytes"
         good = hashlib.sha256(data).hexdigest()

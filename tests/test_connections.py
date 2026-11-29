@@ -105,7 +105,7 @@ class ClaudeCLITest(unittest.TestCase):
     def test_ask_uses_the_connection_handed_in_else_the_mock(self):
         self.assertEqual(ask("p", lambda p: p + "!"), "p!")
         # A key in the environment does not turn the call on. Only 1 and claude do.
-        with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "", "OPENROUTER_API_KEY": "k"}):
+        with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": "", "OPENROUTER_API_KEY": "k"}):
             self.assertEqual(ask("p"), '{"notes": []}')
 
 
@@ -127,7 +127,7 @@ class OpenRouterTest(unittest.TestCase):
             seen.update(url=req.full_url, auth=req.get_header("Authorization"), body=json.loads(req.data))
             return _reply('{"notes": []}')
 
-        with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "1"}, clear=False):
+        with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": "1"}, clear=False):
             os.environ.pop(c.KEY_NAME, None)
             with self.assertRaisesRegex(ConnectionFailed, f"^{c.KEY_NAME} is not set[.]$"):
                 ask("hello")
@@ -165,7 +165,20 @@ class ClaudeChoiceTest(unittest.TestCase):
         def paid(self, prompt):
             raise AssertionError("openrouter")
 
-        with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "claude"}, clear=False):
+        with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": "claude"}, clear=False):
             os.environ.pop("OPENROUTER_API_KEY", None)
             with mock.patch.object(c.ClaudeCLI, "__call__", program), mock.patch.object(c.OpenRouter, "__call__", paid):
                 self.assertEqual(ask("hello"), "hello!")
+
+
+class OptInNameTest(unittest.TestCase):
+    """The setting that turns on a model was ASBUILT_MODEL before the rename; that name still works (D-029)."""
+
+    def test_the_new_name_wins_and_the_old_one_is_read_when_it_is_unset(self):
+        from meet_your_code.connections import opted_in
+
+        with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "claude"}, clear=False):
+            os.environ.pop("MEET_YOUR_CODE_MODEL", None)
+            self.assertEqual(opted_in(), "claude")
+            with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": ""}):
+                self.assertEqual(opted_in(), "")  # set but empty: no model, whatever the old name says

@@ -38,9 +38,10 @@ class TeachTest(unittest.TestCase):
             for bid in q["box_ids"]:
                 self.assertIn(bid, all_boxes, f"{q['id']} referenced unknown box {bid}")
 
-        # Q1: Secrets & environment settings (connections.py reads ASBUILT_MODEL & OPENROUTER_API_KEY).
+        # Q1: Secrets & environment settings (connections.py reads MEET_YOUR_CODE_MODEL, the old ASBUILT_MODEL & OPENROUTER_API_KEY).
         secrets = by_id["secrets"]
         self.assertIn("OPENROUTER_API_KEY", secrets["named_keys"])
+        self.assertIn("MEET_YOUR_CODE_MODEL", secrets["named_keys"])
         self.assertIn("ASBUILT_MODEL", secrets["named_keys"])
         self.assertGreaterEqual(secrets["counts"]["total"], 2)
         self.assertIn("OPENROUTER_API_KEY", secrets["vibe_summary"])

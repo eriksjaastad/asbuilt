@@ -2,7 +2,7 @@
 
 The model only comments: it cannot add or remove a box. A reply that is not the JSON
 asked for is refused, the command exits 2, and nothing is written. A run that returns no
-notes, including the mock used unless ASBUILT_MODEL=1, leaves model notes already there.
+notes, including the mock used unless MEET_YOUR_CODE_MODEL=1, leaves model notes already there.
 A run that returns notes replaces them. Security sentences on the plan are left as written.
 """
 

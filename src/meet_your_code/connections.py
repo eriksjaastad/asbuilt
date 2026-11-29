@@ -1,6 +1,6 @@
-"""The one place As-Built runs a model, so it is swapped here.
+"""The one place Meet Your Code runs a model, so it is swapped here.
 
-ask() never calls out unless ASBUILT_MODEL is set. "claude" uses the installed Claude
+ask() never calls out unless MEET_YOUR_CODE_MODEL is set. "claude" uses the installed Claude
 program and the user's own login, and does not read an API key. "1" calls OpenRouter
 with OPENROUTER_API_KEY, read at call time and never written into a file or an error.
 Anything else is the mock. Pass a connection to use something else.
@@ -28,7 +28,8 @@ class ConnectionFailed(Exception):
 
 MODEL = "x-ai/grok-4.7"  # the strongest Grok model on OpenRouter
 URL = "https://openrouter.ai/api/v1/chat/completions"
-OPT_IN = "ASBUILT_MODEL"
+OPT_IN = "MEET_YOUR_CODE_MODEL"
+OLD_OPT_IN = "ASBUILT_MODEL"  # its name before the rename (D-029), read when the new one is unset
 KEY_NAME = "OPENROUTER_API_KEY"
 
 
@@ -133,11 +134,16 @@ class ClaudeCLI:
         return done.stdout
 
 
+def opted_in():
+    """Which model the person chose: MEET_YOUR_CODE_MODEL, or the old ASBUILT_MODEL when that is unset."""
+    return os.environ.get(OPT_IN, os.environ.get(OLD_OPT_IN))
+
+
 def ask(prompt, connection=None):
-    """The reply to `prompt`. Mock, unless ASBUILT_MODEL is "claude" or "1"."""
+    """The reply to `prompt`. Mock, unless MEET_YOUR_CODE_MODEL (or the old ASBUILT_MODEL) is "claude" or "1"."""
     if connection is not None:
         return connection(prompt)
-    choice = os.environ.get(OPT_IN)
+    choice = opted_in()
     if choice == "claude":  # the installed program; it never sees OPENROUTER_API_KEY
         return ClaudeCLI()(prompt)
     if choice == "1":

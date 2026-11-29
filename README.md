@@ -171,23 +171,23 @@ appears every time: "This function calls one other function and returns whatever
 A second kind of note can be written by a model. It is labeled "model", and it is separate from
 the line above. Nothing is sent unless you opt in. Either setting sends each function and each class.
 
-With a Claude subscription, `ASBUILT_MODEL=claude` uses the Claude program already signed in on
+With a Claude subscription, `MEET_YOUR_CODE_MODEL=claude` uses the Claude program already signed in on
 this machine. There is no per-call charge.
 
 ```
-ASBUILT_MODEL=claude uv run python -m meet_your_code.notes built.json noted.json
+MEET_YOUR_CODE_MODEL=claude uv run python -m meet_your_code.notes built.json noted.json
 ```
 
-`ASBUILT_MODEL=1` sends each function and class to OpenRouter and may cost money. The key is
+`MEET_YOUR_CODE_MODEL=1` sends each function and class to OpenRouter and may cost money. The key is
 the environment variable `OPENROUTER_API_KEY` (Meet Your Code never stores it). The model is
 `x-ai/grok-4.7`.
 
 ```
-ASBUILT_MODEL=1 uv run python -m meet_your_code.notes built.json noted.json
+MEET_YOUR_CODE_MODEL=1 uv run python -m meet_your_code.notes built.json noted.json
 uv run meet-your-code noted.json
 ```
 
-Any other value, or leaving it unset, does not call out and adds no model notes. A reply that
+Any other value, or leaving it unset, does not call out and adds no model notes. The setting's old name, `ASBUILT_MODEL`, still works when `MEET_YOUR_CODE_MODEL` is unset. A reply that
 is not the notes asked for is thrown away and the output file is left unchanged. The model
 cannot add boxes. A function or class nested inside another is not its own box yet.
 
