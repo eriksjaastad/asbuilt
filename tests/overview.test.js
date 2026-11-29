@@ -487,7 +487,7 @@ test("dual-coded visual diagrams and chalkboard bullets render parser-proven cou
     id: "network_failures",
     counts: { total: 5, caught: 3, uncaught: 2, unknown_catch: 1, no_timeout: 1 },
   });
-  assert.ok(netVis.includes("Inside a try block") && netVis.includes("No local try block") && netVis.includes("No timeout proven"));
+  assert.ok(netVis.includes("Inside a try block") && netVis.includes("No local try block") && netVis.includes("No timeout set"));
   assert.ok(netVis.includes("1 call has no static try/catch proof"));
 
   const flowVis = renderQuestionVisual({
@@ -495,7 +495,9 @@ test("dual-coded visual diagrams and chalkboard bullets render parser-proven cou
     counts: { entry_components: 2, input_boxes: 1, write_boxes: 3, model_boxes: 1 },
     box_ids: ["a", "b"],
   });
-  assert.ok(flowVis.includes("Front doors") && flowVis.includes("3 file writes") && flowVis.includes("1 AI model call"));
+  // Three separate tallies with no arrows: the parser proves each count, not a path between them.
+  assert.ok(flowVis.includes("Front doors") && flowVis.includes("Functions that write files") && flowVis.includes("Function that calls an AI model"));
+  assert.ok(!flowVis.includes("ov-flow-arrow"));
 
   const libVis = renderQuestionVisual({
     id: "libraries",
@@ -506,9 +508,15 @@ test("dual-coded visual diagrams and chalkboard bullets render parser-proven cou
 
   const archVis = renderQuestionVisual({
     id: "architecture",
-    counts: { components: 4, shared_files: 2, unreached_boxes: 1 },
+    counts: { components: 4, shared_files: 2, no_path_found: 3 },
   });
   assert.ok(archVis.includes("Main components") && archVis.includes("Shared helper files") && archVis.includes("No proven entry path"));
+  assert.match(archVis, /<span class="ov-stat-num">3<\/span>\s*<span class="ov-stat-label">No proven entry path/);
+
+
+  // More than 8 packages: the shelf says how many it left out.
+  const many = renderQuestionVisual({ id: "libraries", counts: { runtime: 10, dev: 0 }, items: Array.from({ length: 10 }, (_, i) => ({ name: `p${i}` })) });
+  assert.ok(many.includes("+2 more"));
 
   // Multi-sentence vibe answers split into a chalkboard headline + bullet list; Vibe function cards hide Expert syntax.
   const data = samplePythonData();

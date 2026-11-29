@@ -589,7 +589,8 @@ function questionPill(q) {
   }
   if (q.id === "network_failures") {
     if (!c.total) return "0 outbound calls";
-    return `${c.caught ?? 0} in try · ${c.uncaught ?? 0} open`;
+    const unknown = c.unknown_catch ? ` · ${c.unknown_catch} unproven` : "";
+    return `${c.caught ?? 0} in try · ${c.uncaught ?? 0} open${unknown}`;
   }
   if (q.id === "data_and_writes") {
     return `${plural(c.entry_components ?? 0, "entry", "entries")} · ${plural(c.write_boxes ?? 0, "write", "writes")}`;
@@ -780,8 +781,8 @@ export function renderQuestionVisual(q) {
         </div>
         <div class="ov-stat-tile" data-tone="yellow">
           <span class="ov-stat-num">${c.no_timeout ?? 0}</span>
-          <span class="ov-stat-label">No timeout proven</span>
-          <span class="ov-stat-sub">Calls that omit a stopwatch or pass None</span>
+          <span class="ov-stat-label">No timeout set</span>
+          <span class="ov-stat-sub">Calls that leave out a timeout or pass None</span>
         </div>
       </div>
       ${unknownNote}
@@ -789,32 +790,33 @@ export function renderQuestionVisual(q) {
   }
 
   if (q?.id === "data_and_writes" && c) {
+    // Three separate tallies: the parser proves each count, not a path between them, so no arrows.
     return `<section class="ov-visual-card" aria-label="Visual summary">
-      <h3 class="ov-visual-title">How data moves through your app</h3>
-      <div class="ov-flow-diagram">
-        <div class="ov-flow-step" data-tone="blue">
+      <h3 class="ov-visual-title">What comes in, what goes out</h3>
+      <div class="ov-stat-grid">
+        <div class="ov-stat-tile" data-tone="blue">
           <span class="ov-stat-num">${c.entry_components ?? 0}</span>
           <span class="ov-stat-label">Front doors</span>
           <span class="ov-stat-sub">Entry components · ${plural(c.input_boxes ?? 0, "typed-input read", "typed-input reads")}</span>
         </div>
-        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
-        <div class="ov-flow-step" data-tone="mint">
-          <span class="ov-stat-num">${list(q.box_ids).length}</span>
-          <span class="ov-stat-label">Marked functions</span>
-          <span class="ov-stat-sub">Entry roots &amp; side-effect handlers</span>
+        <div class="ov-stat-tile" data-tone="yellow">
+          <span class="ov-stat-num">${c.write_boxes ?? 0}</span>
+          <span class="ov-stat-label">${(c.write_boxes ?? 0) === 1 ? "Function that writes files" : "Functions that write files"}</span>
+          <span class="ov-stat-sub">Marked below</span>
         </div>
-        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
-        <div class="ov-flow-step" data-tone="yellow">
-          <span class="ov-stat-num">${(c.write_boxes ?? 0) + (c.model_boxes ?? 0)}</span>
-          <span class="ov-stat-label">Side effects</span>
-          <span class="ov-stat-sub">${plural(c.write_boxes ?? 0, "file write", "file writes")} · ${plural(c.model_boxes ?? 0, "AI model call", "AI model calls")}</span>
+        <div class="ov-stat-tile" data-tone="lavender">
+          <span class="ov-stat-num">${c.model_boxes ?? 0}</span>
+          <span class="ov-stat-label">${(c.model_boxes ?? 0) === 1 ? "Function that calls an AI model" : "Functions that call an AI model"}</span>
+          <span class="ov-stat-sub">Marked below</span>
         </div>
       </div>
     </section>`;
   }
 
   if (q?.id === "libraries" && c) {
-    const pkgs = list(q.items).slice(0, 8);
+    const allPkgs = list(q.items);
+    const pkgs = allPkgs.slice(0, 8);
+    const morePkgs = allPkgs.length - pkgs.length;
     const shelf = pkgs.length
       ? `<div class="ov-lib-mini-grid">${pkgs
           .map((p) => {
@@ -822,7 +824,7 @@ export function renderQuestionVisual(q) {
             const sum = typeof p.summary === "string" && p.summary.trim() ? `<span class="ov-stat-sub">${esc(p.summary.trim())}</span>` : "";
             return `<div class="ov-lib-mini"><div class="ov-pkg-top"><strong class="mono">${esc(p.name)}</strong>${badge}</div>${sum}</div>`;
           })
-          .join("")}</div>`
+          .join("")}${morePkgs > 0 ? `<div class="ov-lib-mini"><span class="ov-stat-sub">+${morePkgs} more</span></div>` : ""}</div>`
       : "";
     return `<section class="ov-visual-card" aria-label="Visual summary">
       <h3 class="ov-visual-title">Declared libraries at a glance</h3>
@@ -857,7 +859,7 @@ export function renderQuestionVisual(q) {
           <span class="ov-stat-sub">Used by two or more components</span>
         </div>
         <div class="ov-stat-tile" data-tone="lavender">
-          <span class="ov-stat-num">${c.unreached_boxes ?? 0}</span>
+          <span class="ov-stat-num">${c.no_path_found ?? 0}</span>
           <span class="ov-stat-label">No proven entry path</span>
           <span class="ov-stat-sub">Worth asking your coding agent about</span>
         </div>

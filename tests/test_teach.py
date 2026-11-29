@@ -71,6 +71,23 @@ class TeachTest(unittest.TestCase):
         langs = {c["language"] for c in arch["components"]}
         self.assertEqual(langs, {"python", "javascript"})
 
+    def test_every_count_the_page_reads_is_one_teach_emits(self):
+        # The page's scorecards and pills read `counts` keys; a key teach never emits shows a confident 0.
+        import re
+
+        page = (REPO_ROOT / "src/asbuilt/page/overview.js").read_text(encoding="utf-8")
+
+        def body(start: str, end: str) -> str:
+            return page[page.index(start) : page.index(end)]
+
+        readers = body("function questionPill", "function questionIcon") + body(
+            "export function renderQuestionVisual", "function renderTeacher"
+        )
+        read = set(re.findall(r"\bc\??\.([a-z_]+)", readers))
+        emitted = {key for q in build(REPO_ROOT)["questions"] for key in (q.get("counts") or {})}
+        self.assertTrue(read, "the page reads no counts; the pattern is stale")
+        self.assertEqual(read - emitted, set())
+
     def test_network_failures_distinguishes_caught_with_timeout_from_uncaught_without_timeout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "net-demo")

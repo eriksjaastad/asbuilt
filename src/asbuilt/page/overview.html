@@ -69,7 +69,7 @@
       overflow-x: hidden;
     }
 
-    h1, h2, h3, .ov-kalam {
+    h1, h2, h3 {
       font-family: "Kalam", cursive;
       font-weight: 700;
       line-height: 1.15;
@@ -183,7 +183,7 @@
       overflow-wrap: anywhere;
     }
 
-    .br-pick-btn, .ov-btn-primary {
+    .br-pick-btn {
       appearance: none;
       display: inline-flex;
       align-items: center;
@@ -203,16 +203,16 @@
       transition: transform 120ms ease-out, box-shadow 120ms ease-out, background 120ms ease-out;
     }
 
-    .br-pick-btn:hover, .ov-btn-primary:hover {
+    .br-pick-btn:hover {
       background: var(--accent-dark);
     }
 
-    .br-pick-btn:active, .ov-btn-primary:active {
+    .br-pick-btn:active {
       transform: translate(2px, 3px);
       box-shadow: 1px 1px 0 var(--ink);
     }
 
-    .br-pick-btn:disabled, .ov-btn-primary:disabled {
+    .br-pick-btn:disabled {
       opacity: 0.6;
       cursor: wait;
     }
@@ -1365,10 +1365,10 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .br-pick-btn, .ov-btn-primary, .ov-question, .ov-card, .ov-teacher button, .ov-tab {
+      .br-pick-btn, .ov-question, .ov-card, .ov-teacher button, .ov-tab {
         transition: none;
       }
-      .br-pick-btn:active, .ov-btn-primary:active, .ov-teacher button:active, .ov-card:hover, .ov-question:hover {
+      .br-pick-btn:active, .ov-teacher button:active, .ov-card:hover, .ov-question:hover {
         transform: none;
       }
     }
