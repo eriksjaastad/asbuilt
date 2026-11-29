@@ -208,7 +208,7 @@ export class Parser { static async init() {} setLanguage() {} parse() { return {
               question_id: req.question_id,
               source: "curriculum",
               verdict: "not_checked",
-              coach_reply: "As-Built offline cannot judge free-form wording; compare against AUTH_TOKEN_SECRET.",
+              coach_reply: "Meet Your Code offline cannot judge free-form wording; compare against AUTH_TOKEN_SECRET.",
               named_facts: ["Reads AUTH_TOKEN_SECRET"],
               other_facts: [],
               box_ids: ["auth.py:login_user:4"],

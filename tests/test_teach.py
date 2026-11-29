@@ -209,7 +209,7 @@ class TeachTest(unittest.TestCase):
         for qid in ("secrets", "network_failures", "architecture"):
             summary = questions[qid]["vibe_summary"]
             self.assertIn("could not be read", summary, qid)
-            self.assertIn("As-Built lists what it skipped", summary, qid)
+            self.assertIn("Meet Your Code lists what it skipped", summary, qid)
             self.assertNotIn("problems list", summary, qid)  # the page has no list by that name
             self.assertNotIn("runs locally", summary, qid)
             self.assertNotIn("Every charted function", summary, qid)
@@ -283,3 +283,12 @@ class TeachTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TeachGrammarTest(unittest.TestCase):
+    def test_one_call_reads_in_the_singular(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_files(Path(tmp), {"app.py": "import requests\n\n\ndef fetch():\n    return requests.get('https://example.com')\n"})
+            q = next(q for q in build(Path(tmp))["questions"] if q["id"] == "network_failures")
+        self.assertIn("1 of them is not inside a try block", q["vibe_summary"])
+        self.assertIn("1 call omits a timeout", q["vibe_summary"])

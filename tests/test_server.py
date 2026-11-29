@@ -99,7 +99,7 @@ class HostTest(ServerCase):
     def test_a_request_with_no_host_is_refused_and_gets_nothing_else(self):
         everything = self.raw(b"GET / HTTP/1.0\r\n\r\n")
         self.assertTrue(everything.startswith(b"HTTP/1.0 403"))
-        self.assertNotIn(b"As-Built", everything)
+        self.assertNotIn(b"Meet Your Code", everything)
 
     def test_a_malformed_request_gets_its_400_and_no_handler_error(self):
         with mock.patch.object(self.server, "handle_error") as failed:

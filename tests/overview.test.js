@@ -261,7 +261,7 @@ test("a question opens its answer and lights its boxes, which stay lit while wal
 
   click({ "data-action": "select-question", "data-question": "libraries" });
   html = root.innerHTML;
-  assert.ok(html.includes("No function or class in the code As-Built read is part of this answer."));
+  assert.ok(html.includes("No function or class Meet Your Code read is part of this answer."));
   assert.equal(html.includes("ov-lit"), false);
 });
 
@@ -291,7 +291,7 @@ test("explain and teach-back send the question, style and words, and draw what c
   assert.ok(root.innerHTML.includes("Working on it"));
   await new Promise((r) => setTimeout(r, 0));
   assert.ok(root.innerHTML.includes("Step 1 &lt;b&gt;"));
-  assert.ok(root.innerHTML.includes("Written by As-Built from what it read in your code."));
+  assert.ok(root.innerHTML.includes("Written by Meet Your Code from what it read in your code."));
   click({ "data-action": "teach-back", "data-question": "secrets" });
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(sent, [
@@ -317,7 +317,7 @@ test("offline teach-back never shows a verdict; a model's verdict names who judg
   const model = renderCheck({ source: "model", verdict: "needs_review", what_you_nailed: [], what_to_fix: ["reads <K>"],
                               what_to_add: [], coach_reply: "Close.", what_the_code_does: "x" });
   assert.ok(model.includes("Your AI model judged something wrong or missing."));
-  assert.ok(model.includes("As-Built did not check its wording."));
+  assert.ok(model.includes("its wording was not checked."));
   assert.ok(model.includes("reads &lt;K&gt;"));
   assert.match(renderCheck({ error: "<boom>" }), /Could not check this: &lt;boom&gt;/);
 });
@@ -438,6 +438,9 @@ test("a mode saved under the old asbuilt key is still honoured, and new saves us
     assert.equal(modeStore.get(), "pro");
     modeStore.set("vibe");
     assert.equal(items.get("meet-your-code-mode"), "vibe");
+    assert.equal(modeStore.get(), "vibe");
+    // A choice saved under the new key wins over a stale old one.
+    items.set("asbuilt-mode", "pro");
     assert.equal(modeStore.get(), "vibe");
   } finally {
     if (real) Object.defineProperty(globalThis, "localStorage", real);
@@ -670,7 +673,7 @@ test("what was not read is shown: unparsed files, a JavaScript reader failure, u
   data.js_error = "web: no parseable JavaScript/TypeScript files to chart";
   data.packages_unreadable = ["package.json"];
   const html = renderOverview(data);
-  assert.ok(html.includes("Files asBuilt could not read (1):"));
+  assert.ok(html.includes("Files Meet Your Code could not read (1):"));
   assert.ok(html.includes("broken.py: Python does not accept it"));
   assert.ok(html.includes("JavaScript / TypeScript was not charted:"));
   assert.ok(html.includes("web: no parseable JavaScript/TypeScript files to chart"));
@@ -680,7 +683,7 @@ test("what was not read is shown: unparsed files, a JavaScript reader failure, u
   const diag = renderOverview(data);
   assert.ok(diag.includes("Python: entry points that reach no charted function (1):"));
   assert.ok(diag.includes("python setup.py"));
-  assert.ok(diag.includes("Python: entry points asBuilt could not prove (1):"));
+  assert.ok(diag.includes("Python: entry points Meet Your Code could not prove (1):"));
   const clean = renderHeader({ ...samplePythonData(), skipped: [] });
   assert.equal(/Skipped|could not read|not charted/i.test(clean), false);
 });
@@ -832,7 +835,7 @@ test("asbuilt DIR shows the questions you'll be asked, and one lights its functi
     assert.ok((await page.locator(".ov-answer").innerText()).includes("API_KEY"));
     await page.locator('[data-action="explain"]').click();
     await page.locator(".ov-lesson").waitFor();
-    assert.ok((await page.locator(".ov-lesson").innerText()).includes("Written by As-Built"));
+    assert.ok((await page.locator(".ov-lesson").innerText()).includes("Written by Meet Your Code"));
     await page.locator("#ov-teach-back").fill("main does not read API_KEY at all");
     await page.locator('[data-action="teach-back"]').click();
     const check = page.locator('.ov-check[data-verdict="not_checked"]');

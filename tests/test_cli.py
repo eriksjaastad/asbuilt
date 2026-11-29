@@ -180,7 +180,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(
             text,
-            f"asbuilt: cannot start on 127.0.0.1:{port}: it is in use, perhaps by asbuilt "
+            f"meet-your-code: cannot start on 127.0.0.1:{port}: it is in use, perhaps by meet-your-code "
             "already running. Stop that one, or choose another port with --port N.\n",
         )
 
@@ -234,7 +234,7 @@ class EntryTest(unittest.TestCase):
             reader.join(10)
             run.kill()  # it serves until stopped
             reader.join()
-        self.assertRegex(first[0], r"^asbuilt: drawing .+ at http://127\.0\.0\.1:\d+/$")
+        self.assertRegex(first[0], r"^meet-your-code: drawing .+ at http://127\.0\.0\.1:\d+/$")
 
 
 class NewNameTest(unittest.TestCase):

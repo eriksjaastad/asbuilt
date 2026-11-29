@@ -458,7 +458,7 @@ class OverviewServerTest(unittest.TestCase):
             with contextlib.redirect_stderr(err):
                 code = cli.main([str(empty), "--port", "0"])
             self.assertEqual(code, 2)
-            self.assertIn("asbuilt:", err.getvalue())
+            self.assertIn("meet-your-code:", err.getvalue())
 
 
 class TeacherEndpointTest(unittest.TestCase):

@@ -30,7 +30,7 @@ class RepoError extends Error {}
 
 async function getJson(fetchFn, url) {
   const res = await fetchFn(url, { headers: { Accept: "application/vnd.github+json" } });
-  if (res.status === 404) throw new RepoError("As-Built can only read public repositories, and GitHub says this one is private or does not exist.");
+  if (res.status === 404) throw new RepoError("Meet Your Code can only read public repositories, and GitHub says this one is private or does not exist.");
   // Only a spent quota is "used up": GitHub also answers 403 for other refusals.
   if ((res.status === 403 || res.status === 429) && res.headers.get("X-RateLimit-Remaining") === "0") {
     const reset = Number(res.headers.get("X-RateLimit-Reset"));
@@ -131,7 +131,7 @@ export function mountRepoApp(doc = document, client = null, fetchFn = fetch, loc
       const collected = await fetchRepo(repo, { fetchFn });
       if (runId !== activeRun) return;
       if (!collected.files.length) {
-        root.innerHTML = `<div class="ov-error" role="alert">${esc(repo)} has no Python, JavaScript or TypeScript files As-Built could read.</div>`;
+        root.innerHTML = `<div class="ov-error" role="alert">${esc(repo)} has no Python, JavaScript or TypeScript files Meet Your Code could read.</div>`;
         return;
       }
       const { overview, teach } = await client.chart(collected);

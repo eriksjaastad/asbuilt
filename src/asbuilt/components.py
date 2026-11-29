@@ -47,7 +47,7 @@ APPS = {("fastapi", "FastAPI"), ("fastapi", "APIRouter"), ("flask", "Flask"), ("
 VERBS = {"get", "post", "put", "patch", "delete", "route", "api_route", "websocket"}
 HOOKS = {"exception_handler", "middleware", "on_event", "errorhandler", "before_request", "after_request"}
 INCLUDE = {"include_router", "register_blueprint"}
-NO_PATH = "no path from an entry point found by asBuilt"
+NO_PATH = "no path from an entry point found by Meet Your Code"
 # A component is named after its way in that comes first here: a console script, a run file, a
 # top-level click group, a web app, then a click subgroup.
 SCRIPT, RUN, CLICK_TOP, WEB_APP, CLICK_SUB = range(5)

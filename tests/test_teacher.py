@@ -329,3 +329,12 @@ class TeacherTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TeacherNameTest(unittest.TestCase):
+    def test_the_live_model_is_told_the_product_is_meet_your_code(self):
+        # A live model repeats the name it is given, so the prompts carry the new name only (D-029).
+        for prompt in (teacher.EXPLAIN_PROMPT, teacher.TEACH_BACK_PROMPT):
+            self.assertIn("Meet Your Code", prompt)
+            self.assertNotIn("As-Built", prompt)
+            self.assertNotIn("asBuilt", prompt)
