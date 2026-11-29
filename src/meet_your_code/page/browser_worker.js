@@ -1,4 +1,4 @@
-// Web Worker that boots local Pyodide + web-tree-sitter WASM from `./runtime/`, mounts As-Built's
+// Web Worker that boots local Pyodide + web-tree-sitter WASM from `./runtime/`, mounts Meet Your Code's
 // Python modules from `./meet_your_code_src.json`, and charts user-picked files entirely in memory.
 
 const BOOT_PYTHON = `
@@ -154,7 +154,7 @@ _TOO_BIG = set()
 
 def _browser_js_file(name, data):
     # A browser tab has far less memory than the command line. One huge file must not sink the
-    # whole chart: it is left out and named, like any file As-Built could not read.
+    # whole chart: it is left out and named, like any file Meet Your Code could not read.
     try:
         return _ORIG_JS_FILE(name, data)
     except (MemoryError, RecursionError):
@@ -374,7 +374,7 @@ globalThis.onmessage = async (event) => {
         ensureDir(pyodide.FS, `${runDir}/${skipped}`);
       }
       // An empty .git marks the project as a git repo without reading it: git cannot run here, so
-      // As-Built says the history could not be read rather than that there is none.
+      // Meet Your Code says the history could not be read rather than that there is none.
       if (project.hasGit) ensureDir(pyodide.FS, `${runDir}/.git`);
       for (const file of project.files || []) {
         const full = `${runDir}/${file.path}`;

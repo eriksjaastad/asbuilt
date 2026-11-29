@@ -127,8 +127,7 @@ class PlainTest(unittest.TestCase):
         self.assertEqual(
             got["ask()"],
             [
-                "If ask is given something to call, it returns whatever that returns and does not read ASBUILT_MODEL.",
-                "Otherwise it calls ClaudeCLI when ASBUILT_MODEL is claude, OpenRouter when it is 1, and Mock otherwise.",
+                "If ask is given something to call, it returns whatever that returns.",
             ],
         )
         self.assertEqual(got["stopped()"], ["stopped returns an error."])

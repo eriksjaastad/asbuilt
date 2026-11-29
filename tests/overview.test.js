@@ -802,7 +802,8 @@ test("meet-your-code DIR shows the questions you'll be asked, and one lights its
   const dir = mkdtempSync(join(tmpdir(), "myc-questions-"));
   writeFileSync(join(dir, "run.py"), 'import os\n\ndef main():\n    return os.environ.get("API_KEY")\n\nif __name__ == "__main__":\n    main()\n');
   const offline = { ...process.env };
-  delete offline.ASBUILT_MODEL; // the default: no model is ever called
+  delete offline.MEET_YOUR_CODE_MODEL; // the default: no model is ever called
+  delete offline.ASBUILT_MODEL;
   const run = spawn("uv", ["run", "-q", "meet-your-code", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal, env: offline });
   let err = "";
   run.stderr.on("data", (part) => (err += part));

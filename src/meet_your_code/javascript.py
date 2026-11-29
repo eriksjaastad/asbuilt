@@ -2989,7 +2989,9 @@ def find_components(
 def main(argv=None):
     """Exit 0 with the JS/TS plan written to OUT, or exit 2 with one error line and OUT untouched."""
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        prog="python -m meet_your_code.javascript",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("path", type=Path)
     parser.add_argument("out", type=Path)

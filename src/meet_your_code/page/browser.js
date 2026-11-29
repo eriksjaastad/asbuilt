@@ -1,4 +1,4 @@
-// Browser-only entry point for As-Built: reads a locally picked folder inside the tab, skips
+// Browser-only entry point for Meet Your Code: reads a locally picked folder inside the tab, skips
 // dependency/test/hidden trees before reading bytes, sends only in-memory bytes to the local
 // Web Worker, and mounts overview.js's interactive component and teaching view.
 

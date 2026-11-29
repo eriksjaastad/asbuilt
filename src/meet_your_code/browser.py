@@ -187,6 +187,8 @@ def write_app_files(out_dir: Path) -> None:
         output.write_atomic(target / asset, src.read_bytes())
     src_bytes = (json.dumps(bundle_python_sources(), ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
     output.write_atomic(target / "meet_your_code_src.json", src_bytes)
+    # A folder built before the rename (D-029) holds the old bundle; nothing loads it any more.
+    (target / "asbuilt_src.json").unlink(missing_ok=True)  # governance: allow-delete DS001: removes only the pre-rename bundle this same builder wrote into its own output folder
 
 
 def _fetch_url(url: str) -> bytes:
@@ -245,7 +247,7 @@ def build(out_dir: Path, runtime_dir: Path | None = None) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point: build the static browser-only As-Built site into `OUT_DIR`."""
+    """CLI entry point: build the static browser-only Meet Your Code site into `OUT_DIR`."""
     parser = argparse.ArgumentParser(
         prog="python -m meet_your_code.browser",
         description="Build a static, zero-upload browser-only Meet Your Code site into OUT_DIR.",

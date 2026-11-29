@@ -40,7 +40,7 @@ class NotesTest(unittest.TestCase):
         self.assertEqual(noted["model"], [{"label": "tricky part", "text": "the name hides the call"}])
         self.assertEqual(noted["proven"], SENTENCE)
         self.assertNotIn("model", other)
-        with mock.patch.dict(os.environ, {"ASBUILT_MODEL": ""}):
+        with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": ""}):
             self.assertNotIn("model", annotate(plan, "plan.json")["children"][0]["children"][0]["meet_your_code"])
         before = json.dumps(plan)
         bad = (
@@ -58,7 +58,7 @@ class NotesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp, "plan.json"), Path(tmp, "out.json")
             src.write_text(json.dumps(chart()))
-            quiet = mock.patch.dict(os.environ, {"ASBUILT_MODEL": ""})
+            quiet = mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": ""})
             with quiet:
                 self.assertEqual(main([str(src), str(out)]), 0)
             kept = out.read_text()
@@ -82,7 +82,7 @@ class NotesTest(unittest.TestCase):
             paid = [{"label": "tricky part", "text": "paid for"}]
             plan["children"][0]["children"][0]["meet_your_code"]["model"] = paid
             src.write_text(json.dumps(plan))
-            with mock.patch.dict(os.environ, {"ASBUILT_MODEL": ""}):
+            with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": ""}):
                 self.assertEqual(main([str(src), str(src)]), 0)
             kept = json.loads(src.read_text())["children"][0]["children"][0]["meet_your_code"]["model"]
             self.assertEqual(kept, paid)
@@ -95,7 +95,7 @@ class NotesTest(unittest.TestCase):
             def missing(command=("claude",), timeout=300):
                 return ClaudeCLI(("/no/such/claude",), timeout)
 
-            with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "claude"}, clear=False):
+            with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": "claude"}, clear=False):
                 os.environ.pop("OPENROUTER_API_KEY", None)
                 with mock.patch("meet_your_code.connections.ClaudeCLI", missing):
                     with contextlib.redirect_stderr(io.StringIO()) as err:

@@ -96,7 +96,7 @@ export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW } 
   await Promise.all(Array.from({ length: PARALLEL }, worker));
   files.sort((a, b) => (a.path < b.path ? -1 : 1));
 
-  // A GitHub repository always has history, but As-Built can't read it here: say so, never "none".
+  // A GitHub repository always has history, but Meet Your Code can't read it here: say so, never "none".
   return { folderName: safeFolderName(repo.split("/")[1]), files, skippedDirs: [...skippedDirs].sort(), unreadFiles: unreadFiles.sort(), hasGit: true };
 }
 

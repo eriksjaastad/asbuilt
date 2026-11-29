@@ -126,19 +126,19 @@ class SecurityTest(unittest.TestCase):
         for node in todo:
             todo += node.get("children", [])
             label = (node.get("labels") or [{}])[0].get("text")
-            if label in ("OpenRouter", "_open()", "ClaudeCLI", "ask()", "write_atomic()"):
+            if label in ("OpenRouter", "_open()", "ClaudeCLI", "ask()", "opted_in()", "write_atomic()"):
                 found[label] = (node.get("meet_your_code") or {}).get("security") or []
 
         def kinds(label):
             return [note["fact"]["kind"] for note in found[label]]
 
         self.assertEqual(kinds("write_atomic()"), [])
-        self.assertEqual(kinds("ask()"), ["env"])
-        ask = found["ask()"][0]
-        self.assertEqual(ask["fact"]["name"], "ASBUILT_MODEL")
-        self.assertIn("os.environ.get(OPT_IN)", ask["plain"])
-        self.assertNotIn("outside", ask["plain"] + ask["expert"])
-        self.assertNotIn("sends", ask["plain"] + ask["expert"])
+        self.assertEqual(kinds("ask()"), [])  # the choice is read in opted_in()
+        self.assertEqual(kinds("opted_in()"), ["env", "env"])
+        self.assertEqual([n["fact"]["name"] for n in found["opted_in()"]], ["MEET_YOUR_CODE_MODEL", "ASBUILT_MODEL"])
+        for note in found["opted_in()"]:
+            self.assertNotIn("outside", note["plain"] + note["expert"])
+            self.assertNotIn("sends", note["plain"] + note["expert"])
 
         env = next(note for note in found["OpenRouter"] if note["fact"]["kind"] == "env")
         self.assertEqual(env["fact"]["name"], "OPENROUTER_API_KEY")
@@ -276,7 +276,7 @@ class SecurityTest(unittest.TestCase):
                 return json.dumps({"notes": [forged]})
             return '{"notes": []}'
 
-        with mock.patch.dict(os.environ, {"ASBUILT_MODEL": "1"}), mock.patch.object(OpenRouter, "__call__", side_effect=AssertionError("called")):
+        with mock.patch.dict(os.environ, {"MEET_YOUR_CODE_MODEL": "1"}), mock.patch.object(OpenRouter, "__call__", side_effect=AssertionError("called")):
             out = annotate(plan, "plan.json", reply)
         kept = out["children"][0]["children"][0]["meet_your_code"]["security"][0]
         self.assertEqual(kept["plain"], note["plain"])

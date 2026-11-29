@@ -227,13 +227,13 @@ class MarkTest(unittest.TestCase):
             todo += node.get("children", [])
             label = (node.get("labels") or [{}])[0].get("text")
             badges = (node.get("meet_your_code") or {}).get("badges")
-            if label in ("OpenRouter", "ClaudeCLI", "ask()", "write_atomic()"):
+            if label in ("OpenRouter", "ClaudeCLI", "ask()", "opted_in()", "write_atomic()"):
                 found[label] = badges or []
         self.assertIn("calls out", found["OpenRouter"])
         self.assertIn("env", found["OpenRouter"])
         self.assertIn("calls out", found["ClaudeCLI"])
         self.assertIn("env", found["ClaudeCLI"])
-        self.assertIn("env", found["ask()"])
+        self.assertIn("env", found["opted_in()"])  # ask() reads the model choice through opted_in()
         self.assertNotIn("calls out", found["ask()"])
         self.assertIn("writes", found["write_atomic()"])
 

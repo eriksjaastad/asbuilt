@@ -1,7 +1,7 @@
 // The browser page with the REAL runtime (Pyodide + web-tree-sitter), not stubs: it must chart a
 // project exactly as the command line does (D-002), with Wi-Fi off and no request leaving the tab.
 //
-// The runtime is about 16 MB, so this test needs it on disk: set ASBUILT_BROWSER_RUNTIME to a folder
+// The runtime is about 16 MB, so this test needs it on disk: set MEET_YOUR_CODE_BROWSER_RUNTIME to a folder
 // holding the files `python -m meet_your_code.browser` downloads (for example dist/browser-site/runtime).
 // Without it the test is skipped and says so; a skip is not a pass.
 
@@ -15,7 +15,8 @@ import test from "node:test";
 import { chromium } from "playwright-core";
 import { READY } from "../src/meet_your_code/page/browser.js";
 
-const RUNTIME = process.env.ASBUILT_BROWSER_RUNTIME;
+// ASBUILT_BROWSER_RUNTIME is the name before the rename (D-029), still read when the new one is unset.
+const RUNTIME = process.env.MEET_YOUR_CODE_BROWSER_RUNTIME ?? process.env.ASBUILT_BROWSER_RUNTIME;
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -83,7 +84,7 @@ function comparable({ overview, teach }) {
   return { overview: o, teach: t };
 }
 
-test("browser page with the real runtime charts exactly what the command line charts, offline", { skip: RUNTIME ? false : "set ASBUILT_BROWSER_RUNTIME to the runtime folder to run this test", timeout: 300_000 }, async () => {
+test("browser page with the real runtime charts exactly what the command line charts, offline", { skip: RUNTIME ? false : "set MEET_YOUR_CODE_BROWSER_RUNTIME to the runtime folder to run this test", timeout: 300_000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), "myc-runtime-"));
   const site = join(root, "site");
   const project = join(root, "demo");
