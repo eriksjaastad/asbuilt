@@ -1,4 +1,4 @@
-// The page as a person sees it, in a real browser: the asbuilt command serves a plan, a save redraws it, a broken
+// The page as a person sees it, in a real browser: the meet-your-code command serves a plan, a save redraws it, a broken
 // save shows the error over the last good chart, dimmed, and fixing the file brings the chart back.
 // Only this test runs main.js, EventSource and the DOM; the others test the page's modules as functions.
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ const plan = (ids) => JSON.stringify({
   edges: [{ id: "e1", sources: [ids[0]], targets: [ids[1]] }],
 });
 
-// Resolves with the page address once asbuilt prints it; rejects if asbuilt exits first.
+// Resolves with the page address once meet-your-code prints it; rejects if it exits first.
 // The test's signal kills it at the test's deadline: a timed-out test is marked failed but keeps running.
 function serve(file, signal) {
   const run = spawn("uv", ["run", "-q", "meet-your-code", file, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal });
@@ -27,14 +27,14 @@ function serve(file, signal) {
       if (found) resolve(found[0]);
     });
     run.stderr.on("data", (part) => (err += part));
-    run.on("exit", (code) => reject(new Error(`asbuilt exited ${code} before printing its address: ${err}`)));
+    run.on("exit", (code) => reject(new Error(`meet-your-code exited ${code} before printing its address: ${err}`)));
     run.on("error", reject);
   });
   return { run, address };
 }
 
 test("a parsed TypeScript import and call draw, and clicking the function opens its source", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-typescript-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-typescript-"));
   const file = join(dir, "plan.json");
   writeFileSync(join(dir, "read.ts"), "export function read() { return 7; }\n");
   writeFileSync(join(dir, "app.ts"), "import {read} from './read';\nexport function run() { return read(); }\n");
@@ -69,7 +69,7 @@ test("a parsed TypeScript import and call draw, and clicking the function opens 
 // At the timeout the server is killed, so a server that never prints its address fails the run; Playwright's waits
 // end on their own timeouts. finally stops the server and the browser whatever fails.
 test("a save redraws the page, a broken save keeps the last good chart dimmed, and a fix brings it back", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   writeFileSync(file, plan(["read", "draw"]));
   const { run, address } = serve(file, t.signal);
@@ -104,7 +104,7 @@ test("a save redraws the page, a broken save keeps the last good chart dimmed, a
 });
 
 test("no chart scrolls sideways: not a wide plan on a laptop, and not a box too wide to fold in a small window", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   writeFileSync(file, plan(Array.from({ length: 14 }, (_, i) => `box${i}`)));
   const { run, address } = serve(file, t.signal);
@@ -129,7 +129,7 @@ test("no chart scrolls sideways: not a wide plan on a laptop, and not a box too 
 });
 
 test("a box between two boxes of a group is drawn beside the group: below the first, above the second, outside the group", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   writeFileSync(file, JSON.stringify({
     id: "root",
@@ -163,7 +163,7 @@ test("a box between two boxes of a group is drawn beside the group: below the fi
 });
 
 test("clicking a function opens its code beside the chart, which stays put, with no sideways scroll", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const sentence = "This function calls one other function and returns whatever that returns.";
   const child = (id, text, proven) => ({ id, labels: [{ text: `${id}()` }], meet_your_code: { text, ...(proven ? { proven } : {}) } });
@@ -202,7 +202,7 @@ test("clicking a function opens its code beside the chart, which stays put, with
 });
 
 test("choosing a box hides what its arrows cannot reach, and whole chart brings it back", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const run = { id: "run", labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
   writeFileSync(file, JSON.stringify({
@@ -234,7 +234,7 @@ test("choosing a box hides what its arrows cannot reach, and whole chart brings 
 });
 
 test("a file box offers its pipeline with no code, and choosing it keeps what that file reaches", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   writeFileSync(file, JSON.stringify({
     id: "app",
@@ -263,7 +263,7 @@ test("a file box offers its pipeline with no code, and choosing it keeps what th
 });
 
 test("a save that drops the focused box returns the whole chart and hides whole chart", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const run = { id: "run", labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
   writeFileSync(file, JSON.stringify({
@@ -296,7 +296,7 @@ test("a save that drops the focused box returns the whole chart and hides whole 
 });
 
 test("a save that only moves the focused box's line keeps the filter on", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const plan = (line) => {
     const run = { id: `a.py:run:${line}`, labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
@@ -333,7 +333,7 @@ test("a save that only moves the focused box's line keeps the filter on", { time
 });
 
 test("closing the code while a filter is on leaves whole chart visible", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const run = { id: "run", labels: [{ text: "run()" }], meet_your_code: { text: "def run():\n    pass\n" } };
   writeFileSync(file, JSON.stringify({
@@ -366,7 +366,7 @@ test("closing the code while a filter is on leaves whole chart visible", { timeo
 });
 
 test("choosing marks keeps those boxes and the arrows between them, and all brings the chart back", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const badge = (id, badges) => ({ id, labels: [{ text: `${id}()` }], meet_your_code: { badges } });
   writeFileSync(file, JSON.stringify({
@@ -449,7 +449,7 @@ test("choosing marks keeps those boxes and the arrows between them, and all brin
 });
 
 test("a mark no box carries is a plain empty chart, not an error over the old one", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const plan = {
     id: "app",
@@ -499,7 +499,7 @@ test("a mark no box carries is a plain empty chart, not an error over the old on
 });
 
 test("a bad plan still shows the error while an empty mark is on", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   writeFileSync(file, JSON.stringify({
     id: "app",
@@ -528,7 +528,7 @@ test("a bad plan still shows the error while an empty mark is on", { timeout: 60
 });
 
 test("a dropped server still says the connection was lost while an empty mark is on", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   writeFileSync(file, JSON.stringify({
     id: "app",
@@ -557,7 +557,7 @@ test("a dropped server still says the connection was lost while an empty mark is
 });
 
 test("opening a box shows the everyday note and both security sentences", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-page-"));
+  const dir = mkdtempSync(join(tmpdir(), "myc-page-"));
   const file = join(dir, "plan.json");
   const note = "OpenRouter sends a prompt to openrouter.ai over the internet.";
   const plain = "This reads OPENROUTER_API_KEY from the environment: os.environ.get(KEY_NAME).";

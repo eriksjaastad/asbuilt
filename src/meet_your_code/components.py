@@ -17,7 +17,7 @@ what a file's module-level code calls once a component reaches anything in that 
 loading the file runs that code. A function or class reached from exactly one component is in
 that component. One reached from two or more is in a shared box, one per file, named by the file;
 each member lists the components that reach it. One no component reaches is listed as having no path
-from an entry point that asBuilt found, which does not mean it is never run: a call through a
+from an entry point that Meet Your Code found, which does not mean it is never run: a call through a
 variable, an argument or `or` is not followed. Each is in exactly one box. An arrow between
 boxes lists the calls, each with the annotations the called function declares, if any; they
 are its declared signature, not proof of what is passed. Argparse

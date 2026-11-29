@@ -130,21 +130,3 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(plan.parse_snapshot(b'{"id": "r"}', "p"), {"id": "r"})
         with self.assertRaisesRegex(PlanError, "^plan.json was not found.$"):
             plan.parse_snapshot("plan.json was not found.", "plan.json")
-
-
-class OldKeyTest(unittest.TestCase):
-    """A plan saved before the Meet Your Code rename reads as if saved after it (D-029)."""
-
-    def test_the_old_key_is_read_as_the_new_one(self):
-        from meet_your_code.plan import KEY, parse
-
-        old = b'{"id": "asbuilt:built", "children": [{"id": "a", "asbuilt": {"mark": "added", "why": ""}}]}'
-        box = parse(old, "old.json")["children"][0]
-        self.assertEqual(box[KEY], {"mark": "added", "why": ""})
-        self.assertNotIn("asbuilt", box)
-
-    def test_a_plan_with_both_keys_keeps_the_new_one(self):
-        from meet_your_code.plan import KEY, parse
-
-        both = b'{"id": "a", "asbuilt": {"mark": "dropped"}, "meet_your_code": {"mark": "added"}}'
-        self.assertEqual(parse(both, "both.json")[KEY], {"mark": "added"})

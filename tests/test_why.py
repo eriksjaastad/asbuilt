@@ -36,7 +36,7 @@ class WhyTest(unittest.TestCase):
         self.assertEqual(parsed[1]["refs"], ["#6", "#8200"])
         self.assertIn("tree-sitter parsing", parsed[1]["summary"])
 
-    def test_asbuilt_repo_recovers_git_commits_and_optional_local_decisions(self):
+    def test_own_repo_recovers_git_commits_and_optional_local_decisions(self):
         result = build(
             REPO_ROOT,
             file_ids=["README.md", "src/meet_your_code/overview.py", "src/meet_your_code/security.py"],

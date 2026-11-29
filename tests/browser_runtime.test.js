@@ -84,7 +84,7 @@ function comparable({ overview, teach }) {
 }
 
 test("browser page with the real runtime charts exactly what the command line charts, offline", { skip: RUNTIME ? false : "set ASBUILT_BROWSER_RUNTIME to the runtime folder to run this test", timeout: 300_000 }, async () => {
-  const root = mkdtempSync(join(tmpdir(), "asbuilt-runtime-"));
+  const root = mkdtempSync(join(tmpdir(), "myc-runtime-"));
   const site = join(root, "site");
   const project = join(root, "demo");
   sampleProject(project);

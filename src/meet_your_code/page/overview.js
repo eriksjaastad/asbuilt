@@ -1,4 +1,4 @@
-// Project overview and visual teaching page for asBuilt: draws each language's components,
+// Project overview and visual teaching page for Meet Your Code: draws each language's components,
 // answers the five predictable technical questions on a chalkboard with dual-coded visual
 // diagrams (D-002, D-028), and supports interactive explanations and Feynman teach-back.
 
@@ -549,17 +549,14 @@ export const MODES = [
   ["pro", "Pro"],
 ];
 
-// The saved Vibe/Pro choice. The key before the Meet Your Code rename is still read (D-029).
+// The saved Vibe/Pro choice.
 const MODE_KEY = "meet-your-code-mode";
-const OLD_MODE_KEY = "asbuilt-mode";
 
 // The remembered mode: a per-viewer convenience, so a blocked or empty storage just means "vibe".
 export const modeStore = {
   get() {
     try {
-      const store = globalThis.localStorage;
-      const saved = store?.getItem(MODE_KEY) ?? store?.getItem(OLD_MODE_KEY);
-      return saved === "pro" ? "pro" : "vibe";
+      return globalThis.localStorage?.getItem(MODE_KEY) === "pro" ? "pro" : "vibe";
     } catch {
       return "vibe";
     }

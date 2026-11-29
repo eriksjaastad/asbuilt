@@ -80,7 +80,7 @@ export function markCounts(plan) {
 }
 
 // What each mark means in everyday words, as the end of "a function whose own code ...". A marked
-// box really does it, so these phrases are only ever used for what asBuilt found.
+// box really does it, so these phrases are only ever used for what Meet Your Code found.
 export const SAYS = {
   env: "uses environment settings",
   input: "asks a person to type",
@@ -91,7 +91,7 @@ export const SAYS = {
 
 const what = (kinds) => names(kinds).map((kind) => SAYS[kind]).join(" or ");
 
-// A negative is only ever what asBuilt found: it says where it looks and, from `looks` (marks.py's
+// A negative is only ever what Meet Your Code found: it says where it looks and, from `looks` (marks.py's
 // LOOKS_FOR, sent with the plan), what for. Without that list it names nothing it looks for.
 export function looked(kinds, looks) {
   const lists = names(kinds).map((kind) => looks?.[kind]);

@@ -1,4 +1,4 @@
-// The overview page's modules as functions, then once in a real browser against `asbuilt DIR`.
+// The overview page's modules as functions, then once in a real browser against `meet-your-code DIR`.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -429,19 +429,15 @@ test("the Vibe/Pro switch changes the answer and default style, and the choice i
   assert.equal(saved, "vibe");
 });
 
-test("a mode saved under the old asbuilt key is still honoured, and new saves use the new key", () => {
+test("the mode is saved under the meet-your-code key", () => {
   const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const items = new Map([["asbuilt-mode", "pro"]]);
+  const items = new Map();
   const fake = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)) };
   try {
     Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => fake });
+    modeStore.set("pro");
+    assert.deepEqual([...items], [["meet-your-code-mode", "pro"]]);
     assert.equal(modeStore.get(), "pro");
-    modeStore.set("vibe");
-    assert.equal(items.get("meet-your-code-mode"), "vibe");
-    assert.equal(modeStore.get(), "vibe");
-    // A choice saved under the new key wins over a stale old one.
-    items.set("asbuilt-mode", "pro");
-    assert.equal(modeStore.get(), "vibe");
   } finally {
     if (real) Object.defineProperty(globalThis, "localStorage", real);
     else delete globalThis.localStorage;
@@ -710,10 +706,10 @@ test("the packages panel says what it lists, links each package, and tags its se
   assert.equal(/undefined|null|pkg-summary/.test(bare), false, "a package with no summary shows none");
 });
 
-// The whole path a person takes: `asbuilt DIR` prints an address, the page opens on the components,
+// The whole path a person takes: `meet-your-code DIR` prints an address, the page opens on the components,
 // and a click goes component -> file -> function. Headless; no window opens.
-test("asbuilt DIR serves the overview, and a click walks component, file, function", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-overview-"));
+test("meet-your-code DIR serves the overview, and a click walks component, file, function", { timeout: 60_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "myc-overview-"));
   mkdirSync(join(dir, "pkg"));
   writeFileSync(join(dir, "pkg", "__init__.py"), "");
   writeFileSync(join(dir, "pkg", "util.py"), "def helper():\n    return 1\n");
@@ -729,7 +725,7 @@ test("asbuilt DIR serves the overview, and a click walks component, file, functi
       const found = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (found) resolve(found[0]);
     });
-    run.on("exit", (code) => reject(new Error(`asbuilt exited ${code} before printing its address: ${err}`)));
+    run.on("exit", (code) => reject(new Error(`meet-your-code exited ${code} before printing its address: ${err}`)));
     run.on("error", reject);
   });
   address.catch(() => {});
@@ -756,8 +752,8 @@ test("asbuilt DIR serves the overview, and a click walks component, file, functi
 
 // A React project: the mounted App is the way in, and a component nothing renders sits under no path
 // found, never as a way in. Headless; no window opens.
-test("asbuilt DIR on a React project lists an unrendered component under no path found", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-react-"));
+test("meet-your-code DIR on a React project lists an unrendered component under no path found", { timeout: 60_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "myc-react-"));
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, "package.json"), '{"name":"demo"}');
   writeFileSync(join(dir, "src", "Experience.tsx"), "export function Experience() { return <section/>; }\n");
@@ -773,7 +769,7 @@ test("asbuilt DIR on a React project lists an unrendered component under no path
       const found = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (found) resolve(found[0]);
     });
-    run.on("exit", (code) => reject(new Error(`asbuilt exited ${code} before printing its address: ${err}`)));
+    run.on("exit", (code) => reject(new Error(`meet-your-code exited ${code} before printing its address: ${err}`)));
     run.on("error", reject);
   });
   address.catch(() => {});
@@ -802,8 +798,8 @@ test("asbuilt DIR on a React project lists an unrendered component under no path
 
 // The questions panel in a real browser: a question opens and lights the function it points at.
 // Headless; no window opens.
-test("asbuilt DIR shows the questions you'll be asked, and one lights its function", { timeout: 60_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "asbuilt-questions-"));
+test("meet-your-code DIR shows the questions you'll be asked, and one lights its function", { timeout: 60_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "myc-questions-"));
   writeFileSync(join(dir, "run.py"), 'import os\n\ndef main():\n    return os.environ.get("API_KEY")\n\nif __name__ == "__main__":\n    main()\n');
   const offline = { ...process.env };
   delete offline.ASBUILT_MODEL; // the default: no model is ever called
@@ -817,7 +813,7 @@ test("asbuilt DIR shows the questions you'll be asked, and one lights its functi
       const found = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (found) resolve(found[0]);
     });
-    run.on("exit", (code) => reject(new Error(`asbuilt exited ${code} before printing its address: ${err}`)));
+    run.on("exit", (code) => reject(new Error(`meet-your-code exited ${code} before printing its address: ${err}`)));
     run.on("error", reject);
   });
   address.catch(() => {});
