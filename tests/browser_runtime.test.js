@@ -50,6 +50,8 @@ function sampleProject(root) {
   );
   write(root, "demo/vendor/__init__.py", "");
   write(root, "demo/vendor/helpers.py", "def tidy(text):\n    return text.strip()\n");
+  // A second way in that shares the helper, so two components can be paired (#9296).
+  write(root, "demo/tool.py", 'from demo.vendor.helpers import tidy\n\n\ndef main():\n    return tidy(" x ")\n\n\nif __name__ == "__main__":\n    main()\n');
   write(root, "package.json", '{"name": "web", "dependencies": {"react": "^18"}}\n');
   // Non-ASCII before and inside the code: byte columns must match the command line's.
   write(
@@ -146,6 +148,21 @@ test("browser page with the real runtime charts exactly what the command line ch
     const history = charted.teach.why.vibe_summary;
     assert.match(history, /could not read this project's git history/);
     assert.doesNotMatch(history, /No DECISIONS\.md file or git commit history was found/);
+
+    // #9296: the worker builds a pair's lesson as the command line's teacher endpoint does.
+    const comps = charted.teach.lessons.filter((l) => l.kind === "component" && l.language === "python").map((l) => l.name);
+    assert.ok(comps.length >= 2, `the sample has two Python components to pair: ${comps}`);
+    const pairId = `pair:python:${comps[0]}|${comps[1]}`;
+    await context.setOffline(false);
+    const paired = await page.evaluate(async (qid) => {
+      const m = await import("./browser.js");
+      const client = m.createWorkerClient();
+      await client.chart(await m.collectProjectFiles(document.getElementById("folder-input").files));
+      return client.askTeacher({ action: "pair", question_id: qid });
+    }, pairId);
+    assert.equal(paired.id, pairId, JSON.stringify(paired).slice(0, 300));
+    assert.equal(paired.kind, "pair");
+    assert.equal(paired.meet, "demo/vendor/helpers.py");
 
     // A file too big for a browser tab is left out and named; the rest still charts. (1.3 MB of
     // minified code crashed the tab before the 512 KB limit.)

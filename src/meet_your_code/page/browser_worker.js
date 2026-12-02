@@ -206,6 +206,8 @@ def _run_teacher(body_json):
                 follow_up=data.get("follow_up"),
                 avoid=data.get("avoid"),
             )
+        elif action == "pair":
+            res = _teach_mod.pair_lesson(_LATEST_TEACH, str(qid))
         else:
             res = {"error": f"unknown action {action!r}"}
     except Exception as exc:

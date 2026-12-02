@@ -493,6 +493,42 @@ class TeacherEndpointTest(unittest.TestCase):
         self.assertEqual(post({**json_type, "Origin": "null"}), 403)
         self.assertEqual(post({}), 403)
 
+    def test_the_teacher_builds_a_pair_lesson_and_refuses_a_pair_it_does_not_know(self):
+        """#9296: the page asks for how two components work together; the answer is parsed, never a model's."""
+        files = {
+            "store.py": "def save(path):\n    return path\n",
+            "shop.py": 'from store import save\n\ndef main():\n    return save("a")\n\nif __name__ == "__main__":\n    main()\n',
+            "worker.py": 'from store import save\n\ndef run():\n    return save("b")\n\nif __name__ == "__main__":\n    run()\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                Path(tmp, name).write_text(text, encoding="utf-8")
+            payload = build(Path(tmp))
+        self.enterContext(mock.patch.dict("os.environ"))
+        os.environ.pop("MEET_YOUR_CODE_MODEL", None)
+        try:
+            server = OverviewServer(0, payload)
+        except PermissionError:
+            self.skipTest("sandbox blocks loopback sockets")
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def post(qid):
+            conn = http.client.HTTPConnection(*server.server_address, timeout=5)
+            self.addCleanup(conn.close)
+            body = json.dumps({"action": "pair", "question_id": qid})
+            conn.request("POST", "/teacher", body=body, headers={"Content-Type": "application/json"})
+            res = conn.getresponse()
+            return res.status, json.loads(res.read())
+
+        status, said = post("pair:python:shop|worker")
+        self.assertEqual((status, said["meet"]), (200, "store.py"))
+        self.assertEqual([s["part"] for s in said["sides"]], ["shop", "worker"])
+        status, said = post("pair:python:shop|nobody")
+        self.assertEqual(status, 400)
+        self.assertIn("unknown pair", said["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

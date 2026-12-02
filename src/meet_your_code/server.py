@@ -102,6 +102,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     connection=self.server.teacher_connection,
                     avoid=data.get("avoid"),
                 )
+            elif action == "pair":  # how two components work together (#9296): parsed, never a model
+                result = teach.pair_lesson(self.server.teach_packet, str(question_id))
             else:
                 return self._write_json(400, {"error": f"unknown action {action!r}"})
         except (PlanError, ConnectionFailed) as exc:
