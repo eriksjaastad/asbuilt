@@ -330,16 +330,21 @@ test("explain cycles five angles with one button and teach-back sends the user's
 
 test("offline teach-back never shows a verdict; a model's verdict names who judged it", () => {
   const at = (text, where) => ({ text, where });
-  // Even a result that (wrongly) carries `right` items offline never shows them as right.
+  // Even a result that (wrongly) carries `right` or `wrong` items offline never shows them as judged.
   const offline = renderCheck({ verdict: "not_checked", what_the_code_does: "x", right: [at("R", "line 1 of r.py")],
-                                named: [at("F", "line 2 of f.py")], wrong: [at("W", "line 3 of w.py")], missed: [at("G", "line 4 of g.py")] });
+                                named: [at("F", "line 2 of f.py")], wrong: [at("W", "line 3 of w.py")],
+                                missed: [at("G", "line 4 of g.py")], not_found: [at("You wrote X_KEY, but …", "")] });
   assert.match(offline, /can't tell whether your explanation is right/);
-  assert.doesNotMatch(offline, /got these right|judged|correct|Spot on|>R</i);
+  assert.doesNotMatch(offline, /got these right|got these wrong|judged|correct|Spot on|>R<|>W</i);
   assert.ok(offline.includes("You named these. Check you said what the code does:") && offline.includes("You missed these:"));
-  assert.ok(offline.includes("Not found in your code:"));
-  for (const where of ["line 2 of f.py", "line 3 of w.py", "line 4 of g.py"]) {
+  assert.ok(offline.includes("Not found in your code:") && offline.includes("You wrote X_KEY"));
+  for (const where of ["line 2 of f.py", "line 4 of g.py"]) {
     assert.ok(offline.includes(`<span class="ov-where">${where}</span>`), where);
   }
+  // Every fact is checked; a long list shows the first eight and counts the rest.
+  const long = renderCheck({ verdict: "not_checked", what_the_code_does: "x",
+                             missed: Array.from({ length: 11 }, (_, n) => at(`fact ${n}`, `line ${n + 1} of a.py`)) });
+  assert.ok(long.includes("fact 7") && !long.includes("fact 8") && long.includes("…and 3 more"));
   // An unknown verdict is treated as unchecked, never as a pass.
   assert.match(renderCheck({ verdict: "perfect", what_the_code_does: "x" }), /can't tell/);
   const model = renderCheck({ source: "model", verdict: "needs_review", right: [at("reads A", "line 1 of a.py")],

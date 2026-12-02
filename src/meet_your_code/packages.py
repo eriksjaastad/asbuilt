@@ -335,6 +335,28 @@ def _dedupe_and_sort(entries: list[dict]) -> list[dict]:
     )
 
 
+def _declared_at(manifest: str, lines: list[str], pkg: dict) -> int | None:
+    """The first line (1-based) of `manifest` that declares `pkg`, for a teach-back to point at (#9297).
+
+    The TOML and JSON readers keep no positions, so this finds the parsed name where each format
+    writes it: a requirement line, a quoted PEP 508 string or a `name =` Poetry key in
+    pyproject.toml, a `"name":` key in package.json. None when no line matches.
+    """
+    want = _norm_key(pkg["registry"], pkg["name"])
+    for number, line in enumerate(lines, 1):
+        if manifest == "requirements.txt":
+            found = _parse_pep508(line)
+            names = [found[0]] if found else []
+        elif manifest == "pyproject.toml":
+            names = re.findall(r"""["']\s*([A-Za-z0-9][A-Za-z0-9._-]*)""", line)
+            names += re.findall(r"^\s*[\"']?([A-Za-z0-9][A-Za-z0-9._-]*)[\"']?\s*=", line)
+        else:
+            names = re.findall(r'"([^"]+)"\s*:', line)
+        if any(_norm_key(pkg["registry"], n.strip()) == want for n in names):
+            return number
+    return None
+
+
 def find(folder: Path) -> dict:
     """The packages the manifests of `folder`'s project declare (its nearest folder with one).
     `read` names the manifests read; `unreadable` those that exist but could not be read;
@@ -370,8 +392,12 @@ def find(folder: Path) -> dict:
         raw_entries.extend(entries)
 
     packages = _dedupe_and_sort(raw_entries)
+    texts = {name: _read_lines(manifest_dir / name) or [] for name in read}
     for pkg in packages:
         pkg["summary"] = _resolve_summary(manifest_dir, pkg["registry"], pkg["name"])
+        # Every manifest line that declares it (a package can be in pyproject.toml and requirements.txt).
+        mine = [m for m in read if (m == "package.json") == (pkg["registry"] == "npm")]
+        pkg["declared"] = [{"file": m, "line": line} for m in mine if (line := _declared_at(m, texts[m], pkg))]
 
     result = {
         "project": project_name or manifest_dir.name,

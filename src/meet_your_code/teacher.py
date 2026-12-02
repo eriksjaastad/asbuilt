@@ -16,11 +16,12 @@ Meet Your Code separates the **curriculum and truth map** (`meet_your_code.teach
 2. `check_teach_back(packet, question_id, student_text, connection)`:
    Coaches the student's own-words explanation against the parser-proven facts for `question_id`:
    `right`, `wrong` and `missed`, each item tied to the file and lines it was parsed from (`#9297`).
-   In default `Mock` mode `right` is always empty (naming a fact is not stating it correctly): it
-   lists the facts named and left out, and as `wrong` only env keys or hosts the answer names that
-   the parse does not hold. In live AI Teacher mode the model may only pick fact ids it judges
-   correct, wrong or missing; every item shown is the parsed fact's own text, any unknown fact or
-   box id is refused, and anything wrong is never "solid".
+   In default `Mock` mode `right` and `wrong` are always empty (naming a fact is not stating it
+   correctly): it lists the facts named and left out. Both modes add `not_found`, env keys or hosts
+   the answer names that the parse does not hold, which never changes a verdict. In live AI
+   Teacher mode the model may only pick fact ids it judges correct, wrong or missing; every item
+   shown is the parsed fact's own text, any unknown fact or box id is refused, and anything wrong
+   is never "solid".
 """
 
 import argparse
@@ -532,21 +533,13 @@ def _spot(file: str, lines: list) -> str:
     return f"line {lines[0]} of {file}" if lines else file
 
 
-def _manifest(question: dict, item: dict) -> str:
-    """The root manifest that declares package `item`, only when the parsed manifests leave one choice."""
-    read = question.get("manifests_read") or []
-    if item.get("registry") == "npm":
-        return "package.json" if "package.json" in read else ""
-    py = [m for m in read if m != "package.json"]
-    return py[0] if len(py) == 1 else ""
-
-
 def _facts(question: dict) -> list[dict]:
     """The numbered parser-proven facts a teach-back is checked against (`D-002`, `#9297`).
 
-    Each fact carries the names that mark it in an answer and the file and lines it was parsed
-    from, so every right, missed or wrong item points at the code. Only facts the packet holds:
-    a project with no env reads gets no "uses the environment" fact.
+    Every parsed fact is here, never only the first few: one left out could be contradicted with
+    nothing to check it against, so a wrong answer could pass. Each carries the names that mark it
+    in an answer and the file and line it was parsed from, so every right, missed or wrong item
+    points at the code. Only facts the packet holds: no env reads means no "uses the environment".
     """
     qid = question["id"]
     rows: list[tuple[list[str], str, dict]] = []  # (names, text, {file, lines})
@@ -556,15 +549,12 @@ def _facts(question: dict) -> list[dict]:
         return {"file": item.get("file") or "", "lines": list(item.get("lines") or [])}
 
     if qid == "secrets":
-        items = question.get("items") or []
-        for key in (question.get("named_keys") or [])[:4]:
-            first = next((i for i in items if i.get("env_name") == key), None)
-            if first:
-                rows.append(([key], f"{first['box_name']} {_env_phrase(first)}", at(first)))
-        for item in [i for i in items if not i.get("env_name")][:2]:
-            rows.append(([item["box_name"]], f"{item['box_name']} {_env_phrase(item)} (the key name is worked out while it runs)", at(item)))
+        for item in question.get("items") or []:  # one fact per access: a key read here and set there is two
+            key = item.get("env_name")
+            computed = "" if key else " (the key name is worked out while it runs)"
+            rows.append(([key or item["box_name"], item["box_name"]], f"{item['box_name']} {_env_phrase(item)}{computed}", at(item)))
     elif qid == "network_failures":
-        for item in (question.get("items") or [])[:3]:
+        for item in question.get("items") or []:
             # Name the call itself when the parser showed it: "calls urllib.request.Request(...)" stays
             # true where "sends a network request" would not (building a request is not sending it).
             call = item.get("call") or ""
@@ -576,32 +566,36 @@ def _facts(question: dict) -> list[dict]:
             names = [item["box_name"], *([item["host"]] if item.get("host") else [])]
             rows.append((names, f"{item['box_name']} {way}{host}" + (f", {how}" if how else ""), at(item)))
     elif qid == "data_and_writes":
-        for entry in (question.get("entries") or [])[:3]:
+        for entry in question.get("entries") or []:
             rows.append(([entry["name"]], f"{entry['name']} is a way in ({entry['kind']})", at(entry.get("root_at"))))
-        for item in (question.get("inputs") or [])[:2]:
-            rows.append(([item["box_name"]], f"{item['box_name']} reads typed input", at(item)))
-        for item in (question.get("writes") or [])[:3]:
+        for item in question.get("inputs") or []:
+            # The input mark covers prompts, streams and arguments alike: never say "typed".
+            rows.append(([item["box_name"]], f"{item['box_name']} reads input from outside the program", at(item)))
+        for item in question.get("writes") or []:
             rows.append(([item["box_name"]], f"{item['box_name']} writes to a file, browser storage or a cookie", at(item)))
-        for item in (question.get("models") or [])[:2]:
+        for item in question.get("models") or []:
             rows.append(([item["box_name"]], f"{item['box_name']} calls an AI model library", at(item)))
     elif qid == "libraries":
-        for item in (question.get("items") or [])[:4]:
+        for item in question.get("items") or []:
             kind = "dev tool" if item.get("dev") else "runtime package"
-            rows.append(([item["name"]], f"{item['name']} is a {kind} ({item['registry']})", {"file": _manifest(question, item), "lines": []}))
+            first = (item.get("declared") or [{}])[0]
+            place = {"file": first.get("file") or "", "lines": [first["line"]] if first.get("line") else []}
+            rows.append(([item["name"]], f"{item['name']} is a {kind} ({item['registry']})", place))
     else:
-        for comp in (question.get("components") or [])[:4]:
+        for comp in question.get("components") or []:
             rows.append(([comp["name"]], f"{comp['name']} is a part you can run ({comp['kind']})", at(comp.get("root_at"))))
-        for item in (question.get("no_path_found") or [])[:2]:
+        for item in question.get("no_path_found") or []:
             rows.append(([item["box_name"]], f"{item['box_name']} has no proven path from a way in", at(item)))
     facts, seen = [], set()
     for names, text, place in rows:
-        if text in seen:
-            continue
-        seen.add(text)
         lines = place["lines"]
+        identity = (text, place["file"], tuple(lines))  # the same words in two places are two facts
+        if identity in seen:
+            continue
+        seen.add(identity)
         facts.append({
             "id": f"F{len(facts) + 1}",
-            "names": [n.removesuffix("()") for n in names if n],
+            "names": list(dict.fromkeys(n.removesuffix("()") for n in names if n)),
             "text": text,
             "where": _spot(place["file"], lines),
             "file": place["file"],
@@ -617,9 +611,22 @@ def _mentions(text: str, name: str) -> bool:
 
 # What an answer can name that has a full parsed list to check against: env keys and written-out hosts.
 _ENV_KEY = re.compile(r"(?<![\w.$])[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9](?![\w])")
-_HOST = re.compile(
-    r"(?<![\w@.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|ai|dev|app|co|gov|edu|cloud|us|uk|de|me|xyz|info))(?![\w-])"
-)
+# A whole dotted name (so api.example.com.au is never cut to api.example.com), kept only when it
+# ends in a web suffix: "os.environ" and "kiln.py" are code, not addresses.
+_DOTTED = re.compile(r"(?<![\w@.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(?![\w-])")
+_WEB_SUFFIX = {"com", "org", "net", "io", "ai", "dev", "app", "co", "gov", "edu", "cloud", "us", "uk", "de", "me", "xyz", "info"}
+_COUNTRY_SECOND = {"com", "co", "org", "net", "gov", "edu", "ac"}  # com.au, co.nz, org.za
+
+
+def _hosts_in(text: str) -> list[str]:
+    """The web addresses written out in `text`, whole, lower-cased, in order."""
+    found = []
+    for name in _DOTTED.findall(text.lower()):
+        labels = name.split(".")
+        country = len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _COUNTRY_SECOND
+        if labels[-1] in _WEB_SUFFIX or country:
+            found.append(name)
+    return list(dict.fromkeys(found))
 
 
 def _shown(fact: dict) -> dict:
@@ -636,7 +643,8 @@ def _not_in_code(packet: dict, question: dict, student_text: str) -> list[dict]:
     """What the answer names that the parsed code does not hold, said only as what was not found.
 
     Each is a true statement about the parse ("found no access to X"), never "you are wrong":
-    the student may have written "it does not read X". Only env keys (secrets) and written-out
+    the student may have written "it does not read X", and a computed key or address can't be
+    ruled out, so these are shown on their own and never change a verdict. Only env keys and written-out
     hosts (network) are checked, because only those have a full parsed list to check against.
     The keys or addresses that were found are named in the text; their lines are on the facts.
     """
@@ -655,7 +663,7 @@ def _not_in_code(packet: dict, question: dict, student_text: str) -> list[dict]:
         hosts = list(dict.fromkeys(i["host"].lower() for i in items if i.get("host")))
         dynamic = " Some calls work out their address while the code runs, so it can't rule this one out." if any(not i.get("host") and i.get("way") != "command" for i in items) else ""
         found = f" The addresses it found are {', '.join(hosts[:4])}{' and more' if len(hosts) > 4 else ''}." if hosts else ""
-        for host in dict.fromkeys(_HOST.findall(student_text.lower())):
+        for host in _hosts_in(student_text):
             if not any(h == host or h.endswith("." + host) or host.endswith("." + h) for h in hosts):
                 text = f"You wrote {host}, but Meet Your Code found no call with that address written in the code it read.{found}{dynamic}{unread}"
                 out.append(_absent(text))
@@ -680,8 +688,9 @@ def _deterministic_teach_back(packet: dict, question: dict, student_text: str) -
         "verdict": "not_checked",
         "right": [],
         "named": [_shown(f) for f in named],
-        "wrong": _not_in_code(packet, question, student_text),
+        "wrong": [],
         "missed": [_shown(f) for f in facts if f not in named],
+        "not_found": _not_in_code(packet, question, student_text),
         "what_the_code_does": question["vibe_summary"],
         "coach_reply": (
             "Offline, Meet Your Code can't tell whether your explanation is right, only what your code does. "
@@ -709,7 +718,7 @@ def _parse_teach_back_reply(
 
     The model only says which facts the student got right, wrong or left out; it cannot add a fact,
     and the verdict follows from those ids: anything wrong is never "solid". `not_found` (what the
-    answer names that the parse does not hold) also counts as wrong, whatever the model said.
+    answer names that the parse does not hold) is shown beside it and never changes the verdict.
     """
     text = _strip_fence(reply)
     try:
@@ -734,7 +743,7 @@ def _parse_teach_back_reply(
     missing += [i for i in known if i not in correct and i not in wrong and i not in missing]
     if not known:
         verdict = "not_checked"  # nothing parsed to check the explanation against
-    elif wrong or not_found or not correct:
+    elif wrong or not correct:
         verdict = "needs_review"
     elif missing:
         verdict = "partial"
@@ -746,8 +755,9 @@ def _parse_teach_back_reply(
         "source": "model",
         "verdict": verdict,
         "right": [_shown(known[i]) for i in correct],
-        "wrong": [*(_shown(known[i]) for i in wrong), *not_found],
+        "wrong": [_shown(known[i]) for i in wrong],
         "missed": [_shown(known[i]) for i in missing],
+        "not_found": not_found,
         "what_the_code_does": question["vibe_summary"],
         "coach_reply": coach.strip(),
         "box_ids": box_ids,

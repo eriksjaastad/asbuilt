@@ -381,6 +381,7 @@ def _libraries_question(payload: dict) -> dict:
                 "spec": pkg.get("spec", ""),
                 "registry": pkg["registry"],
                 "url": pkg.get("url"),
+                "declared": list(pkg.get("declared") or []),  # [{file, line}] of its manifest lines
                 "dev": bool(pkg.get("dev")),
                 "tags": list(pkg.get("tags") or []),
                 "summary": summary,
