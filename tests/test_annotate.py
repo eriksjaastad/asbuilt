@@ -340,5 +340,125 @@ class JavaScriptNotesTest(unittest.TestCase):
         self.assertTrue(re.match(r"await pauses", texts.pop()))
 
 
+# Every note's words, pinned: a changed explanation must be a deliberate change here, checked for truth.
+EVERY_PATTERN_PY = textwrap.dedent(
+    """\
+        @cache
+        def f(path, *args, cache={}, **kw):
+            global LOADED
+            if not path:
+                return None
+            with open(path) as fh:
+                rows = [x for x in fh]
+                s = {x for x in rows}
+                d = {x: 1 for x in rows}
+                g = (x for x in rows)
+            try:
+                go()
+            except:
+                pass
+            try:
+                go()
+            except Exception as exc:
+                raise RuntimeError("bad") from exc
+            try:
+                go()
+            except BaseException:
+                raise ValueError("x") from None
+            finally:
+                stop()
+            try:
+                go()
+            except* KeyError:
+                log()
+            while True:
+                if (n := len(rows)) > 2:
+                    break
+            return sorted(rows, key=lambda r: r)
+
+        async def h(xs):
+            await xs
+            yield 1
+
+        def k(xs):
+            yield from xs
+    """
+)
+EVERY_PATTERN_JS = textwrap.dedent(
+    """\
+        export async function load(api) {
+          var count = 0;
+          const { data } = await api.get();
+          const [first] = data;
+          const name = first?.name ?? "none";
+          if (count == null) go();
+          if (count != null) go();
+          if (count == "0") go();
+          try { go(); } catch (e) { } finally { stop(); }
+          while (true) { break; }
+          return name;
+        }
+    """
+)
+WORDS = {
+    "py decorator": "The @ line wraps the definition below it: when Python reaches the definition, it hands the function or class to cache and keeps whatever comes back under the same name.",
+    "py shared default value": "This default {} is made once, when the function is defined, and every call shares it: if the function changes it, the change is still there on the next call.",
+    "py flexible arguments": "*args collects any extra positional arguments into a tuple; **kw collects any extra named arguments into a dictionary.",
+    "py changes a shared name": "global LOADED lets this function replace LOADED outside itself: other code that reads LOADED afterwards sees the new value.",
+    "py guard clause": "If this condition holds, the function leaves right here (return), so the lines after it only run when the condition does not hold.",
+    "py with block": "with runs a setup step now and promises a matching exit step: when the block ends, even because of an error, Python runs the exit step (for a file, that closes it).",
+    "py comprehension": (
+        "[x for x in items] builds a new list by running a loop inside the brackets, in one expression.",
+        "{x for x in items} builds a new set (no duplicates) by running a loop inside the braces.",
+        "{k: v for ...} builds a new dictionary by running a loop inside the braces.",
+        "(x for x in items) makes the values one at a time, only as something asks for the next one.",
+    ),
+    "py try / except": "If code inside try raises an error that one of the excepts below names, Python runs that except block instead of passing the error up to whoever called this code.",
+    "py catches everything": (
+        "A bare except: catches every error, even Ctrl+C and a request to exit, so an unexpected bug lands here too.",
+        "except BaseException catches every error, even Ctrl+C and a request to exit, so an unexpected bug lands here too.",
+    ),
+    "py error ignored": "This except does nothing with the error: the program carries on as if nothing went wrong, and nobody is told.",
+    "py catches almost everything": "except Exception catches almost every error, not only the one this code expects, so an unexpected bug lands here too.",
+    "py raise ... from": "raise ... from keeps the original error attached as the cause, so the error report shows both.",
+    "py try / finally": "The finally block below runs whether or not an error happened in the try.",
+    "py raise ... from None": "raise ... from None hides the original error: the error report shows only this new one.",
+    "py try / except*": "except* handles an error group: each except* takes the errors in the group that it names, and any errors no except* names still go up to whoever called this code.",
+    "py endless loop": "while True has no end condition of its own: the loop runs until a break, return or error inside it stops it.",
+    "py walrus :=": "name := value stores the value in name and uses it in the same expression.",
+    "py lambda": "lambda makes a small function with no name, written as one expression.",
+    "py await": "await pauses this function until the awaited work finishes; meanwhile other tasks can run.",
+    "py generator (yield)": "yield makes the function it sits in a generator: it hands back one value, pauses here, and carries on only when the next value is asked for.",
+    "py generator (yield from)": "yield from makes the function it sits in a generator and hands over to another iterable: each value that iterable produces is passed straight out, one at a time, until it runs out.",
+    "js var": "var is shared by the whole enclosing function (at the top level, the whole file), not only the block it is written in, and its name can be used above this line without an error; let and const are limited to their block.",
+    "js destructuring": (
+        "{ a, b } = value pulls the named parts out of value into variables of their own.",
+        "[a, b] = value pulls items out of value by position into variables of their own.",
+    ),
+    "js await": "await pauses this function until the awaited work finishes; meanwhile other code can run.",
+    "js default with ??": "a ?? b uses b only when a is null or undefined; 0, false and empty text are kept.",
+    "js optional chaining ?.": "?. stops and gives undefined when the value on its left is null or undefined, instead of throwing an error.",
+    "js == null": "x == null is true when x is null or undefined: a common shorthand, since === null would miss undefined.",
+    "js != null": "x != null is true only when x is neither null nor undefined: a common shorthand that covers both.",
+    "js loose equality ==": "== converts types before comparing (so \"1\" == 1 is true); === compares without converting.",
+    "js error ignored": "This catch block is empty: the error is dropped and the code carries on as if nothing went wrong.",
+    "js try / catch": "If code inside try throws an error, JavaScript runs the catch block instead of passing the error up to whoever called this code.",
+    "js try / finally": "The finally block runs whether or not an error was thrown in the try above it.",
+    "js endless loop": "while (true) has no end condition of its own: the loop runs until a break, return or error inside it stops it.",
+}
+
+
+class WordsTest(unittest.TestCase):
+    def test_every_note_says_exactly_its_reviewed_words(self):
+        said = {}
+        for kid in python_file("t.py", EVERY_PATTERN_PY.encode())["children"]:
+            for n in kid["meet_your_code"]["notes"]:
+                said.setdefault(f"py {n['name']}", set()).add(n["text"])
+        for kid in javascript._file("t.js", EVERY_PATTERN_JS.encode())[0]["children"]:
+            for n in kid["meet_your_code"]["notes"]:
+                said.setdefault(f"js {n['name']}", set()).add(n["text"])
+        self.assertEqual(said, {k: set(v) if isinstance(v, tuple) else {v} for k, v in WORDS.items()})
+
+
 if __name__ == "__main__":
     unittest.main()
