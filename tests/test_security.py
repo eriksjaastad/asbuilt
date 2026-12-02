@@ -113,44 +113,28 @@ class SecurityTest(unittest.TestCase):
         self.assertTrue(loop["fact"]["repeats"])
         self.assertIn("loop", loop["expert"])
 
-    def test_a_built_request_takes_try_from_the_urlopen_that_sends_it(self):
+    def test_try_is_stated_on_the_urlopen_that_sends_a_request_never_on_the_request(self):
         head = "import urllib.request\ndef go(body):\n"
         build = "    req = urllib.request.Request('https://example.com/x', data=body)\n"
         send = "    urllib.request.urlopen(req, timeout=5)\n"
-        indent = lambda text: "".join("    " + line + "\n" for line in text.splitlines())
-        guarded = lambda text: "    try:\n" + indent(text) + "    except OSError:\n        raise\n"
 
-        def request(source):
-            return next(n for n in _notes(source, "go()") if n["fact"]["at"].startswith("urllib.request.Request"))
+        def guarded(text):
+            body = "".join("    " + line + "\n" for line in text.splitlines())
+            return "    try:\n" + body + "    except OSError:\n        raise\n"
 
         for source, caught in (
             (head + build + guarded(send), True),  # land-tracker notify.send
             (head + guarded(build) + send, False),
-            (head + guarded(build + send), True),
-            (head + build + send, False),
             (head + guarded("    urllib.request.urlopen(urllib.request.Request('https://example.com/x', data=body))\n"), True),
-            (head + guarded("    urllib.request.urlopen(url=(urllib.request.Request('https://example.com/x', data=body)))\n"), True),
-            (head + build + guarded("    urllib.request.urlopen(url=(req), timeout=5)\n"), True),
         ):
-            note = request(source)
-            self.assertIs(note["fact"]["caught"], caught, source)
-            self.assertIn("This call is inside try." if caught else "This call is not inside try.", note["expert"], source)
-
-        for source in (
-            head + build + "    return req\n",  # sent somewhere else
-            head + build + "    helper(req)\n",
-            head + build + guarded(send) + send,  # one send in try, one not
-            head + build + guarded(send) + "    urllib.request.urlopen((req))\n",
-            head + build + guarded(send) + "    helper('retry', req)\n",  # a guarded send, then passed on
-            head + build + guarded(send) + "    helper(request=req)\n",
-            head + build + guarded(send) + "    alias = req\n    urllib.request.urlopen(alias)\n",
-            head + build + guarded(send) + "    retry = lambda: urllib.request.urlopen(req)\n",
-            head + guarded(send) + build + "    return req\n",  # the guarded send is an older value
-            head + build + guarded(send) + "    req = urllib.request.Request('https://example.com/y', data=body)\n" + send,
-        ):
-            note = request(source)
-            self.assertIsNone(note["fact"]["caught"], source)
-            self.assertNotIn("try", note["expert"], source)
+            notes = _notes(source, "go()")
+            request = next(n for n in notes if n["fact"]["at"].startswith("urllib.request.Request"))
+            opened = next(n for n in notes if n["fact"]["at"].startswith("urllib.request.urlopen"))
+            self.assertIsNone(request["fact"]["caught"], source)
+            self.assertNotIn("try", request["expert"], source)
+            self.assertIn("sends your data", request["plain"], source)
+            self.assertIs(opened["fact"]["caught"], caught, source)
+            self.assertIn("This call is inside try." if caught else "This call is not inside try.", opened["expert"], source)
 
     def test_a_client_constructor_a_model_call_and_a_write_get_no_security_note(self):
         self.assertIsNone(_notes("import requests\ndef make():\n    requests.Session()\n", "make()"))

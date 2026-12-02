@@ -379,86 +379,6 @@ def _within(node, *kinds):
     return False
 
 
-def _sends(call, scope):
-    """True when `call` is urllib.request.urlopen, the call that sends a built Request."""
-    path = _extended(next(iter(call.named_children), None), scope)
-    return path is not None and path[:2] == ("urllib", "request") and path[-1] == "urlopen"
-
-
-def _unwrap(node):
-    """`node`, or the outermost parentheses around it, so (req) is the argument req."""
-    while node.parent is not None and node.parent.type == "parenthesized_expression":
-        node = node.parent
-    return node
-
-
-def _send_of(node, scope):
-    """The urlopen call that takes `node` as its first argument or url=, or None."""
-    cur = _unwrap(node)
-    holder = cur.parent
-    if holder is not None and holder.type == "keyword_argument":
-        key = holder.child_by_field_name("name")
-        if key is None or key.text.decode() != "url":
-            return None
-        cur, holder = holder, holder.parent
-    if holder is None or holder.type != "argument_list":
-        return None
-    call = holder.parent
-    if call is None or call.type != "call" or not _sends(call, scope):
-        return None
-    if cur.type != "keyword_argument":
-        positional = [c for c in holder.named_children if c.type not in ("keyword_argument", "comment")]
-        if not positional or positional[0] != cur:
-            return None
-    return call
-
-
-def _nested(node, home):
-    """True when `node` sits in a def, lambda or comprehension inside `home`, so it runs elsewhere or later."""
-    cur = node.parent
-    while cur is not None and cur != home:
-        if cur.type in ("function_definition", "lambda", "list_comprehension", "set_comprehension",
-                        "dictionary_comprehension", "generator_expression"):
-            return True
-        cur = cur.parent
-    return False
-
-
-def _sender_caught(request, scope):
-    """Whether the urlopen that sends this Request is inside try. Building a Request cannot fail
-    on the network, so the try that counts is around the send. The Request must go straight into
-    urlopen, or into one name assigned once whose every later use is a urlopen in this function.
-    Otherwise (passed on, aliased, rebound, or sends that disagree) None, because no claim is proven."""
-    binding = _unwrap(request).parent
-    if binding is None or binding.type != "assignment":
-        send = _send_of(request, scope)
-        return None if send is None else _within(send, "try_statement")
-    left = binding.child_by_field_name("left")
-    if left is None or left.type != "identifier" or binding.child_by_field_name("right") != _unwrap(request):
-        return None
-    name = left.text.decode()
-    home = binding
-    while home.parent is not None and home.type != "function_definition":
-        home = home.parent
-    answers = set()
-    todo = [home]
-    while todo:
-        cur = todo.pop()
-        todo.extend(cur.children)
-        if cur.type != "identifier" or cur == left or cur.text.decode() != name:
-            continue
-        parent = cur.parent
-        if parent.type in ("keyword_argument", "attribute") and parent.child_by_field_name(
-            "name" if parent.type == "keyword_argument" else "attribute"
-        ) == cur:
-            continue  # f(req=...) and x.req are not this name
-        send = _send_of(cur, scope)
-        if send is None or cur.start_byte < binding.end_byte or _nested(send, home):
-            return None
-        answers.add(_within(send, "try_statement"))
-    return answers.pop() if len(answers) == 1 else None
-
-
 def _is_target(node):
     """True when `node` sits on the left-hand side of an assignment or augmented assignment."""
     parent = node.parent
@@ -530,7 +450,9 @@ def facts(node, module, consts=None):
                 bit = _name_bit(arg, found_name)
             add("env", callee, _shown(fun, [bit] if bit else []), fields)
             return
-        caught = _sender_caught(current, scope) if path[-1] == "Request" else _within(cur, "try_statement")
+        # Building a Request cannot fail on the network; the urlopen that sends it is its own fact
+        # with its own try. So a Request makes no try claim (None), rather than one about the wrong call.
+        caught = None if path[-1] == "Request" else _within(cur, "try_statement")
         fields = {"way": call_way(path), "caught": caught}
         if _within(cur, "for_statement", "while_statement"):
             fields["repeats"] = True
