@@ -60,6 +60,7 @@ def _flatten(file_boxes, imports=None):
                 "notes": list(info.get("notes", [])),
                 "text": info.get("text", ""),
                 "rest": info.get("rest"),
+                **({"overloads": info["overloads"]} if info.get("overloads") else {}),  # TS forms callers see
                 "calls": calls.get(child["id"], []),
             }
         entry = {"id": file_id, "boxes": [c["id"] for c in fbox.get("children", [])]}

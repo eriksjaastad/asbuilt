@@ -690,11 +690,53 @@ class PairLessonTest(unittest.TestCase):
         self.assertIn("takes (payload: string, n = 2) -> boolean", pair["pro_summary"])
         self.assertIn("save() is written to take payload: string and n = 2 and give back boolean", [f["text"] for f in pair["facts"]])
         self.assertNotIn("alpha", pair["vibe_summary"] + pair["pro_summary"])
-        js = lambda text, file="x.ts", **kw: teach._js_takes({"file": file, "text": text, **kw})  # noqa: E731
-        self.assertEqual(js("export class Store {\n  constructor(path: string) {}\n}"), {"takes": ["path: string"], "gives": None})
-        self.assertEqual(js("const g = x => x", "x.js"), {"takes": ["x"], "gives": None})
-        self.assertEqual(js("export class Bare {}"), {}, "a constructor not written in the class")
-        self.assertEqual(js("export function cut(a", rest="the rest is in the file"), {}, "text cut short claims nothing")
+        js = lambda text, name, file="x.ts", **kw: teach._js_takes({"file": file, "text": text, "name": name, **kw})  # noqa: E731
+        self.assertEqual(js("export class Store {\n  constructor(path: string) {}\n}", "Store"), {"takes": ["path: string"], "gives": None})
+        self.assertEqual(js("const g = x => x", "g()", "x.js"), {"takes": ["x"], "gives": None})
+        self.assertEqual(js("export class Bare {}", "Bare"), {}, "a constructor not written in the class")
+        self.assertEqual(js("export function cut(a", "cut()", rest="the rest is in the file"), {}, "text cut short claims nothing")
+
+    def test_a_typescript_this_parameter_is_not_something_callers_pass(self):
+        """`this: Window` only types `this`; TypeScript erases it, so a caller never passes it (#9311)."""
+        said = teach._js_takes({"file": "x.ts", "name": "onClick()", "text": "export function onClick(this: Window, ev: MouseEvent): void {}"})
+        self.assertEqual(said, {"takes": ["ev: MouseEvent"], "gives": "void"})
+
+    def test_only_the_real_constructor_says_what_building_a_class_takes(self):
+        """A static, get or async method named constructor is an ordinary method, not what `new` runs (#9311)."""
+        js = lambda text: teach._js_takes({"file": "x.ts", "name": "Store", "text": text})  # noqa: E731
+        self.assertEqual(js("export class Store {\n  static constructor(a: number) { return a; }\n}"), {})
+        self.assertEqual(js("class Store {\n  get constructor() { return 1; }\n}"), {})
+        self.assertEqual(js("class Store {\n  static constructor(a) {}\n  constructor(path: string) {}\n}"), {"takes": ["path: string"], "gives": None})
+
+    def test_text_that_is_not_the_box_own_definition_claims_nothing(self):
+        """A box's text is whole lines: an inner callback, a wrapper call or another declarator on the line
+        is not the box's own definition, so its parameters are not what callers pass (#9311)."""
+        js = lambda text, name: teach._js_takes({"file": "x.tsx", "name": name, "text": text})  # noqa: E731
+        self.assertEqual(js("save(x: string) { return [1].map((inner, i) => inner + i); }", "save()"), {}, "a method's inner callback")
+        self.assertEqual(js("export const Field = forwardRef((props, ref) => null);", "Field()"), {}, "callers never pass ref")
+        self.assertEqual(js("abstract class Shape {\n  area = (unit: string) => 0;\n}", "Shape"), {}, "a field's arrow function")
+        self.assertEqual(js("const a = () => 1, b = (x) => x;", "b()"), {"takes": ["x"], "gives": None}, "its own declarator")
+        self.assertEqual(js("const a = () => 1, b = (x) => x;", "a()"), {"takes": [], "gives": None})
+        self.assertEqual(js("module.exports = function (req, res) {};", "default()"), {"takes": ["req", "res"], "gives": None})
+
+    def test_an_overloaded_typescript_function_shows_the_forms_callers_see(self):
+        """Callers of an overloaded function see only its overload signatures, written above the box (#9311)."""
+        files = {
+            "lib.ts": ("export function pick(a: string): string;\n// numbers too\nexport function pick(this: Window, a: number): number;\n"
+                       "export function pick(a: any): any {\n  return a;\n}\n"),
+            "a.ts": 'import { pick } from "./lib";\nexport function runA() {\n  return pick("a");\n}\nrunA();\n',
+            "b.ts": 'import { pick } from "./lib";\nexport function runB() {\n  return pick(1);\n}\nrunB();\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            write_files(Path(tmp), files)
+            packet = build(Path(tmp))
+        pair = teach.pair_lesson(packet, teach.pair_id("javascript", "runA", "javascript", "runB"))
+        self.assertIn("pick() is overloaded, written in 2 forms callers can use: one takes a: string and gives back string; "
+                      "one takes a: number and gives back number.", pair["vibe_summary"])
+        self.assertIn("overloaded: (a: string) -> string | (a: number) -> number", pair["pro_summary"])
+        self.assertNotIn("a: any", pair["vibe_summary"] + pair["pro_summary"])
+        ctor = teach._js_takes({"file": "x.ts", "name": "Store", "text": "class Store {\n  constructor(a: string);\n  constructor(a: any) {}\n}"})
+        self.assertEqual(ctor, {"overloads": [{"takes": ["a: string"], "gives": None}]})
 
     def test_no_shared_code_says_plainly_that_no_path_was_found(self):
         none = teach.pair_lesson(self.packet, teach.pair_id("python", "worker", "python", "alone"))

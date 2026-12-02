@@ -341,6 +341,24 @@ def _default_stem(file_name):
     return stem
 
 
+def _overloads(outer, node):
+    """The text of each TypeScript overload signature written just above function `node` (whose
+    statement is `outer`), in source order. Callers see only these forms, not the implementation's
+    own parameters, and they sit outside the box's lines, so the box carries them (#9311)."""
+    if node.type not in {"function_declaration", "generator_function_declaration"}:
+        return []
+    name = _word(node.child_by_field_name("name"))
+    sigs = []
+    # Siblings by position, not prev_named_sibling: the browser's tree-sitter shim lacks it.
+    for cur in reversed([s for s in outer.parent.named_children if s.end_byte <= outer.start_byte]):
+        if cur.type != "comment":
+            sig = cur.child_by_field_name("declaration") if cur.type == "export_statement" else cur
+            if sig is None or sig.type != "function_signature" or _word(sig.child_by_field_name("name")) != name:
+                break
+            sigs.append(_word(sig))
+    return sigs[::-1]
+
+
 def _definitions(root, file_name=""):
     """Top-level functions, classes, and component definitions in `root`, plus `{export_name: key}`."""
     # Each entry is (label, node, outer, key). The key is the module-scope name a
@@ -1508,6 +1526,8 @@ def _file(name, source):
         used_ids.add(cid)
         defs.append((cid, node))
         info = _source(text, start, end)
+        if sigs := _overloads(outer, node):
+            info["overloads"] = sigs
         if _js_passes(node):
             info["proven"] = PASSES
         sec_list, plain_list = [], []
