@@ -41,8 +41,9 @@ class WhyTest(unittest.TestCase):
         # a fixed file such as README.md drops out once 30 newer commits land.
         recent = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "log", "-1", "--no-merges", "--pretty=format:", "--name-only"],
-            capture_output=True, text=True, check=True,
-        ).stdout.split()[0]
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout.splitlines()
+        recent = next(line for line in recent if line.strip())
         result = build(
             REPO_ROOT,
             file_ids=["README.md", "src/meet_your_code/overview.py", recent],
