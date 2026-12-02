@@ -184,6 +184,7 @@ def _network_failures_question(boxes: list[dict], unread: str = "") -> dict:
                     "lines": list(box.get("lines") or []),
                     "span": span,
                     "way": way,
+                    "call": fact.get("at") or "",  # the call as the parser showed it, like requests.post(...)
                     "host": host,
                     "local": local,
                     "caught": caught,
@@ -380,6 +381,7 @@ def _libraries_question(payload: dict) -> dict:
                 "spec": pkg.get("spec", ""),
                 "registry": pkg["registry"],
                 "url": pkg.get("url"),
+                "declared": list(pkg.get("declared") or []),  # [{file, line}] of its manifest lines
                 "dev": bool(pkg.get("dev")),
                 "tags": list(pkg.get("tags") or []),
                 "summary": summary,
@@ -667,6 +669,26 @@ def _attach_paths(payload: dict, questions: list[dict]) -> None:
     }
 
 
+def _attach_spots(boxes: dict, questions: list[dict]) -> None:
+    """Give each entry, component and no-path box the parsed file and lines of its box (`#9297`).
+
+    A teach-back ties every fact to a line of code; ids are never parsed for this, only looked up.
+    """
+
+    def spot(box_id) -> dict | None:
+        box = boxes.get(box_id) if isinstance(box_id, str) else None
+        if not isinstance(box, dict) or not box.get("file"):
+            return None
+        return {"box_name": box.get("name", ""), "file": box["file"], "lines": list(box.get("lines") or [])}
+
+    by_id = {q["id"]: q for q in questions}
+    for group in (*by_id["data_and_writes"]["entries"], *by_id["architecture"]["components"]):
+        group["root_at"] = next((s for s in map(spot, group.get("roots") or []) if s), None)
+    for item in by_id["architecture"]["no_path_found"]:
+        found = spot(item.get("box_id"))
+        item["lines"] = found["lines"] if found else []
+
+
 def _safe_problems(payload: dict) -> list[str]:
     """Return `overview.problems(payload)` when `payload` has the full overview keys, else `[]`."""
     required = ("skipped", "not_read", "js_error", "components", "js_components", "packages_unreadable", "packages_not_read")
@@ -694,6 +716,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
         _architecture_question(payload, sorted_b, unread),
     ]
     _attach_paths(payload, questions)
+    _attach_spots(boxes_dict, questions)
     result = {
         "project": payload.get("project", ""),
         "modes": {

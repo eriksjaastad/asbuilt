@@ -51,6 +51,7 @@ lint = [{include-group = "dev"}, "mypy>=1.10"]
                     "dev": False,
                     "tags": [],
                     "summary": "",
+                    "declared": [{"file": "pyproject.toml", "line": 5}],  # the line a teach-back points at (#9297)
                 },
             )
             self.assertEqual(by_name["requests"]["spec"], ">=2.31,<3")
@@ -93,6 +94,7 @@ httpx
                         "dev": False,
                         "tags": [],
                         "summary": "",
+                        "declared": [{"file": "requirements.txt", "line": 8}],
                     },
                     {
                         "name": "pydantic",
@@ -102,6 +104,7 @@ httpx
                         "dev": False,
                         "tags": [],
                         "summary": "",
+                        "declared": [{"file": "requirements.txt", "line": 9}],
                     },
                 ],
             )
@@ -138,6 +141,7 @@ httpx
                         "dev": False,
                         "tags": [],
                         "summary": "",
+                        "declared": [{"file": "package.json", "line": 1}],  # json.dumps wrote one line
                     },
                     {
                         "name": "react",
@@ -147,6 +151,7 @@ httpx
                         "dev": False,
                         "tags": [],
                         "summary": "",
+                        "declared": [{"file": "package.json", "line": 1}],
                     },
                     {
                         "name": "@types/node",
@@ -156,6 +161,7 @@ httpx
                         "dev": True,
                         "tags": [],
                         "summary": "",
+                        "declared": [{"file": "package.json", "line": 1}],
                     },
                     {
                         "name": "vitest",
@@ -165,6 +171,7 @@ httpx
                         "dev": True,
                         "tags": [],
                         "summary": "",
+                        "declared": [{"file": "package.json", "line": 1}],
                     },
                 ],
             )
