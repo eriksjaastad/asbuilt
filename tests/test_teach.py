@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from meet_your_code import overview, teach
+from meet_your_code import javascript, overview, teach
 from meet_your_code.state import PlanError
 from meet_your_code.teach import QUESTION_IDS, build, main
 from meet_your_code.teacher import ANGLES, check_teach_back, explain
@@ -718,12 +718,14 @@ class PairLessonTest(unittest.TestCase):
         self.assertEqual(js("const a = () => 1, b = (x) => x;", "b()"), {"takes": ["x"], "gives": None}, "its own declarator")
         self.assertEqual(js("const a = () => 1, b = (x) => x;", "a()"), {"takes": [], "gives": None})
         self.assertEqual(js("module.exports = function (req, res) {};", "default()"), {"takes": ["req", "res"], "gives": None})
+        self.assertEqual(js("const ping: () => void = (only?: string): void => {};", "ping()"), {}, "callers see the declared type")
+        self.assertEqual(js("const q = ((a: number) => a)!;", "q()"), {"takes": ["a: number"], "gives": None}, "(f)! is still f")
 
     def test_an_overloaded_typescript_function_shows_the_forms_callers_see(self):
         """Callers of an overloaded function see only its overload signatures, written above the box (#9311)."""
         files = {
             "lib.ts": ("export function pick(a: string): string;\n// numbers too\nexport function pick(this: Window, a: number): number;\n"
-                       "export function pick(a: any): any {\n  return a;\n}\n"),
+                       "export function pick(a: any): any {\n" + "  a;\n" * 45 + "  return a;\n}\n"),
             "a.ts": 'import { pick } from "./lib";\nexport function runA() {\n  return pick("a");\n}\nrunA();\n',
             "b.ts": 'import { pick } from "./lib";\nexport function runB() {\n  return pick(1);\n}\nrunB();\n',
         }
@@ -735,6 +737,11 @@ class PairLessonTest(unittest.TestCase):
                       "one takes a: number and gives back number.", pair["vibe_summary"])
         self.assertIn("overloaded: (a: string) -> string | (a: number) -> number", pair["pro_summary"])
         self.assertNotIn("a: any", pair["vibe_summary"] + pair["pro_summary"])
+        cited = [f["lines"] for f in pair["facts"] if f["text"].startswith("pick() is overloaded")]
+        self.assertEqual(cited, [[1, 51], [1, 51]], "cut-short implementation still lists the forms; citation covers the signatures")
+        tree = lambda text: [[s["text"] for s in sigs] for sigs in javascript._overloads(javascript._tree(".ts", text.encode())).values()]  # noqa: E731
+        self.assertEqual(tree("function f(a: string): void; function f(a: any) {}"), [["function f(a: string): void;"]], "same line")
+        self.assertEqual(tree("function f(a: string): void;\nfunction g(a: any) {}\nfunction f(a: any) {}"), [], "another function between")
         ctor = teach._js_takes({"file": "x.ts", "name": "Store", "text": "class Store {\n  constructor(a: string);\n  constructor(a: any) {}\n}"})
         self.assertEqual(ctor, {"overloads": [{"takes": ["a: string"], "gives": None}]})
 

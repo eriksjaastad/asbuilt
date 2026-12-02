@@ -1141,6 +1141,10 @@ _JS_DEFS = {"function_declaration", "generator_function_declaration", "function_
             "generator_function", "arrow_function", "class_declaration", "class"}
 
 
+# Wrappers that leave a function's type as written: (f), f!, f satisfies T (an `as` cast can change it).
+_JS_SEE_THROUGH = {"parenthesized_expression", "non_null_expression", "satisfies_expression"}
+
+
 def _js_own_definition(box: dict, root) -> object | None:
     """The function or class the box is named for, when it is the one statement in the box's text.
     The text is whole lines, so it can also hold an inner callback, a wrapper call such as forwardRef
@@ -1162,10 +1166,14 @@ def _js_own_definition(box: dict, root) -> object | None:
     if stmt is None:
         return None
     if stmt.type in {"lexical_declaration", "variable_declaration"}:
-        own = [d.child_by_field_name("value") for d in stmt.named_children
+        own = [d for d in stmt.named_children
                if d.type == "variable_declarator" and javascript._word(d.child_by_field_name("name")) == name]
-        stmt = own[0] if len(own) == 1 else None
-        return stmt if stmt is not None and stmt.type in _JS_DEFS else None
+        if len(own) != 1 or own[0].child_by_field_name("type") is not None:
+            return None  # `const f: Shape = ...`: callers see the declared type, which the value's parameters may not match
+        value = own[0].child_by_field_name("value")
+        while value is not None and value.type in _JS_SEE_THROUGH:
+            value = value.named_children[0] if value.named_children else None
+        return value if value is not None and value.type in _JS_DEFS else None
     named = stmt.child_by_field_name("name")
     return stmt if stmt.type in _JS_DEFS and (named is None or javascript._word(named) == name) else None
 
@@ -1189,14 +1197,16 @@ def _js_takes(box: dict) -> dict:
     the overload forms, so those are given as `overloads` instead. {} when the text was cut short or
     does not hold the box's own function or class as its one statement (`_js_own_definition`)."""
     suffix = Path(box.get("file") or "").suffix
-    if box.get("rest") or suffix not in javascript.PARSERS:
+    if suffix not in javascript.PARSERS:
+        return {}
+    if written := box.get("overloads"):  # function overloads, parsed apart from the box (javascript._overloads)
+        forms = [javascript._tree(suffix, s["text"].encode()).named_children for s in written]
+        sigs = [f[0] for f in forms if len(f) == 1 and f[0].type == "function_signature" and not f[0].has_error]
+        return {"overloads": [_js_signature(s) for s in sigs]} if len(sigs) == len(written) else {}
+    if box.get("rest"):
         return {}
     node = _js_own_definition(box, javascript._tree(suffix, (box.get("text") or "").encode()))
-    written = box.get("overloads") or []  # function overloads sit above the box (javascript._overloads)
-    forms = [javascript._tree(suffix, s.encode()).named_children for s in written]
-    sigs = [f[0] for f in forms if len(f) == 1 and f[0].type == "function_signature"]
-    if len(sigs) != len(written):
-        return {}
+    sigs = []
     if node is not None and node.type in ("class_declaration", "class"):
         body = node.child_by_field_name("body")
         # The constructor: named constructor, with no static, get, set, async or * before the name.
@@ -1225,6 +1235,8 @@ def _crossing(boxes: dict, path: list[str], language: str) -> dict | None:
         "init": "__init__" if language == "python" else "constructor",
     }
     cross.update(_takes(callee) if language == "python" else _js_takes(callee))
+    if cross.get("overloads") and callee.get("overloads") and cross["callee_lines"]:  # cite the signatures too
+        cross["callee_lines"][0] = callee["overloads"][0]["line"]
     return cross
 
 
