@@ -271,7 +271,7 @@ def _deterministic_steps(packet: dict, question: dict) -> str:
         tmo_unk = f", and {_plural(unproven_tmo, 'call has', 'calls have')} unproven timeout" if unproven_tmo else ""
         return f"Step 1: Match {_plural(len(items), 'recognized outbound call', 'recognized outbound calls')}, starting in {items[0]['box_name']} {_where(items[0])}. Step 2: {_plural(c.get('caught', 0), 'call sits', 'calls sit')} in try and {_plural(c.get('uncaught', 0), 'call raises', 'calls raise')} to callers{unk}. Step 3: {_plural(passed_tmo, 'call passes', 'calls pass')} a timeout, {_plural(c.get('no_timeout', 0), 'call omits a timeout or passes None', 'calls omit a timeout or pass None')}{tmo_unk}.{unread}"
     if qid == "data_and_writes":
-        return f"Step 1: Match {_plural(c.get('entry_components', 0), 'entry component', 'entry components')}. Step 2: Match {_plural(c.get('input_boxes', 0), 'recognized input box', 'recognized input boxes')}. Step 3: Match {_plural(c.get('write_boxes', 0), 'recognized file-write box', 'recognized file-write boxes')} and {_plural(c.get('model_boxes', 0), 'recognized AI-SDK box', 'recognized AI-SDK boxes')}.{unread}"
+        return f"Step 1: Match {_plural(c.get('entry_components', 0), 'entry component', 'entry components')}. Step 2: Match {_plural(c.get('input_boxes', 0), 'recognized input box', 'recognized input boxes')}. Step 3: Match {_plural(c.get('write_boxes', 0), 'recognized write box (files, browser storage, or cookies)', 'recognized write boxes (files, browser storage, or cookies)')} and {_plural(c.get('model_boxes', 0), 'recognized AI-SDK box', 'recognized AI-SDK boxes')}.{unread}"
     if qid == "libraries":
         lib_note = _lib_caveat(question)
         if not items:
@@ -306,7 +306,7 @@ def _deterministic_story(packet: dict, question: dict) -> str:
             *([f"AI-SDK-marked code includes {models[0]['box_name']} {_where(models[0])}."] if models else []),
         ]
         if len(parts) == 1:
-            parts.append("0 boxes in the code read matched a recognized file-write or AI-SDK mark.")
+            parts.append("0 boxes in the code read matched a recognized write or AI-SDK mark.")
         return " ".join(parts) + unread
     if qid == "libraries":
         lib_note = _lib_caveat(question)
@@ -353,7 +353,7 @@ def _deterministic_example(packet: dict, question: dict) -> str:
             *([f"write in {question['writes'][0]['box_name']} {_where(question['writes'][0])}"] if question.get("writes") else []),
             *([f"AI SDK in {question['models'][0]['box_name']} {_where(question['models'][0])}"] if question.get("models") else []),
         ]
-        return f"Concrete examples: {'; '.join(parts)}." if parts else f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 boxes matched a recognized entry, input, file-write, or AI-SDK mark.{unread}"
+        return f"Concrete examples: {'; '.join(parts)}." if parts else f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 boxes matched a recognized entry, input, write, or AI-SDK mark.{unread}"
     if qid == "libraries":
         lib_note = _lib_caveat(question)
         if items:

@@ -238,6 +238,19 @@ class TeacherTest(unittest.TestCase):
             res = explain(arch_pkt, "architecture", connection=lambda _p, b=bid: json.dumps({"lesson": "L.", "analogy": "A.", "check_question": "Q?", "box_ids": [b]}))
             self.assertEqual(res["box_ids"], [bid])
 
+        # 4. Browser storage (`localStorage`, `sessionStorage`, `document.cookie`) and file writes both use honest write wording.
+        for label, files in (
+            ("local", {"s.js": "export function save(){ localStorage.setItem('k','1'); }\n"}),
+            ("session", {"s.js": "export function save(){ sessionStorage.setItem('k','1'); }\n"}),
+            ("file", {"s.py": "from pathlib import Path\ndef save():\n    Path('x').write_text('1')\n"}),
+        ):
+            w_dir = Path(self.tmp.name, f"wr-{label}")
+            write_files(w_dir, files)
+            w_pkt = teach.build(w_dir)
+            steps_txt = explain(w_pkt, "data_and_writes", style="pseudocode")["lesson"]
+            self.assertIn("1 recognized write box (files, browser storage, or cookies)", steps_txt, label)
+            self.assertNotIn("file-write", steps_txt, label)
+
     def test_the_analogy_lesson_adds_a_picture_instead_of_repeating_the_answer(self):
         for qid in teach.QUESTION_IDS:
             question = next(q for q in self.packet["questions"] if q["id"] == qid)
