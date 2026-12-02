@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import {
+  ANGLES,
   NO_PATH_HINT,
   NO_PATH_LABEL,
   PACKAGES_TITLE,
@@ -275,35 +276,54 @@ function formRoot(fields) {
   return made;
 }
 
-test("explain and teach-back send the question, style and words, and draw what comes back", async () => {
+test("explain cycles five angles with one button and teach-back sends the user's words", async () => {
   const data = samplePythonData();
-  const fields = { style: "pseudocode", teach_back: "  run() reads API_KEY  " };
+  const fields = { teach_back: "  run() reads API_KEY  " };
   const { root, click } = formRoot(fields);
   const sent = [];
-  const replies = {
-    explain: { source: "curriculum", lesson: "Step 1 <b>", analogy: "", check_question: "Where?" },
-    teach_back: { source: "curriculum", verdict: "not_checked", what_the_code_does: "It reads API_KEY.",
-                  you_named: ["reads environment variable API_KEY"], what_to_add: [] },
-  };
-  createApp(root, data, sampleTeach(), async (body) => (sent.push(body), replies[body.action]));
+  let press = 0;
+  createApp(root, data, sampleTeach(), async (body) => {
+    sent.push(body);
+    if (body.action === "teach_back") {
+      return { source: "curriculum", verdict: "not_checked", what_the_code_does: "It reads API_KEY.",
+               you_named: ["reads environment variable API_KEY"], what_to_add: [] };
+    }
+    press += 1;
+    const fromModel = press >= 4;
+    return { source: fromModel ? "model" : "curriculum", style: body.style, angle: `Angle <${press}>`,
+             lesson: `Lesson ${press} (${body.style}) <b>`, analogy: fromModel ? `Fresh analogy ${press}` : "Static cabinet.", check_question: "Where?" };
+  });
   click({ "data-action": "select-question", "data-question": "secrets" });
-  click({ "data-action": "explain", "data-question": "secrets" });
-  assert.ok(root.innerHTML.includes("Working on it"));
-  await new Promise((r) => setTimeout(r, 0));
-  assert.ok(root.innerHTML.includes("Step 1 &lt;b&gt;"));
-  assert.ok(root.innerHTML.includes("Written by Meet Your Code from what it read in your code."));
+  assert.equal(root.innerHTML.includes('<select name="style">'), false, "dropdown is replaced by one button");
+  assert.ok(root.innerHTML.includes(">Explain it a different way</button>"));
+
+  const shownLessons = [];
+  for (let i = 0; i < 5; i += 1) {
+    click({ "data-action": "explain", "data-question": "secrets" });
+    if (i === 0) assert.ok(root.innerHTML.includes("Working on it"));
+    await new Promise((r) => setTimeout(r, 0));
+    // Self-check #5: the page must read and show the Python `angle` field on every press.
+    assert.ok(root.innerHTML.includes(`Angle &lt;${i + 1}&gt;`), `missing angle on press ${i + 1}`);
+    assert.ok(root.innerHTML.includes(`Lesson ${i + 1} (${ANGLES[i]}) &lt;b&gt;`));
+    if (i === 1 || i === 2) assert.equal(root.innerHTML.includes("Static cabinet."), false, "offline angles do not repeat static analogy");
+    if (i >= 3) assert.ok(root.innerHTML.includes(`Fresh analogy ${i + 1}`), "model replies show their fresh analogy");
+    shownLessons.push(root.innerHTML.match(/Lesson \d+ \([^)]+\)/)[0]);
+  }
+  assert.equal(new Set(shownLessons).size, 5, "five presses show five different explanations");
+  assert.deepEqual(sent.map((b) => b.style), ["analogy", "visual", "pseudocode", "story", "example"]);
+  assert.equal(sent[0].avoid, undefined);
+  assert.deepEqual(sent[1].avoid, ["Lesson 1 (analogy) <b>"]);
+  assert.ok(sent[4].avoid.includes("Fresh analogy 4"));
+
   click({ "data-action": "teach-back", "data-question": "secrets" });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(sent, [
-    { question_id: "secrets", action: "explain", style: "pseudocode" },
-    { question_id: "secrets", action: "teach_back", student_text: "run() reads API_KEY" },
-  ]);
+  assert.deepEqual(sent.at(-1), { question_id: "secrets", action: "teach_back", student_text: "run() reads API_KEY" });
   assert.ok(root.innerHTML.includes("can't tell whether your explanation is right"));
   assert.ok(root.innerHTML.includes("run() reads API_KEY"), "the typed words stay in the box");
 
   fields.teach_back = "   ";
   click({ "data-action": "teach-back", "data-question": "secrets" });
-  assert.equal(sent.length, 2, "nothing is sent for an empty explanation");
+  assert.equal(sent.length, 6, "nothing is sent for an empty explanation");
   assert.ok(root.innerHTML.includes("write your explanation first"));
 });
 
@@ -343,19 +363,29 @@ test("overlapping teacher requests never leave an answer stuck, and a double cli
   assert.equal(root.innerHTML.includes("Checking…"), false);
 });
 
-test("what the user typed and chose survives leaving the question and coming back", () => {
+test("what the user typed and explained survives leaving the question and coming back", async () => {
   const data = samplePythonData();
-  const fields = { style: "pro", teach_back: "my <own> words" };
-  const { root, click, change } = formRoot(fields);
-  createApp(root, data, sampleTeach(), async () => ({}), { get: () => "vibe", set() {} });
+  const fields = { teach_back: "my <own> words" };
+  const { root, click } = formRoot(fields);
+  const sent = [];
+  createApp(
+    root,
+    data,
+    sampleTeach(),
+    async (body) => (sent.push(body.style), { source: "curriculum", angle: "Everyday comparison", lesson: `Got ${body.style}` }),
+    { get: () => "vibe", set() {} }
+  );
   click({ "data-action": "select-question", "data-question": "secrets" });
-  change("style", "pro");
-  click({ "data-action": "select-question", "data-question": "libraries" }); // leaving saves secrets' form
-  fields.style = "analogy";
+  click({ "data-action": "explain", "data-question": "secrets" });
+  await new Promise((r) => setTimeout(r, 0));
+  click({ "data-action": "select-question", "data-question": "libraries" }); // leaving saves secrets' form & turn
   fields.teach_back = "";
   click({ "data-action": "select-question", "data-question": "secrets" });
-  assert.ok(root.innerHTML.includes('<option value="pro" selected>'));
+  assert.ok(root.innerHTML.includes("Got analogy"));
   assert.ok(root.innerHTML.includes("my &lt;own&gt; words</textarea>"));
+  click({ "data-action": "explain", "data-question": "secrets" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(sent, ["analogy", "visual"]);
 });
 
 test("postTeacher sends same-site JSON and turns every failure into a plain error", async () => {
@@ -409,9 +439,8 @@ test("the Vibe/Pro switch changes the answer and default style, and the choice i
   let html = root.innerHTML;
   assert.ok(html.includes('data-mode="vibe" aria-pressed="true"'));
   assert.ok(html.includes("referencing API_KEY") && html.includes("The idea:"));
-  assert.ok(html.includes('<option value="analogy" selected>'));
-  // This page has no chart: no explanation style may promise one (Erik's first test).
-  assert.ok(!/\bchart\b/i.test(html.match(/<select[\s\S]*?<\/select>/)[0]));
+  assert.ok(html.includes(">Explain it a different way</button>"));
+  assert.equal(html.includes("<select"), false);
 
   click({ "data-action": "set-mode", "data-mode": "pro" });
   html = root.innerHTML;
@@ -419,7 +448,7 @@ test("the Vibe/Pro switch changes the answer and default style, and the choice i
   assert.ok(html.includes('data-mode="pro" aria-pressed="true"'));
   assert.ok(html.includes("literal keys: &lt;API_KEY&gt;."));
   assert.equal(html.includes("The idea:"), false);
-  assert.ok(html.includes('<option value="pro" selected>'));
+  assert.ok(html.includes(">Explain it a different way</button>"));
 
   // A new visit opens in the remembered mode; an unknown value falls back to vibe.
   const again = fakeRoot();
@@ -830,9 +859,15 @@ test("meet-your-code DIR shows the questions you'll be asked, and one lights its
     const card = page.locator('.ov-fn-card.ov-lit[data-box-id="run.py:main:3"]');
     await card.waitFor();
     assert.ok((await page.locator(".ov-answer").innerText()).includes("API_KEY"));
-    await page.locator('[data-action="explain"]').click();
-    await page.locator(".ov-lesson").waitFor();
-    assert.ok((await page.locator(".ov-lesson").innerText()).includes("Written by Meet Your Code"));
+    assert.equal(await page.locator('select[name="style"]').count(), 0);
+    const seenBrowserLessons = [];
+    for (let i = 0; i < 5; i += 1) {
+      await page.locator('[data-action="explain"]').click();
+      await page.locator(".ov-lesson").waitFor();
+      seenBrowserLessons.push(await page.locator(".ov-lesson").innerText());
+    }
+    assert.equal(new Set(seenBrowserLessons).size, 5, "five presses in a real browser give five distinct explanations");
+    assert.ok(seenBrowserLessons[0].includes("Written by Meet Your Code"));
     await page.locator("#ov-teach-back").fill("main does not read API_KEY at all");
     await page.locator('[data-action="teach-back"]').click();
     const check = page.locator('.ov-check[data-verdict="not_checked"]');

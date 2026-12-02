@@ -638,12 +638,8 @@ export function renderQuestions(teach, state = {}) {
   </aside>`;
 }
 
-export const STYLES = [
-  ["analogy", "With an everyday comparison"],
-  ["visual", "By walking through the marked functions"],
-  ["pseudocode", "As numbered steps"],
-  ["pro", "For an engineer"],
-];
+// Five angles cycled by the "Explain it a different way" button (#9293); Pro view stays on the mode switch.
+export const ANGLES = ["analogy", "visual", "pseudocode", "story", "example"];
 
 const strings = (items) => list(items).filter((x) => typeof x === "string");
 
@@ -664,10 +660,16 @@ export function renderLesson(result) {
   if (!result) return "";
   if (result.error) return `<p class="ov-error" role="alert">Could not explain this: ${esc(result.error)}</p>`;
   if (result.pending) return `<p class="ov-card-meta" role="status">Working on it…</p>`;
+  const angle = typeof result.angle === "string" && result.angle ? `<p class="ov-lesson-angle"><strong>${esc(result.angle)}</strong></p>` : "";
+  const showAnalogy =
+    result.analogy &&
+    (result.source === "model" || !result.style || result.style === "analogy") &&
+    !String(result.lesson).includes(result.analogy);
   return `<div class="ov-lesson">
+    ${angle}
     ${sourceLine(result)}
     <p>${esc(result.lesson)}</p>
-    ${result.analogy && !String(result.lesson).includes(result.analogy) ? `<p class="ov-lesson-analogy"><em>${esc(result.analogy)}</em></p>` : ""}
+    ${showAnalogy ? `<p class="ov-lesson-analogy"><em>${esc(result.analogy)}</em></p>` : ""}
     ${result.check_question ? `<p class="ov-lesson-prompt"><strong>Try explaining it back:</strong> ${esc(result.check_question)}</p>` : ""}
   </div>`;
 }
@@ -875,15 +877,11 @@ export function renderQuestionVisual(q) {
 
 // The explain and teach-back cards for question `q`, side-by-side on desktop and stacked on mobile.
 function renderTeacher(q, talk = {}, mode = "vibe", answer = "") {
-  const style = talk.style || (mode === "pro" ? "pro" : "analogy");
   return `<section class="ov-teacher" aria-label="Learn this">
     <div class="ov-teach-box">
       <div class="ov-teach-head">${BUBBLE_SVG}<h3>Hear it another way</h3></div>
       <div class="ov-teach-controls">
-        <label>Explain it <select name="style">${STYLES.map(
-          ([value, label]) => `<option value="${value}"${style === value ? " selected" : ""}>${esc(label)}</option>`
-        ).join("")}</select></label>
-        <button type="button" data-action="explain" data-question="${esc(q.id)}">Explain this</button>
+        <button type="button" data-action="explain" data-question="${esc(q.id)}">Explain it a different way</button>
       </div>
       ${renderLesson(talk.lesson)}
     </div>
@@ -1043,13 +1041,6 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
     if (text !== undefined) talk[shown] = { ...talk[shown], text };
   }
 
-  // A style the user picked sticks to that question; until then the mode chooses the default.
-  root.addEventListener("change", (event) => {
-    if (shown && event.target?.getAttribute?.("name") === "style") {
-      talk[shown] = { ...talk[shown], style: event.target.value };
-    }
-  });
-
   function draw() {
     save();
     root.innerHTML = renderOverview(data, state, teach, lit, talk);
@@ -1058,13 +1049,14 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
 
   // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
   // A second click while one is out is ignored, so no reply is ever dropped.
-  async function ask(qid, key, body) {
+  async function ask(qid, key, body, onReply = null) {
     save();
     if (talk[qid]?.[key]?.pending) return;
     talk[qid] = { ...talk[qid], [key]: { pending: true } };
     draw();
     const reply = await post({ question_id: qid, ...body });
-    talk[qid] = { ...talk[qid], [key]: reply };
+    const extra = !reply?.error && onReply ? onReply(reply) : {};
+    talk[qid] = { ...talk[qid], ...extra, [key]: reply };
     draw();
   }
 
@@ -1074,7 +1066,15 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
     const action = target.getAttribute("data-action");
     const value = (name) => target.getAttribute(name);
     if (action === "explain") {
-      ask(value("data-question"), "lesson", { action: "explain", style: field("style") || "analogy" });
+      const qid = value("data-question");
+      const cur = talk[qid] || {};
+      const turn = cur.turn ?? 0;
+      const style = ANGLES[turn % ANGLES.length];
+      const avoid = strings(cur.seen);
+      ask(qid, "lesson", { action: "explain", style, ...(avoid.length ? { avoid } : {}) }, (reply) => ({
+        turn: turn + 1,
+        seen: [...new Set([...avoid, reply.lesson, ...(reply.source === "model" ? [reply.analogy] : [])].filter((s) => typeof s === "string" && s.trim()))].slice(-12),
+      }));
       return;
     }
     if (action === "teach-back") {

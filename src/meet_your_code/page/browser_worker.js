@@ -204,6 +204,7 @@ def _run_teacher(body_json):
                 qid,
                 style=data.get("style", "analogy"),
                 follow_up=data.get("follow_up"),
+                avoid=data.get("avoid"),
             )
         else:
             res = {"error": f"unknown action {action!r}"}

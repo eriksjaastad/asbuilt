@@ -100,6 +100,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     style=data.get("style", "analogy"),
                     follow_up=data.get("follow_up"),
                     connection=self.server.teacher_connection,
+                    avoid=data.get("avoid"),
                 )
             else:
                 return self._write_json(400, {"error": f"unknown action {action!r}"})

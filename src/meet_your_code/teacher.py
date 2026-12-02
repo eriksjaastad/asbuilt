@@ -1,18 +1,18 @@
 """Interactive AI Teacher and Teach-Back verifier built on Meet Your Code's deterministic curriculum (`D-002`, `D-028`).
 
 Usage:
-  python -m meet_your_code.teacher PATH --question secrets [--style analogy|visual|pseudocode|pro] [--follow-up "..."]
+  python -m meet_your_code.teacher PATH --question secrets [--style analogy|visual|pseudocode|story|example|pro] [--follow-up "..."]
   python -m meet_your_code.teacher PATH --question secrets --teach-back "My explanation..."
 
 Meet Your Code separates the **curriculum and truth map** (`meet_your_code.teach` + `meet_your_code.why`) from the
 **live teacher** (`meet_your_code.connections.ask`):
-1. `explain(packet, question_id, style, follow_up, connection)`:
+1. `explain(packet, question_id, style, follow_up, connection, avoid)`:
    Packages the parser-proven facts and historical decisions/commits for `question_id` into a
-   pedagogical prompt tailored to the student's chosen learning style (`analogy`, `visual`,
-   `pseudocode`, or `pro`). When `MEET_YOUR_CODE_MODEL` is unset (the default `Mock` connection),
+   pedagogical prompt tailored to the requested angle (`analogy`, `visual`, `pseudocode`, `story`,
+   `example`, or `pro`). When `MEET_YOUR_CODE_MODEL` is unset (the default `Mock` connection),
    returns a deterministic lesson directly from the parsed curriculum packet without calling out.
-   When a live model replies, every cited `box_id` is validated against `packet["box_ids"]`
-   (`D-002`: any unknown box ID is refused with `PlanError`).
+   When a live model replies, every cited `box_id` is validated against that question's parsed
+   `box_ids` (`D-002`: any box ID outside the question's parsed facts is refused with `PlanError`).
 2. `check_teach_back(packet, question_id, student_text, connection)`:
    Puts the student's own-words explanation beside the parser-proven facts for `question_id`.
    In default `Mock` mode it lists which facts the student named and never says they are right
@@ -32,28 +32,22 @@ from meet_your_code.connections import ConnectionFailed, ask
 from meet_your_code.plan import _object
 from meet_your_code.state import PlanError
 
-STYLES = ("analogy", "visual", "pseudocode", "pro")
+ANGLES = ("analogy", "visual", "pseudocode", "story", "example")
+STYLES = (*ANGLES, "pro")
+ANGLE_LABELS = {
+    "analogy": "Everyday comparison", "visual": "Picture in your code", "pseudocode": "Numbered steps",
+    "story": "Short story", "example": "Concrete example", "pro": "Engineer view",
+}
 VERDICTS = ("solid", "partial", "needs_review", "not_checked")
 _MOCK_REPLY = '{"notes": []}'
 
 _STYLE_GUIDANCE = {
-    "analogy": (
-        "Teach using a concrete, everyday real-world analogy (like a workshop, studio, post office, or building) "
-        "that maps directly to the proven boxes and facts. Keep paragraphs short and dyslexia-friendly."
-    ),
-    "visual": (
-        "Teach as a spatial walkthrough of the marked function cards on the page: describe which function "
-        "starts the work, which one it hands the data to next, and what happens at the edge of the program."
-    ),
-    "pseudocode": (
-        "Teach as a numbered, plain-English step-by-step pseudocode story ('Step 1: ... Step 2: ...') "
-        "with zero raw syntax jargon."
-    ),
-    "pro": (
-        "Teach at an experienced engineer code-review level: cite exact function signatures, their files and "
-        "line numbers in words, like \"lines 725-877 of app/net.py\", "
-        "try/catch boundaries, and timeout behavior."
-    ),
+    "analogy": "Teach with a concrete everyday analogy (like a workshop, post office, or building) mapped strictly to the proven boxes and facts.",
+    "visual": "Teach as a spatial walkthrough of the marked function cards on the page: which function starts, what comes next, and what happens at the edge.",
+    "pseudocode": "Teach as a numbered plain-English step-by-step pseudocode story ('Step 1: ... Step 2: ...') with zero raw syntax jargon.",
+    "story": "Teach as a brief two-to-three-sentence story following one concrete moment when this program runs, grounded strictly in the parsed facts.",
+    "example": "Teach by zooming in on one specific function, package, or component from the parsed facts and explaining what that single example shows.",
+    "pro": 'Teach at an experienced engineer code-review level: cite exact function signatures, their files and line numbers in words, like "lines 725-877 of app/net.py", try/catch boundaries, and timeout behavior.',
 }
 
 EXPLAIN_PROMPT = """You are Meet Your Code's Teacher. Your job is to teach a builder how their own code works so they feel real ownership and never get caught flat-footed by a technical question.
@@ -64,8 +58,7 @@ QUESTION BEING TAUGHT: {question_title}
 UNDERLYING CONCEPT: {concept}
 LEARNING STYLE ({style}): {style_guidance}
 <data>
-{follow_up_block}
-ALLOWED BOX IDS (cite only from this list): {allowed_box_ids}
+{follow_up_block}{avoid_block}ALLOWED BOX IDS (cite only from this list): {allowed_box_ids}
 CURRICULUM FACTS (parser-proven): {question_facts}
 HISTORICAL WHY (from git & DECISIONS.md): {why_facts}
 </data>
@@ -73,7 +66,7 @@ HISTORICAL WHY (from git & DECISIONS.md): {why_facts}
 Reply with JSON only, using this exact schema:
 {{
   "lesson": "<clear explanation in the requested style, 2 to 5 short sentences>",
-  "analogy": "<one vivid real-world analogy sentence grounded in the facts>",
+  "analogy": "<one vivid real-world analogy sentence grounded in the facts, fresh and different from any PREVIOUS EXPLANATIONS>",
   "check_question": "<one friendly Socratic question asking the student to explain a piece of this back in their own words>",
   "box_ids": ["<zero or more box IDs from ALLOWED BOX IDS that this lesson talks about>"]
 }}
@@ -199,6 +192,184 @@ def _where(item: dict) -> str:
     return f"in {file}"
 
 
+def _plural(n: int, one: str, many: str) -> str:
+    """Format count `n` with singular `one` or plural `many`."""
+    return f"{n} {one if n == 1 else many}"
+
+
+def _unread_hint(packet: dict, question: dict) -> str:
+    """Short caveat when part of the project was skipped or unread, matching `teach.py`."""
+    if packet.get("problems") or "could not be read" in (question.get("vibe_summary") or ""):
+        return " Some of the project could not be read, so check the skipped list too."
+    return ""
+
+
+def _env_phrase(item: dict) -> str:
+    """Describe the proven environment operation on `item` without claiming where any value came from."""
+    how, key = item.get("how", "read"), item.get("env_name")
+    if how == "check":
+        return f"checks whether {key} is set in the environment" if key else "checks whether an environment key is set"
+    if how == "remove":
+        return f"removes {key} from the environment" if key else "removes a value from the environment"
+    if how == "default":
+        return f"sets a default for {key} in the environment" if key else "sets a default in the environment"
+    if how == "set":
+        return f"sets {key} in the environment" if key else "sets an environment value"
+    if how == "write":
+        return f"changes {key} in the environment" if key else "changes the environment"
+    return f"reads {key} from the environment" if key else "reads from the environment"
+
+
+def _lib_caveat(question: dict) -> str:
+    """Caveat when root manifests could not be read or contained unread declarations (like `-r` includes)."""
+    bad = question.get("unreadable_manifests") or []
+    not_read = question.get("not_read_declarations") or []
+    parts = [
+        *([f"unreadable manifest {', '.join(bad)}"] if bad else []),
+        *([f"{_plural(len(not_read), 'unread declaration', 'unread declarations')}"] if not_read else []),
+    ]
+    return f" Package data is incomplete ({'; '.join(parts)})." if parts else ""
+
+
+def _question_box_ids(packet: dict, question: dict) -> list[str]:
+    """Every charted `box_id` present in `question`'s structured parsed facts (`D-002`)."""
+    packet_boxes = set(packet.get("box_ids") or [])
+    raw: list[str] = list(question.get("box_ids") or [])
+    for group_key in ("items", "inputs", "writes", "models", "no_path_found"):
+        for item in question.get(group_key) or []:
+            if isinstance(item, dict) and isinstance(item.get("box_id"), str):
+                raw.append(item["box_id"])
+    for group_key in ("entries", "components", "shared"):
+        for group in question.get(group_key) or []:
+            if not isinstance(group, dict):
+                continue
+            for list_key in ("roots", "member_ids"):
+                for bid in group.get(list_key) or []:
+                    if isinstance(bid, str):
+                        raw.append(bid)
+    return list(dict.fromkeys(b for b in raw if b in packet_boxes))
+
+
+def _deterministic_steps(packet: dict, question: dict) -> str:
+    """Numbered plain-English steps built from `question`'s parsed facts without repeating `vibe_summary`."""
+    qid, c, items = question["id"], question.get("counts") or {}, question.get("items") or []
+    unread = _unread_hint(packet, question)
+    if qid == "secrets":
+        if not items:
+            return f"Step 1: Scan parsed functions for recognized os.environ, os.getenv, process.env, and Deno.env accesses. Step 2: 0 recognized environment accesses were matched in the code read.{unread} Step 3: Dynamic wrappers or plain strings in code are not ruled out by this count."
+        raw_keys = question.get("named_keys") or []
+        keys = (", ".join(raw_keys[:4]) + (f" and {len(raw_keys) - 4} more" if len(raw_keys) > 4 else "")) if raw_keys else "dynamic key names"
+        reads = sum(1 for i in items if i.get("how", "read") in ("read", "check"))
+        changes = len(items) - reads
+        return f"Step 1: Match {_plural(len(items), 'recognized environment access', 'recognized environment accesses')} ({keys}). Step 2: {_plural(reads, 'access reads or checks', 'accesses read or check')} the environment and {_plural(changes, 'access sets, defaults, or removes', 'accesses set, default, or remove')} a value. Step 3: Start at {items[0]['box_name']} {_where(items[0])}, which {_env_phrase(items[0])}.{unread}"
+    if qid == "network_failures":
+        if not items:
+            return f"Step 1: Scan parsed functions for recognized HTTP, socket, and subprocess calls. Step 2: 0 recognized outbound calls were matched in the code read.{unread} Step 3: Unmatched SDK clients or injected wrappers are not ruled out by static scan."
+        unk = f", {_plural(c.get('unknown_catch', 0), 'call has', 'calls have')} no static try proof" if c.get("unknown_catch") else ""
+        passed_tmo = sum(1 for i in items if i.get("timeout") == "passed")
+        unproven_tmo = sum(1 for i in items if i.get("timeout") not in ("passed", "none", "absent"))
+        tmo_unk = f", and {_plural(unproven_tmo, 'call has', 'calls have')} unproven timeout" if unproven_tmo else ""
+        return f"Step 1: Match {_plural(len(items), 'recognized outbound call', 'recognized outbound calls')}, starting in {items[0]['box_name']} {_where(items[0])}. Step 2: {_plural(c.get('caught', 0), 'call sits', 'calls sit')} in try and {_plural(c.get('uncaught', 0), 'call raises', 'calls raise')} to callers{unk}. Step 3: {_plural(passed_tmo, 'call passes', 'calls pass')} a timeout, {_plural(c.get('no_timeout', 0), 'call omits a timeout or passes None', 'calls omit a timeout or pass None')}{tmo_unk}.{unread}"
+    if qid == "data_and_writes":
+        return f"Step 1: Match {_plural(c.get('entry_components', 0), 'entry component', 'entry components')}. Step 2: Match {_plural(c.get('input_boxes', 0), 'recognized input box', 'recognized input boxes')}. Step 3: Match {_plural(c.get('write_boxes', 0), 'recognized write box (files, browser storage, or cookies)', 'recognized write boxes (files, browser storage, or cookies)')} and {_plural(c.get('model_boxes', 0), 'recognized AI-SDK box', 'recognized AI-SDK boxes')}.{unread}"
+    if qid == "libraries":
+        lib_note = _lib_caveat(question)
+        if not items:
+            return f"Step 1: Check root pyproject.toml, requirements.txt, and package.json. Step 2: 0 readable package entries were extracted.{lib_note} Step 3: Only declarations Meet Your Code could parse from root manifests are counted."
+        src = ", ".join(question.get("manifests_read") or []) or "root manifests"
+        return f"Step 1: Read parsed declarations from {src}. Step 2: Count {_plural(c.get('runtime', 0), 'runtime package', 'runtime packages')} and {_plural(c.get('dev', 0), 'dev package', 'dev packages')}. Step 3: Check installed metadata for summaries.{lib_note}"
+    return f"Step 1: Parse {_plural(c.get('files', 0), 'source file', 'source files')} into {_plural(c.get('boxes', 0), 'function or class box', 'function or class boxes')}. Step 2: Trace {_plural(c.get('components', 0), 'component', 'components')} and {_plural(c.get('shared_files', 0), 'shared helper file', 'shared helper files')}. Step 3: Flag {_plural(c.get('no_path_found', 0), 'box', 'boxes')} with no static entry path.{unread}"
+
+
+def _deterministic_story(packet: dict, question: dict) -> str:
+    """Short narrative angle grounded strictly in `question`'s parsed facts (never inventing cross-box paths)."""
+    qid, items, unread = question["id"], question.get("items") or [], _unread_hint(packet, question)
+    if qid == "secrets":
+        if not items:
+            return f"Across the functions Meet Your Code parsed, 0 lines matched a recognized environment access; dynamic property lookups or values passed in other ways are not ruled out.{unread}"
+        f0 = items[0]
+        return f"When execution reaches {f0['box_name']}, {_where(f0)}, it {_env_phrase(f0)} ({_plural(len(items), 'recognized environment access', 'recognized environment accesses')} across the code read).{unread}"
+    if qid == "network_failures":
+        if not items:
+            return f"Across the functions Meet Your Code parsed, 0 lines matched a recognized HTTP, socket, or subprocess call; calls made through unrecognized SDKs or dynamic clients would not appear here.{unread}"
+        f0 = items[0]
+        way_phrase = {"command": "runs an outside command", "connect": "opens a network connection"}.get(f0.get("way"), "sends a network request")
+        what = f"{way_phrase} to {f0['host']}" if f0.get("host") else way_phrase
+        net = {True: "the call sits inside a try block", False: "no try block wraps it in that function, so an uncaught error rises to its caller"}.get(f0.get("caught"), "there is no static try/catch proof on that call")
+        tmo = {"passed": "passes a timeout", "none": "passes timeout=None", "absent": "omits a timeout"}.get(f0.get("timeout"), "has no static timeout proof")
+        return f"Follow a run into {f0['box_name']}, {_where(f0)}: it {what}, {net}, and {tmo}."
+    if qid == "data_and_writes":
+        entries, writes, models = question.get("entries") or [], question.get("writes") or [], question.get("models") or []
+        parts = [
+            f"Work can start at {entries[0]['name']} ({entries[0]['kind']})." if entries else "No recognized standalone command, web page, or script entry component was matched in the files read.",
+            *([f"Write-marked code includes {writes[0]['box_name']} {_where(writes[0])}."] if writes else []),
+            *([f"AI-SDK-marked code includes {models[0]['box_name']} {_where(models[0])}."] if models else []),
+        ]
+        if len(parts) == 1:
+            parts.append("0 boxes in the code read matched a recognized write or AI-SDK mark.")
+        return " ".join(parts) + unread
+    if qid == "libraries":
+        lib_note = _lib_caveat(question)
+        if not items:
+            return f"0 readable package entries were extracted from root manifests.{lib_note}" if lib_note else "In the root manifest files Meet Your Code checked, 0 third-party packages were declared."
+        run = [i["name"] for i in items if not i.get("dev")]
+        dev = [i["name"] for i in items if i.get("dev")]
+        a = f"At run time the parsed manifests declare {', '.join(run[:3])}." if run else "At run time 0 packages are declared in the parsed root manifests."
+        b = f" On the workbench {', '.join(dev[:3])} assist with testing or tooling." if dev else " No separate dev-only packages are listed there."
+        return a + b + lib_note
+    comps, shared, unr = question.get("components") or [], question.get("shared") or [], question.get("no_path_found") or []
+    if not comps:
+        c = question.get("counts") or {}
+        return f"Across {_plural(c.get('files', 0), 'file', 'files')} and {_plural(c.get('boxes', 0), 'box', 'boxes')}, no runnable entry point was proven, leaving {_plural(len(unr), 'box', 'boxes')} without a static entry path.{unread}"
+    sh_used = ", ".join((shared[0].get("used_by") or [])[:3]) if shared else ""
+    mid = f" Shared helper {shared[0]['name']} serves {sh_used}." if shared and sh_used else (" Each component keeps its own helpers with zero shared helper files." if not shared else "")
+    tail = f" {_plural(len(unr), 'box sits', 'boxes sit')} outside those static paths." if unr else ""
+    return f"One runnable component is {comps[0]['name']} ({comps[0]['kind']}).{mid}{tail}{unread}"
+
+
+def _deterministic_example(packet: dict, question: dict) -> str:
+    """Zoom in on one concrete parsed example from `question`."""
+    qid, items = question["id"], question.get("items") or []
+    total, unread = len(packet.get("box_ids") or []), _unread_hint(packet, question)
+    if qid == "secrets":
+        if items:
+            f0 = items[0]
+            return f"One concrete example: {f0['box_name']} ({_where(f0)}) {_env_phrase(f0)}."
+        return f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 lines matched a recognized environment variable access.{unread}"
+    if qid == "network_failures":
+        if items:
+            p = next((i for i in items if i.get("caught") is False or i.get("timeout") in ("none", "absent")), items[0])
+            host = f" to {p['host']}" if p.get("host") else ""
+            way_label = {"command": "outside command", "connect": "socket connection"}.get(p.get("way"), "network request")
+            caught = {True: "inside a try block", False: "not inside a try block"}.get(p.get("caught"), "no static try proof")
+            tmo = "passes a timeout" if p.get("timeout") == "passed" else ("no timeout set" if p.get("timeout") in ("none", "absent") else "timeout not proven")
+            art = "an" if way_label.startswith("o") else "a"
+            return f"One concrete example: {p['box_name']} ({_where(p)}) makes {art} {way_label}{host} ({caught}; {tmo})."
+        return f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 lines matched a recognized HTTP, socket, or subprocess call.{unread}"
+    if qid == "data_and_writes":
+        parts = [
+            *([f"entry {question['entries'][0]['name']} ({question['entries'][0]['kind']})"] if question.get("entries") else []),
+            *([f"input in {question['inputs'][0]['box_name']} {_where(question['inputs'][0])}"] if question.get("inputs") else []),
+            *([f"write in {question['writes'][0]['box_name']} {_where(question['writes'][0])}"] if question.get("writes") else []),
+            *([f"AI SDK in {question['models'][0]['box_name']} {_where(question['models'][0])}"] if question.get("models") else []),
+        ]
+        return f"Concrete examples: {'; '.join(parts)}." if parts else f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 boxes matched a recognized entry, input, write, or AI-SDK mark.{unread}"
+    if qid == "libraries":
+        lib_note = _lib_caveat(question)
+        if items:
+            f0 = items[0]
+            summary = (f0.get("summary") or "").rstrip(".")
+            desc = f" — {summary}" if summary else ""
+            return f"One concrete example: {f0['name']} ({f0['registry']}, {'dev tool' if f0.get('dev') else 'runtime library'}){desc}.{lib_note}"
+        return f"Concrete check: root pyproject.toml, requirements.txt, and package.json contributed 0 readable package entries.{lib_note}"
+    unr, comps = question.get("no_path_found") or [], question.get("components") or []
+    if unr:
+        return f"One concrete example to ask about: {unr[0]['box_name']} in {unr[0]['file']} has no proven static path from a known entry point."
+    if comps:
+        return f"One concrete example: component {comps[0]['name']} ({comps[0]['kind']}) holds {_plural(comps[0]['member_count'], 'exclusively reached box', 'exclusively reached boxes')}."
+    return f"Concrete check: {_plural(total, 'box was', 'boxes were')} parsed with 0 runnable entry points proven.{unread}"
+
+
 def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: str | None) -> dict:
     """Build a deterministic curriculum lesson when no live AI model is enabled (`Mock` mode)."""
     analogy = _deterministic_analogy(question)
@@ -214,13 +385,22 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
         )
         base_lesson = f"{analogy}{where}"
     elif style == "pseudocode":
-        # No "recorded why" step: nothing ties a decision to this question, and a lesson must not guess one.
-        steps = [f"Step 1 (Concept): {question['concept']}", f"Step 2 (In this project): {question['vibe_summary']}"]
-        base_lesson = " ".join(steps)
+        base_lesson = _deterministic_steps(packet, question)
+    elif style == "story":
+        base_lesson = _deterministic_story(packet, question)
+    elif style == "example":
+        base_lesson = _deterministic_example(packet, question)
     else:  # visual
         # The page has no chart, only function cards it marks: name those, and only those it can draw.
         drawn = set(packet.get("box_ids") or [])
-        names = {i.get("box_id"): i.get("box_name") for i in question.get("items") or [] if i.get("box_name")}
+        sources = (
+            *(question.get("items") or []),
+            *(question.get("inputs") or []),
+            *(question.get("writes") or []),
+            *(question.get("models") or []),
+            *(question.get("no_path_found") or []),
+        )
+        names = {i.get("box_id"): i.get("box_name") for i in sources if isinstance(i, dict) and i.get("box_name")}
         marked = [b for b in question.get("box_ids") or [] if b in drawn]
         # Never parse a name out of an id (some carry line and column suffixes): name a function only
         # when the packet says its name, else point at the cards without naming them.
@@ -241,6 +421,7 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
         "question_id": question["id"],
         "question": question["question"],
         "style": style,
+        "angle": ANGLE_LABELS[style],
         "source": "curriculum",
         "lesson": base_lesson,
         "analogy": analogy,
@@ -249,8 +430,14 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
     }
 
 
-def _parse_explain_reply(reply: str, allowed_boxes: set[str], question: dict, style: str) -> dict:
-    """Parse and validate a live AI Teacher JSON reply for `explain`, refusing unknown box IDs."""
+def _parse_explain_reply(
+    reply: str,
+    allowed_boxes: set[str],
+    question: dict,
+    style: str,
+    avoid: list[str] | None = None,
+) -> dict:
+    """Parse and validate a live AI Teacher JSON reply for `explain`, refusing unknown box IDs or repeats."""
     text = _strip_fence(reply)
     try:
         said = json.loads(text, object_pairs_hook=lambda pairs: _object(pairs, "the teacher reply"))
@@ -263,14 +450,20 @@ def _parse_explain_reply(reply: str, allowed_boxes: set[str], question: dict, st
         val = said.get(field)
         if not isinstance(val, str) or not val.strip():
             raise PlanError(f"teacher reply {field} is empty or not a string")
+    lesson = said["lesson"].strip()
+    analogy = said["analogy"].strip()
+    seen_norm = {s.strip().lower() for s in (avoid or []) if s and s.strip()}
+    if lesson.lower() in seen_norm or analogy.lower() in seen_norm:
+        raise PlanError("teacher reply repeated a previous explanation or analogy")
     box_ids = _validate_box_ids(said.get("box_ids"), allowed_boxes, "teacher reply")
     return {
         "question_id": question["id"],
         "question": question["question"],
         "style": style,
+        "angle": ANGLE_LABELS[style],
         "source": "model",
-        "lesson": said["lesson"].strip(),
-        "analogy": said["analogy"].strip(),
+        "lesson": lesson,
+        "analogy": analogy,
         "check_question": said["check_question"].strip(),
         "box_ids": box_ids,
     }
@@ -282,15 +475,18 @@ def explain(
     style: str = "analogy",
     follow_up: str | None = None,
     connection=None,
+    avoid: list[str] | None = None,
 ) -> dict:
-    """Teach `question_id` from `packet` in `style`, optionally answering a student's `follow_up` question."""
+    """Teach `question_id` from `packet` in `style`, avoiding prior explanations in `avoid`."""
     if not isinstance(style, str) or style not in STYLES:
         raise PlanError(f"unknown style {style!r} (choose from: {', '.join(STYLES)})")
     if follow_up is not None and not isinstance(follow_up, str):
         raise PlanError("follow_up must be text")
+    if avoid is not None and (not isinstance(avoid, list) or not all(isinstance(x, str) for x in avoid)):
+        raise PlanError("avoid must be a list of strings")
     question = _find_question(packet, question_id)
-    allowed_list = list(packet.get("box_ids") or [])
-    allowed_set = set(allowed_list)
+    question_boxes = _question_box_ids(packet, question)
+    avoid_clean = [x.strip() for x in (avoid or []) if x.strip()][-12:]
 
     why_info = packet.get("why") or {}
     why_compact = {
@@ -303,20 +499,26 @@ def explain(
         if follow_up and follow_up.strip()
         else ""
     )
+    avoid_block = (
+        f"PREVIOUS EXPLANATIONS (do not repeat these lessons or analogies; pick a fresh angle and analogy): {_data([x[:600] for x in avoid_clean])}\n"
+        if avoid_clean
+        else ""
+    )
     prompt = EXPLAIN_PROMPT.format(
         question_title=question["question"],
         concept=question["concept"],
         style=style,
         style_guidance=_STYLE_GUIDANCE[style],
         follow_up_block=follow_block,
-        allowed_box_ids=_data(question.get("box_ids") or allowed_list[:25]),
+        avoid_block=avoid_block,
+        allowed_box_ids=_data(question_boxes),
         question_facts=_data(question),
         why_facts=_data(why_compact),
     )
     reply = ask(prompt, connection)
     if reply.strip() == _MOCK_REPLY:
         return _deterministic_explain(packet, question, style, follow_up)
-    return _parse_explain_reply(reply, allowed_set, question, style)
+    return _parse_explain_reply(reply, set(question_boxes), question, style, avoid_clean)
 
 
 def _facts(question: dict) -> list[dict]:
