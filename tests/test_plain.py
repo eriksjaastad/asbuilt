@@ -698,7 +698,7 @@ class PlainTest(unittest.TestCase):
                 ),
                 (
                     "This sends data in a network request: urllib.request.Request(...).",
-                    "urllib.request.Request(...). This call is not inside try.",
+                    "urllib.request.Request(...).",
                 ),
             ],
         )

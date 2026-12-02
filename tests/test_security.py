@@ -113,6 +113,29 @@ class SecurityTest(unittest.TestCase):
         self.assertTrue(loop["fact"]["repeats"])
         self.assertIn("loop", loop["expert"])
 
+    def test_try_is_stated_on_the_urlopen_that_sends_a_request_never_on_the_request(self):
+        head = "import urllib.request\ndef go(body):\n"
+        build = "    req = urllib.request.Request('https://example.com/x', data=body)\n"
+        send = "    urllib.request.urlopen(req, timeout=5)\n"
+
+        def guarded(text):
+            body = "".join("    " + line + "\n" for line in text.splitlines())
+            return "    try:\n" + body + "    except OSError:\n        raise\n"
+
+        for source, caught in (
+            (head + build + guarded(send), True),  # land-tracker notify.send
+            (head + guarded(build) + send, False),
+            (head + guarded("    urllib.request.urlopen(urllib.request.Request('https://example.com/x', data=body))\n"), True),
+        ):
+            notes = _notes(source, "go()")
+            request = next(n for n in notes if n["fact"]["at"].startswith("urllib.request.Request"))
+            opened = next(n for n in notes if n["fact"]["at"].startswith("urllib.request.urlopen"))
+            self.assertIsNone(request["fact"]["caught"], source)
+            self.assertNotIn("try", request["expert"], source)
+            self.assertIn("sends your data", request["plain"], source)
+            self.assertIs(opened["fact"]["caught"], caught, source)
+            self.assertIn("This call is inside try." if caught else "This call is not inside try.", opened["expert"], source)
+
     def test_a_client_constructor_a_model_call_and_a_write_get_no_security_note(self):
         self.assertIsNone(_notes("import requests\ndef make():\n    requests.Session()\n", "make()"))
         self.assertIsNone(_notes("from openai import OpenAI\ndef chat():\n    return OpenAI()\n", "chat()"))

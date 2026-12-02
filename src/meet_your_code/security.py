@@ -450,7 +450,10 @@ def facts(node, module, consts=None):
                 bit = _name_bit(arg, found_name)
             add("env", callee, _shown(fun, [bit] if bit else []), fields)
             return
-        fields = {"way": call_way(path), "caught": _within(cur, "try_statement")}
+        # Building a Request cannot fail on the network; the urlopen that sends it is its own fact
+        # with its own try. So a Request makes no try claim (None), rather than one about the wrong call.
+        caught = None if path[-1] == "Request" else _within(cur, "try_statement")
+        fields = {"way": call_way(path), "caught": caught}
         if _within(cur, "for_statement", "while_statement"):
             fields["repeats"] = True
         timeout = _timeout(current, fun, path, scope)
@@ -608,7 +611,8 @@ def _expert(fact):
     timeout = _timeout_line(fact)
     if timeout:
         parts.append(timeout)
-    parts.append("This call is inside try." if fact.get("caught") else "This call is not inside try.")
+    if fact.get("caught") is not None:
+        parts.append("This call is inside try." if fact["caught"] else "This call is not inside try.")
     if fact.get("repeats"):
         parts.append("This call is inside a loop in this box.")
     return " ".join(parts)
