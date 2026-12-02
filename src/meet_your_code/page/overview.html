@@ -577,77 +577,60 @@
       color: var(--ink);
     }
 
-    .ov-stat-grid {
+    .ov-chalk-pics {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
     }
 
-    .ov-stat-tile {
-      padding: 12px 14px;
-      border: 2px solid var(--ink);
-      border-radius: 12px;
-      background: #fff;
+    .ov-chalk-pic {
+      margin: 0;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 8px;
+      min-width: 0;
     }
 
-    .ov-stat-tile[data-tone="yellow"] { background: #fdf6d6; }
-    .ov-stat-tile[data-tone="blue"] { background: #eaf3fc; }
-    .ov-stat-tile[data-tone="mint"] { background: #e6f5ed; }
-    .ov-stat-tile[data-tone="pink"] { background: #fcebe8; }
-    .ov-stat-tile[data-tone="lavender"] { background: #f3edf9; }
+    .ov-chalk-frame {
+      position: relative;
+      padding: 12px 12px 8px;
+      background:
+        radial-gradient(ellipse at 25% 20%, rgba(255, 255, 255, 0.055), transparent 62%),
+        var(--board);
+      border: 3px solid var(--ink);
+      border-radius: 14px;
+      box-shadow: inset 0 0 0 2px rgba(241, 237, 227, 0.14), 3px 4px 0 rgba(43, 41, 37, 0.14);
+      color: var(--chalk);
+    }
 
-    .ov-stat-num {
+    .ov-chalk-tag {
+      display: inline-block;
+      margin: 0 0 4px;
       font-family: "Kalam", cursive;
-      font-size: 30px;
+      font-size: 15.5px;
       font-weight: 700;
-      line-height: 1;
-      color: var(--ink);
-      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+      color: var(--chalk-yellow);
     }
 
-    .ov-stat-label {
-      font-size: 14.5px;
-      font-weight: 700;
-      color: var(--ink);
+    .ov-chalk-frame svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+    }
+
+    .ov-chalk-cap {
+      font-size: 13.5px;
+      line-height: 1.4;
+      color: var(--ink-soft);
+      overflow-wrap: anywhere;
     }
 
     .ov-stat-sub {
       font-size: 13px;
       color: var(--ink-muted);
       line-height: 1.35;
-    }
-
-    .ov-flow-diagram {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr auto 1fr;
-      gap: 8px;
-      align-items: stretch;
-    }
-
-    .ov-flow-step {
-      padding: 12px 14px;
-      border: 2px solid var(--ink);
-      border-radius: 12px;
-      background: #fff;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .ov-flow-step[data-tone="blue"] { background: #eaf3fc; }
-    .ov-flow-step[data-tone="yellow"] { background: #fdf6d6; }
-    .ov-flow-step[data-tone="mint"] { background: #e6f5ed; }
-
-    .ov-flow-arrow {
-      align-self: center;
-      font-family: "Kalam", cursive;
-      font-size: 26px;
-      font-weight: 700;
-      color: var(--ink);
-      padding: 0 2px;
     }
 
     .ov-key-chips {
@@ -1352,15 +1335,8 @@
           "main"
           "packages";
       }
-      .ov-teacher {
+      .ov-teacher, .ov-chalk-pics {
         grid-template-columns: 1fr;
-      }
-      .ov-flow-diagram {
-        grid-template-columns: 1fr;
-      }
-      .ov-flow-arrow {
-        transform: rotate(90deg);
-        justify-self: center;
       }
     }
 

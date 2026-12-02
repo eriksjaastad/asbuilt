@@ -556,6 +556,117 @@ def _architecture_question(payload: dict, boxes: list[dict], unread: str = "") -
     }
 
 
+def _entry_map(payload: dict) -> dict[str, list[str]]:
+    """Map each `box_id` to the entry component names proven to reach it (`D-002`)."""
+    reached: dict[str, list[str]] = {}
+    for key in ("components", "js_components"):
+        info = payload.get(key)
+        if not isinstance(info, dict):
+            continue
+        for comp in info.get("components") or []:
+            cname = comp.get("name") or ""
+            if not cname:
+                continue
+            for bid in (*(comp.get("roots") or []), *(m["id"] for m in (comp.get("members") or []))):
+                holders = reached.setdefault(bid, [])
+                if cname not in holders:
+                    holders.append(cname)
+        for sh in info.get("shared") or []:
+            for m in sh.get("members") or []:
+                holders = reached.setdefault(m["id"], [])
+                for cname in m.get("used_by") or ():
+                    if cname and cname not in holders:
+                        holders.append(cname)
+    return reached
+
+
+def _reaching(entry_by_box: dict[str, list[str]], box_ids: list[str]) -> list[str]:
+    """Unique entry component names proven to reach at least one box in `box_ids`."""
+    return list(dict.fromkeys(c for bid in box_ids for c in entry_by_box.get(bid, ())))
+
+
+def _attach_paths(payload: dict, questions: list[dict]) -> None:
+    """Attach parser-proven `path` facts for the two chalk pictures on each question (`#9294`)."""
+    by_box = _entry_map(payload)
+    by_id = {q["id"]: q for q in questions}
+
+    def _net_target(item: dict) -> str:
+        return item["host"] or {"command": "outside command", "connect": "socket"}.get(item["way"], "network call")
+
+    def _lane(items: list[dict]) -> tuple[str, list[str]]:
+        reached = next((x for x in items if by_box.get(x["box_id"])), None)
+        entry = by_box[reached["box_id"]][0] if reached else ""
+        ordered = ([reached["box_name"]] if reached else []) + [x["box_name"] for x in items]
+        return entry, list(dict.fromkeys(ordered))[:3]
+
+    sec = by_id["secrets"]
+    sec_items = sec["items"]
+    sec_lead = next((i for i in sec_items if by_box.get(i["box_id"])), sec_items[0]) if sec_items else None
+    sec_lead_entries = by_box.get(sec_lead["box_id"], []) if sec_lead else []
+    sec_lead_keys = [sec_lead["env_name"]] if sec_lead and sec_lead.get("env_name") else []
+    sec["path"] = {
+        "entries": list(dict.fromkeys([*sec_lead_entries, *_reaching(by_box, sec["box_ids"])]))[:4],
+        "keys": list(dict.fromkeys([*sec_lead_keys, *sec["named_keys"]]))[:4],
+        "boxes": list(dict.fromkeys([*( [sec_lead["box_name"]] if sec_lead else [] ), *(i["box_name"] for i in sec_items)]))[:4],
+        "lead_key": (sec_lead.get("env_name") or "dynamic key") if sec_lead else "",
+        "lead_how": sec_lead.get("how", "read") if sec_lead else "",
+    }
+
+    net = by_id["network_failures"]
+    net_items = net["items"]
+    net_lead = next((i for i in net_items if by_box.get(i["box_id"])), net_items[0]) if net_items else None
+    net_lead_entries = by_box.get(net_lead["box_id"], []) if net_lead else []
+    net["path"] = {
+        "entries": list(dict.fromkeys([*net_lead_entries, *_reaching(by_box, net["box_ids"])]))[:4],
+        "boxes": list(dict.fromkeys([*( [net_lead["box_name"]] if net_lead else [] ), *(i["box_name"] for i in net_items)]))[:4],
+        "targets": list(dict.fromkeys([*( [_net_target(net_lead)] if net_lead else [] ), *(_net_target(i) for i in net_items)]))[:4],
+    }
+
+    dw = by_id["data_and_writes"]
+    in_entry, in_boxes = _lane(dw["inputs"])
+    wr_entry, wr_boxes = _lane(dw["writes"])
+    mo_entry, mo_boxes = _lane(dw["models"])
+    dw["path"] = {
+        "entries": [e["name"] for e in dw["entries"][:4]],
+        "inputs": in_boxes,
+        "writes": wr_boxes,
+        "models": mo_boxes,
+        "input_entry": in_entry,
+        "write_entry": wr_entry,
+        "model_entry": mo_entry,
+    }
+
+    lib = by_id["libraries"]
+    m_read = lib["manifests_read"]
+    py_manifests = [m for m in m_read if m in ("pyproject.toml", "requirements.txt")]
+    has_pypi = any(i["registry"] == "pypi" for i in lib["items"])
+    has_npm = any(i["registry"] == "npm" for i in lib["items"])
+    active_m = [m for m in m_read if (m == "package.json" and has_npm) or (m != "package.json" and has_pypi)]
+
+    def _pkg_label(pkg: dict) -> str:
+        if len(m_read) <= 1:
+            return pkg["name"]
+        if pkg["registry"] == "npm":
+            src = "package.json" if "package.json" in m_read else "npm"
+        else:
+            src = py_manifests[0] if len(py_manifests) == 1 else "PyPI"
+        return f"{pkg['name']} ({src})"
+
+    lib["path"] = {
+        "manifests": (active_m or m_read)[:3],
+        "runtime_names": [_pkg_label(i) for i in lib["items"] if not i["dev"]][:3],
+        "dev_names": [_pkg_label(i) for i in lib["items"] if i["dev"]][:3],
+    }
+
+    arch = by_id["architecture"]
+    sh_users = (arch["shared"][0].get("used_by") or []) if arch["shared"] else []
+    arch["path"] = {
+        "entry_names": list(dict.fromkeys([*sh_users, *(comp["name"] for comp in arch["components"])]))[:3],
+        "shared_names": [sh["name"] for sh in arch["shared"][:3]],
+        "unreached_names": [u["box_name"] for u in arch["no_path_found"][:3]],
+    }
+
+
 def _safe_problems(payload: dict) -> list[str]:
     """Return `overview.problems(payload)` when `payload` has the full overview keys, else `[]`."""
     required = ("skipped", "not_read", "js_error", "components", "js_components", "packages_unreadable", "packages_not_read")
@@ -582,6 +693,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
         _libraries_question(payload),
         _architecture_question(payload, sorted_b, unread),
     ]
+    _attach_paths(payload, questions)
     result = {
         "project": payload.get("project", ""),
         "modes": {
