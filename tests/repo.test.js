@@ -89,20 +89,31 @@ test("fetchRepo explains a private or missing repository and a used-up rate limi
   );
 });
 
-test("fetchRepo gives every GitHub request a time limit and says when GitHub does not answer", async () => {
-  const signals = [];
-  const fetchFn = fakeGitHub([blob("app.py")], { files: { "app.py": "X = 1\n" } });
-  const timed = async (url, opts) => {
-    signals.push(opts?.signal);
-    return fetchFn(url);
+// A promise that settles only when `signal` aborts, as a request GitHub never answers would.
+const stall = (signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+
+test("fetchRepo gives up on a GitHub request that never answers, keeping the files that came", { timeout: 5000 }, async () => {
+  assert.equal(FETCH_TIMEOUT_MS, 30_000);
+  const ms = 50;
+  const started = Date.now();
+  // The repository lookup or the file list never answers: a plain message, not a page waiting forever.
+  for (const stuck of [(url) => url.endsWith("/repos/o/app"), (url) => url.includes("/git/trees/")]) {
+    const base = fakeGitHub([blob("app.py")], { files: { "app.py": "X = 1\n" } });
+    const fetchFn = (url, opts) => (stuck(url) ? stall(opts.signal) : base(url, opts));
+    await assert.rejects(fetchRepo("o/app", { fetchFn, timeoutMs: ms }), /did not answer within 0 seconds/);
+  }
+  // One file never answers and another's body never finishes: both are named, the rest is kept.
+  const base = fakeGitHub([blob("app.py"), blob("slow.py"), blob("body.py")], { files: { "app.py": "X = 1\n", "body.py": "Y = 2\n" } });
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith("/slow.py")) return stall(opts.signal);
+    const res = await base(url, opts);
+    return url.endsWith("/body.py") ? { ...res, arrayBuffer: () => stall(opts.signal) } : res;
   };
-  await fetchRepo("o/app", { fetchFn: timed });
-  assert.equal(signals.length, 3);
-  assert.ok(signals.every((s) => s instanceof AbortSignal), "repo, tree and file requests each carry a timeout signal");
-  const silent = async () => {
-    throw new DOMException("timed out", "TimeoutError");
-  };
-  await assert.rejects(fetchRepo("o/app", { fetchFn: silent }), new RegExp(`did not answer within ${FETCH_TIMEOUT_MS / 1000} seconds`));
+  const got = await fetchRepo("o/app", { fetchFn, timeoutMs: ms });
+  assert.deepEqual(got.files.map((f) => f.path), ["app.py"]);
+  assert.equal(got.unreadFiles.length, 2, got.unreadFiles.join("\n"));
+  assert.ok(got.unreadFiles.every((u) => /^(slow|body)\.py: could not download from GitHub \(.*time/i.test(u)), got.unreadFiles.join("\n"));
+  assert.ok(Date.now() - started < 2000, "every stalled request ended near its limit");
 });
 
 function fakePage(search) {
@@ -132,4 +143,20 @@ test("the repository page says it is charting, not downloading, once the files a
   assert.doesNotMatch(root(), /Downloading/);
   t.mock.timers.tick(3000);
   assert.match(root(), /Charting them in this tab… 3 s/, "the wait keeps counting, so it never looks stuck");
+});
+
+test("a bad name typed while a repository charts stays on the page", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const { doc, els, loc } = fakePage("?repo=o/app");
+  let submit = null;
+  els["repo-form"].addEventListener = (type, fn) => (submit = fn);
+  const fetchFn = fakeGitHub([blob("app.py")], { files: { "app.py": "X = 1\n" } });
+  let charting = false;
+  const client = { warmup: async () => ({ ready: true }), chart: () => ((charting = true), new Promise(() => {})) };
+  mountRepoApp(doc, client, fetchFn, loc, null);
+  while (!charting) await new Promise((r) => setImmediate(r));
+  els["repo-input"].value = "not a repo";
+  submit({ preventDefault() {} });
+  t.mock.timers.tick(2000);
+  assert.match(els["overview-root"].innerHTML, /not a GitHub repository name/);
 });

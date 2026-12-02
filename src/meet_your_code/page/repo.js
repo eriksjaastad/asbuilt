@@ -30,14 +30,12 @@ export function parseRepo(text) {
 
 class RepoError extends Error {}
 
-const timeout = () => globalThis.AbortSignal?.timeout?.(FETCH_TIMEOUT_MS);
-
-async function getJson(fetchFn, url) {
+async function getJson(fetchFn, url, timeoutMs) {
   let res;
   try {
-    res = await fetchFn(url, { headers: { Accept: "application/vnd.github+json" }, signal: timeout() });
+    res = await fetchFn(url, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
-    if (err?.name === "TimeoutError") throw new RepoError(`GitHub did not answer within ${FETCH_TIMEOUT_MS / 1000} seconds. Try again in a moment.`);
+    if (err?.name === "TimeoutError") throw new RepoError(`GitHub did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again in a moment.`);
     throw err;
   }
   if (res.status === 404) throw new RepoError("Meet Your Code can only read public repositories, and GitHub says this one is private or does not exist.");
@@ -59,12 +57,13 @@ const rawUrl = (raw, repo, ref, path) => `${raw}/${repo}/${segments(ref)}/${segm
  * Fetch a public repository's charted files into the shape `collectProjectFiles` returns, applying
  * the same folder, file-type and size rules. Throws an Error with a plain message on failure.
  * `onProgress(done, total)` is called after each file, so the page can show the download moving.
+ * Each request, body included, gets `timeoutMs`; a file that runs out is listed as not downloaded.
  */
-export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW, onProgress = () => {} } = {}) {
-  const meta = await getJson(fetchFn, `${api}/repos/${repo}`);
+export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW, onProgress = () => {}, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+  const meta = await getJson(fetchFn, `${api}/repos/${repo}`, timeoutMs);
   const ref = String(meta.default_branch || "");
   if (!ref) throw new RepoError("GitHub did not say which branch this repository uses.");
-  const tree = await getJson(fetchFn, `${api}/repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+  const tree = await getJson(fetchFn, `${api}/repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, timeoutMs);
 
   const skippedDirs = new Set();
   const unreadFiles = [];
@@ -96,7 +95,7 @@ export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW, o
     while (next < wanted.length) {
       const path = wanted[next++];
       try {
-        const res = await fetchFn(rawUrl(raw, repo, ref, path), { signal: timeout() });
+        const res = await fetchFn(rawUrl(raw, repo, ref, path), { signal: AbortSignal.timeout(timeoutMs) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (bytes.byteLength > MAX_FILE_BYTES) unreadFiles.push(tooBig(path));
@@ -133,11 +132,11 @@ export function mountRepoApp(doc = document, client = null, fetchFn = fetch, loc
   let activeRun = 0;
   const run = async (text) => {
     const repo = parseRepo(text);
+    const runId = ++activeRun; // first, so an earlier run's progress never covers this one's message
     if (!repo) {
       root.innerHTML = `<div class="ov-error" role="alert">That is not a GitHub repository name. Use owner/name, for example psf/requests.</div>`;
       return;
     }
-    const runId = ++activeRun;
     input.value = repo;
     if (shareEl) shareEl.innerHTML = "";
     const say = (text) => {
