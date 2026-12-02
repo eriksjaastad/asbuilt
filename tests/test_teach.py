@@ -89,6 +89,43 @@ class TeachTest(unittest.TestCase):
         self.assertTrue(read, "the page reads no counts; the pattern is stale")
         self.assertEqual(read - emitted, set())
 
+        visual_readers = body("export function renderQuestionVisual", "function renderTeacher")
+        path_read = set(re.findall(r"\bp\.([a-z_]+)", visual_readers))
+        path_emitted = {key for q in build(REPO_ROOT)["questions"] for key in (q.get("path") or {})}
+        self.assertEqual(path_emitted, path_read)
+
+    def test_question_paths_distinguish_proven_entry_reachability_from_unreached_boxes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "paths-demo")
+            write_files(
+                root,
+                {
+                    "pyproject.toml": '[project]\nname = "p"\ndependencies = ["requests>=2"]\n[dependency-groups]\ndev = ["ruff"]\n',
+                    "shared.py": 'import os\ndef read_cfg():\n    return os.environ.get("CFG_KEY")\n',
+                    "one.py": (
+                        "from pathlib import Path\nimport requests\nfrom shared import read_cfg\n"
+                        "def run_one():\n    Path('a.txt').write_text(read_cfg() or '')\n"
+                        "    return requests.get('https://one.example/ok', timeout=3)\n"
+                        "if __name__ == '__main__':\n    run_one()\n"
+                    ),
+                    "two.py": (
+                        "import openai\nfrom shared import read_cfg\n"
+                        "def unreached_ai():\n    return openai.OpenAI()\n"
+                        "def run_two():\n    return read_cfg()\n"
+                        "if __name__ == '__main__':\n    run_two()\n"
+                    ),
+                },
+            )
+            by_id = {q["id"]: q for q in build(root)["questions"]}
+            self.assertEqual(by_id["secrets"]["path"], {"entries": ["one", "two"], "keys": ["CFG_KEY"], "boxes": ["read_cfg()"]})
+            self.assertEqual(by_id["network_failures"]["path"], {"entries": ["one"], "boxes": ["run_one()"], "targets": ["one.example"]})
+            self.assertEqual(by_id["data_and_writes"]["path"]["entry_to_writes"], True)
+            self.assertEqual(by_id["data_and_writes"]["path"]["entry_to_models"], False)
+            self.assertEqual(by_id["data_and_writes"]["path"]["entry_to_inputs"], False)
+            self.assertEqual(by_id["libraries"]["path"], {"manifests": ["pyproject.toml"], "runtime_names": ["requests"], "dev_names": ["ruff"]})
+            self.assertEqual(by_id["architecture"]["path"]["shared_names"], ["shared.py"])
+            self.assertEqual(by_id["architecture"]["path"]["unreached_names"], ["unreached_ai()"])
+
     def test_network_failures_distinguishes_caught_with_timeout_from_uncaught_without_timeout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "net-demo")

@@ -488,46 +488,71 @@ test("no questions packet draws no panel, and a failed one says so", () => {
   assert.ok(failed.includes('role="alert"'));
 });
 
-test("dual-coded visual diagrams and chalkboard bullets render parser-proven counts and escape HTML", () => {
+test("every question renders two chalk SVG pictures from parsed facts, proves arrows, and escapes HTML", () => {
+  const twoPics = (html) =>
+    html.includes('data-pic="path"') &&
+    html.includes('data-pic="simple"') &&
+    html.includes("Picture 1 · The path the data takes") &&
+    html.includes("Picture 2 · The answer drawn simply") &&
+    (html.match(/<svg viewBox="0 0 360 184"/g) || []).length === 2;
+
   const secretsVis = renderQuestionVisual({
     id: "secrets",
     counts: { total: 2, named_keys: 1, dynamic_keys: 1 },
     named_keys: ["<API_SECRET>"],
     box_ids: ["a.py:f:1"],
+    path: { entries: ["<cli>"], keys: ["<API_SECRET>"], boxes: ["<read_key()>"] },
   });
-  assert.ok(secretsVis.includes("&lt;API_SECRET&gt;") && secretsVis.includes("+1 dynamic"));
-  assert.equal(secretsVis.includes("<API_SECRET>"), false);
+  assert.ok(twoPics(secretsVis));
+  assert.ok(secretsVis.includes("&lt;API_SECRET&gt;") && secretsVis.includes("&lt;cli&gt;") && secretsVis.includes("&lt;read_key()&gt;") && secretsVis.includes("+1 dynamic"));
+  assert.equal(secretsVis.includes("<API_SECRET>") || secretsVis.includes("<cli>"), false);
 
   const netVis = renderQuestionVisual({
     id: "network_failures",
     counts: { total: 5, caught: 3, uncaught: 2, unknown_catch: 1, no_timeout: 1 },
+    path: { entries: ["<srv>"], boxes: ["<send()>"], targets: ["<api.test>"] },
   });
+  assert.ok(twoPics(netVis));
   assert.ok(netVis.includes("Inside a try block") && netVis.includes("No local try block") && netVis.includes("No timeout set"));
+  assert.ok(netVis.includes("&lt;srv&gt;") && netVis.includes("&lt;send()&gt;") && netVis.includes("&lt;api.test&gt;"));
   assert.ok(netVis.includes("1 call has no static try/catch proof"));
 
-  const flowVis = renderQuestionVisual({
+  // Unproven paths draw 0 yellow chalk arrows (`stroke="#f3df86"`), while a proven write path draws 1.
+  const unprovenFlow = renderQuestionVisual({
     id: "data_and_writes",
     counts: { entry_components: 2, input_boxes: 1, write_boxes: 3, model_boxes: 1 },
-    box_ids: ["a", "b"],
+    path: { entries: ["app"], inputs: ["ask()"], writes: ["save()"], models: ["ai()"], entry_to_inputs: false, entry_to_writes: false, entry_to_models: false },
   });
-  // Three separate tallies with no arrows: the parser proves each count, not a path between them.
-  assert.ok(flowVis.includes("Front doors") && flowVis.includes("Functions that write files") && flowVis.includes("Function that calls an AI model"));
-  assert.ok(!flowVis.includes("ov-flow-arrow"));
+  assert.ok(twoPics(unprovenFlow));
+  assert.ok(unprovenFlow.includes("Front doors") && unprovenFlow.includes("Write-marked functions") && unprovenFlow.includes("Function that calls an AI model"));
+  assert.ok(unprovenFlow.includes("ask()") && unprovenFlow.includes("save()") && unprovenFlow.includes("ai()"));
+  assert.equal((unprovenFlow.match(/stroke="#f3df86" stroke-width="2\.3"/g) || []).length, 0);
+
+  const provenFlow = renderQuestionVisual({
+    id: "data_and_writes",
+    counts: { entry_components: 1, input_boxes: 0, write_boxes: 1, model_boxes: 0 },
+    path: { entries: ["cli"], inputs: [], writes: ["save()"], models: [], entry_to_inputs: false, entry_to_writes: true, entry_to_models: false },
+  });
+  assert.equal((provenFlow.match(/stroke="#f3df86" stroke-width="2\.3"/g) || []).length, 1);
 
   const libVis = renderQuestionVisual({
     id: "libraries",
-    counts: { runtime: 2, dev: 1 },
+    counts: { runtime: 2, dev: 1, unreadable_manifests: 1, not_read_declarations: 2 },
     items: [{ name: "<flask>", dev: false, summary: "Web <framework>" }],
+    path: { manifests: ["<pyproject.toml>"], runtime_names: ["<flask>"], dev_names: ["<ruff>"] },
   });
-  assert.ok(libVis.includes("&lt;flask&gt;") && libVis.includes("Web &lt;framework&gt;"));
+  assert.ok(twoPics(libVis));
+  assert.ok(libVis.includes("&lt;flask&gt;") && libVis.includes("&lt;ruff&gt;") && libVis.includes("&lt;pyproject.toml&gt;") && libVis.includes("Web &lt;framework&gt;"));
+  assert.ok(libVis.includes("1 unreadable manifest, 2 unread declarations"));
 
   const archVis = renderQuestionVisual({
     id: "architecture",
-    counts: { components: 4, shared_files: 2, no_path_found: 3 },
+    counts: { files: 6, boxes: 12, components: 4, shared_files: 2, no_path_found: 3 },
+    path: { entry_names: ["<main>"], shared_names: ["<util.py>"], unreached_names: ["<orphan()>"] },
   });
+  assert.ok(twoPics(archVis));
   assert.ok(archVis.includes("Main components") && archVis.includes("Shared helper files") && archVis.includes("No proven entry path"));
-  assert.match(archVis, /<span class="ov-stat-num">3<\/span>\s*<span class="ov-stat-label">No proven entry path/);
-
+  assert.ok(archVis.includes("&lt;main&gt;") && archVis.includes("&lt;util.py&gt;") && archVis.includes("&lt;orphan()&gt;"));
 
   // More than 8 packages: the shelf says how many it left out.
   const many = renderQuestionVisual({ id: "libraries", counts: { runtime: 10, dev: 0 }, items: Array.from({ length: 10 }, (_, i) => ({ name: `p${i}` })) });

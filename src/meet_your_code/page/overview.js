@@ -728,144 +728,262 @@ function renderChalkAnswer(text, mode) {
   </div>`;
 }
 
-/** Dual-coded visual diagram / scorecard built strictly from `q`'s parser-proven counts and items (`D-002`). */
+const CHALK_STROKE = { chalk: "#f1ede3", yellow: "#f3df86", blue: "#a9cff2", muted: "#b9c4be" };
+
+function clipText(raw, max) {
+  const chars = [...String(raw ?? "")];
+  return esc(chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join(""));
+}
+
+function chalkBox(x, y, w, h, title, sub = "", tone = "chalk", dashed = false, bigNum = null) {
+  const col = CHALK_STROKE[tone] || CHALK_STROKE.chalk;
+  const dash = dashed ? ' stroke-dasharray="6 4"' : "";
+  const cx = x + w / 2;
+  const maxChars = Math.max(8, Math.floor((w - 16) / 7.4));
+  const body =
+    bigNum !== null
+      ? `<text x="${cx}" y="${y + 30}" text-anchor="middle" fill="${col}" font-family="Kalam, cursive" font-size="24" font-weight="700">${esc(bigNum)}</text>
+         <text x="${cx}" y="${y + 50}" text-anchor="middle" fill="#f1ede3" font-size="13" font-weight="700">${clipText(title, maxChars)}</text>
+         ${sub ? `<text x="${cx}" y="${y + 66}" text-anchor="middle" fill="#d3dcd6" font-size="11.5">${clipText(sub, maxChars + 2)}</text>` : ""}`
+      : `<text x="${cx}" y="${y + (sub ? 29 : 38)}" text-anchor="middle" fill="${col}" font-family="Kalam, cursive" font-size="15" font-weight="700">${clipText(title, maxChars)}</text>
+         ${sub ? `<text x="${cx}" y="${y + 50}" text-anchor="middle" fill="#e6ece8" font-size="12.5">${clipText(sub, maxChars + 2)}</text>` : ""}`;
+  return `<g>
+    <rect x="${x + 1.5}" y="${y + 1.5}" width="${w}" height="${h}" rx="9" fill="none" stroke="${col}" stroke-opacity="0.26" stroke-width="1.4"${dash}/>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="rgba(255,255,255,0.03)" stroke="${col}" stroke-width="2.2"${dash}/>
+    ${body}
+  </g>`;
+}
+
+function chalkLink(x1, y1, x2, y2, proven = true) {
+  if (!proven) {
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    return `<g aria-hidden="true" stroke="#b9c4be" stroke-width="1.8" stroke-linecap="round">
+      <line x1="${mx - 5}" y1="${my - 5}" x2="${mx + 5}" y2="${my + 5}"/><line x1="${mx + 5}" y1="${my - 5}" x2="${mx - 5}" y2="${my + 5}"/>
+    </g>`;
+  }
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy * 5;
+  const py = ux * 5;
+  const bx = x2 - ux * 7;
+  const by = y2 - uy * 7;
+  return `<g aria-hidden="true" fill="none" stroke="#f3df86" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M${x1} ${y1} L${x2} ${y2}"/><path d="M${bx + px} ${by + py} L${x2} ${y2} L${bx - px} ${by - py}"/>
+  </g>`;
+}
+
+function chalkPic(kind, tag, aria, svgInner, captionHtml) {
+  return `<figure class="ov-chalk-pic" data-pic="${kind}">
+    <div class="ov-chalk-frame">
+      <span class="ov-chalk-tag">${esc(tag)}</span>
+      <svg viewBox="0 0 360 184" role="img" aria-label="${esc(aria)}">${svgInner}</svg>
+    </div>
+    <figcaption class="ov-chalk-cap">${captionHtml}</figcaption>
+  </figure>`;
+}
+
+function fmtNames(items, fallback) {
+  const clean = strings(items);
+  return clean.length ? clean.map(esc).join(", ") : esc(fallback);
+}
+
+/** Two chalk pictures per question (`#9294`): Picture 1 (the path data takes) and Picture 2 (the answer drawn simply), strictly from parsed facts (`D-002`). */
 export function renderQuestionVisual(q) {
   const c = q?.counts;
-  const namedKeys = strings(q?.named_keys);
+  const p = q?.path && typeof q.path === "object" ? q.path : {};
+  const namedKeys = strings(p.keys).length ? strings(p.keys) : strings(q?.named_keys);
 
   if (q?.id === "secrets" && (c || namedKeys.length)) {
     const total = c?.total ?? namedKeys.length;
+    const namedCount = c?.named_keys ?? strings(q?.named_keys).length ?? namedKeys.length;
     const dyn = c?.dynamic_keys ?? 0;
-    const chips = namedKeys.length
-      ? `<div class="ov-key-chips">${namedKeys.map((k) => `<span class="ov-key-chip mono">${esc(k)}</span>`).join("")}${
-          dyn ? `<span class="ov-key-chip">+${dyn} dynamic</span>` : ""
-        }</div>`
+    const boxCount = list(q.box_ids).length;
+    const entries = strings(p.entries);
+    const boxes = strings(p.boxes);
+    const pic1Svg = total
+      ? `${chalkBox(10, 14, 152, 68, "OS / .env", namedKeys[0] || (dyn ? `${dyn} dynamic` : "env key"), "yellow")}
+         ${chalkLink(165, 48, 195, 48, true)}
+         ${chalkBox(198, 14, 152, 68, plural(boxCount, "code box", "code boxes"), boxes[0] || `${total} accesses`, "blue")}
+         ${chalkLink(180, 108, 250, 84, entries.length > 0)}
+         ${chalkBox(60, 110, 240, 64, entries.length ? "Reached from entry" : "No proven entry path", entries[0] || "not reached from entry", entries.length ? "chalk" : "muted", !entries.length)}`
+      : `${chalkBox(10, 48, 152, 88, "OS / .env", "0 recognized", "muted", true)}
+         ${chalkLink(166, 92, 194, 92, false)}
+         ${chalkBox(198, 48, 152, 88, "Charted code", "0 matched", "chalk")}`;
+    const moreNamed = Math.max(0, namedCount - namedKeys.length);
+    const keyDesc = namedKeys.length
+      ? `${fmtNames(namedKeys, "")}${moreNamed ? `, +${moreNamed} more named` : ""}${dyn ? `, +${dyn} dynamic` : ""}`
+      : `${dyn} dynamic`;
+    const leadStep = boxes.length
+      ? entries.length
+        ? `Proven example: ${esc(entries[0])} &rarr; ${esc(boxes[0])}. `
+        : `Example box: ${esc(boxes[0])} (no proven entry path). `
+      : "";
+    const pic1Cap = total
+      ? `${leadStep}Keys (${keyDesc}) across ${fmtNames(boxes, plural(boxCount, "box", "boxes"))}.`
+      : `0 recognized environment accesses matched across charted code.`;
+    const pic2Svg = `
+      ${chalkBox(10, 22, 156, 140, "Named env keys", namedKeys[0] || (total ? "dynamic keys" : "none matched"), "blue", !namedCount, namedCount)}
+      <line x1="180" y1="16" x2="180" y2="168" stroke="#b9c4be" stroke-width="1.8" stroke-dasharray="5 5"/>
+      ${chalkBox(194, 22, 156, 140, total === 1 ? "Env access" : "Env accesses", plural(boxCount, "marked box", "marked boxes"), "yellow", !total, total)}`;
+    const pic2Cap = `${total} recognized environment ${total === 1 ? "access" : "accesses"} (${namedCount} named${dyn ? `, ${dyn} dynamic` : ""}) across ${plural(boxCount, "marked box", "marked boxes")}.`;
+    const rawKeys = strings(q?.named_keys);
+    const chips = rawKeys.length || dyn
+      ? `<div class="ov-key-chips">${rawKeys.map((k) => `<span class="ov-key-chip mono">${esc(k)}</span>`).join("")}${dyn ? `<span class="ov-key-chip">+${dyn} dynamic</span>` : ""}</div>`
       : "";
     return `<section class="ov-visual-card" aria-label="Visual summary">
-      <h3 class="ov-visual-title">At a glance in your code</h3>
-      <div class="ov-flow-diagram">
-        <div class="ov-flow-step" data-tone="yellow">
-          <span class="ov-stat-label">Computer environment</span>
-          <span class="ov-stat-sub">Lives outside source files (.env / OS)</span>
-        </div>
-        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
-        <div class="ov-flow-step" data-tone="blue">
-          <span class="ov-stat-num">${total}</span>
-          <span class="ov-stat-label">${total === 1 ? "Environment touch" : "Environment touches"}</span>
-          <span class="ov-stat-sub">${plural(namedKeys.length, "named key", "named keys")} found by parsing</span>
-        </div>
-        <div class="ov-flow-arrow" aria-hidden="true">&rarr;</div>
-        <div class="ov-flow-step" data-tone="mint">
-          <span class="ov-stat-num">${list(q.box_ids).length}</span>
-          <span class="ov-stat-label">${list(q.box_ids).length === 1 ? "Function / class" : "Functions / classes"}</span>
-          <span class="ov-stat-sub">Highlighted below</span>
-        </div>
+      <h3 class="ov-visual-title">Chalk pictures from your code</h3>
+      <div class="ov-chalk-pics">
+        ${chalkPic("path", "Picture 1 · The path the data takes", "The path environment settings take", pic1Svg, pic1Cap)}
+        ${chalkPic("simple", "Picture 2 · The answer drawn simply", "Environment accesses drawn simply", pic2Svg, pic2Cap)}
       </div>
       ${chips}
     </section>`;
   }
 
   if (q?.id === "network_failures" && c) {
-    const unknownNote = c.unknown_catch
-      ? `<p class="ov-card-meta" style="margin:10px 0 0">${plural(c.unknown_catch, "call has", "calls have")} no static try/catch proof in that function.</p>`
-      : "";
+    const total = c.total ?? 0;
+    const entries = strings(p.entries);
+    const boxes = strings(p.boxes);
+    const targets = strings(p.targets);
+    const pic1Svg = total
+      ? `${chalkBox(10, 14, 152, 68, entries.length ? "Entry door" : "No proven entry", entries[0] || "unreached caller", entries.length ? "chalk" : "muted", !entries.length)}
+         ${chalkLink(165, 48, 195, 48, entries.length > 0)}
+         ${chalkBox(198, 14, 152, 68, plural(total, "outbound call", "outbound calls"), boxes[0] || "caller", "blue")}
+         ${chalkLink(274, 84, 230, 108, true)}
+         ${chalkBox(60, 110, 240, 64, "Outside target", targets[0] || "network / command", "yellow")}`
+      : `${chalkBox(10, 48, 152, 88, "Charted code", "0 matched", "chalk")}
+         ${chalkLink(166, 92, 194, 92, false)}
+         ${chalkBox(198, 48, 152, 88, "Network / shell", "0 recognized", "muted", true)}`;
+    const leadNet =
+      boxes.length && targets.length
+        ? entries.length
+          ? `Proven example: ${esc(entries[0])} &rarr; ${esc(boxes[0])} &rarr; ${esc(targets[0])}. `
+          : `Proven call: ${esc(boxes[0])} &rarr; ${esc(targets[0])} (no proven entry path). `
+        : "";
+    const pic1Cap = total
+      ? `${leadNet}Callers (${fmtNames(boxes, "marked below")}); targets (${fmtNames(targets, "outside")}); entries (${fmtNames(entries, "none proven")}).`
+      : `0 recognized HTTP, socket, or subprocess calls matched in the functions read.`;
+    const pic2Svg = `
+      ${chalkBox(10, 12, 164, 76, "Inside a try block", "wrapped in try", "blue", false, c.caught ?? 0)}
+      ${chalkBox(186, 12, 164, 76, "No local try block", "rises to caller", "yellow", false, c.uncaught ?? 0)}
+      ${chalkBox(58, 100, 244, 74, "No timeout set", c.unknown_catch ? `${c.unknown_catch} try unproven` : "proven missing or None", (c.no_timeout ?? 0) ? "yellow" : "muted", !(c.no_timeout ?? 0), c.no_timeout ?? 0)}`;
+    const unk = c.unknown_catch ? ` ${plural(c.unknown_catch, "call has", "calls have")} no static try/catch proof.` : "";
+    const pic2Cap = `${c.caught ?? 0} inside a try block, ${c.uncaught ?? 0} with no local try block, ${c.no_timeout ?? 0} proven missing/None timeout.${esc(unk)}`;
     return `<section class="ov-visual-card" aria-label="Visual summary">
-      <h3 class="ov-visual-title">At a glance across ${plural(c.total ?? 0, "outbound call", "outbound calls")}</h3>
-      <div class="ov-stat-grid">
-        <div class="ov-stat-tile" data-tone="mint">
-          <span class="ov-stat-num">${c.caught ?? 0}</span>
-          <span class="ov-stat-label">Inside a try block</span>
-          <span class="ov-stat-sub">Safety net catches failures in that function</span>
-        </div>
-        <div class="ov-stat-tile" data-tone="pink">
-          <span class="ov-stat-num">${c.uncaught ?? 0}</span>
-          <span class="ov-stat-label">No local try block</span>
-          <span class="ov-stat-sub">Failure raises an error to whichever caller ran it</span>
-        </div>
-        <div class="ov-stat-tile" data-tone="yellow">
-          <span class="ov-stat-num">${c.no_timeout ?? 0}</span>
-          <span class="ov-stat-label">No timeout set</span>
-          <span class="ov-stat-sub">Calls that leave out a timeout or pass None</span>
-        </div>
+      <h3 class="ov-visual-title">Chalk pictures across ${plural(total, "outbound call", "outbound calls")}</h3>
+      <div class="ov-chalk-pics">
+        ${chalkPic("path", "Picture 1 · The path the data takes", "The path outbound calls take", pic1Svg, pic1Cap)}
+        ${chalkPic("simple", "Picture 2 · The answer drawn simply", "Outbound call safety drawn simply", pic2Svg, pic2Cap)}
       </div>
-      ${unknownNote}
     </section>`;
   }
 
   if (q?.id === "data_and_writes" && c) {
-    // Three separate tallies: the parser proves each count, not a path between them, so no arrows.
+    const entries = strings(p.entries);
+    const inputs = strings(p.inputs);
+    const writes = strings(p.writes);
+    const models = strings(p.models);
+    const toIn = Boolean(p.entry_to_inputs);
+    const toWr = Boolean(p.entry_to_writes);
+    const toMo = Boolean(p.entry_to_models);
+    const wrCount = c.write_boxes ?? 0;
+    const moCount = c.model_boxes ?? 0;
+    const pic1Svg = `
+      ${chalkBox(10, 44, 128, 96, plural(c.entry_components ?? 0, "front door", "front doors"), entries[0] || "0 entries", "blue", !(c.entry_components ?? 0))}
+      ${chalkLink(141, 72, 174, 36, toIn)}
+      ${chalkLink(141, 92, 174, 92, toWr)}
+      ${chalkLink(141, 112, 174, 148, toMo)}
+      ${chalkBox(178, 8, 172, 50, `Inputs (${c.input_boxes ?? 0})`, inputs[0] || "none marked", toIn ? "chalk" : "muted", !toIn)}
+      ${chalkBox(178, 67, 172, 50, `Writes (${wrCount})`, writes[0] || "none marked", toWr ? "yellow" : "muted", !toWr)}
+      ${chalkBox(178, 126, 172, 50, `AI SDK (${moCount})`, models[0] || "none marked", toMo ? "blue" : "muted", !toMo)}`;
+    const provenList = [toIn && "inputs", toWr && "writes", toMo && "AI SDK"].filter(Boolean);
+    const pic1Cap = `Front doors (${fmtNames(entries, "none")}); proven call path to: ${esc(provenList.join(", ") || "none")}. Marked inputs: ${fmtNames(inputs, "none")}; writes: ${fmtNames(writes, "none")}; AI SDK: ${fmtNames(models, "none")}.`;
+    const pic2Svg = `
+      ${chalkBox(10, 12, 164, 76, "Front doors", `${c.input_boxes ?? 0} input reads`, "blue", false, c.entry_components ?? 0)}
+      ${chalkBox(186, 12, 164, 76, wrCount === 1 ? "Write-marked box" : "Write-marked boxes", writes[0] || "files, storage, cookies", "yellow", !wrCount, wrCount)}
+      ${chalkBox(58, 100, 244, 74, moCount === 1 ? "Calls an AI model" : "Call an AI model", models[0] || "marked below", moCount ? "blue" : "muted", !moCount, moCount)}`;
+    const pic2Cap = `Front doors: ${c.entry_components ?? 0}. ${wrCount === 1 ? "Write-marked function (files, browser storage, or cookies)" : "Write-marked functions (files, browser storage, or cookies)"}: ${wrCount}. ${moCount === 1 ? "Function that calls an AI model" : "Functions that call an AI model"}: ${moCount}.`;
     return `<section class="ov-visual-card" aria-label="Visual summary">
-      <h3 class="ov-visual-title">What comes in, what goes out</h3>
-      <div class="ov-stat-grid">
-        <div class="ov-stat-tile" data-tone="blue">
-          <span class="ov-stat-num">${c.entry_components ?? 0}</span>
-          <span class="ov-stat-label">Front doors</span>
-          <span class="ov-stat-sub">Entry components · ${plural(c.input_boxes ?? 0, "typed-input read", "typed-input reads")}</span>
-        </div>
-        <div class="ov-stat-tile" data-tone="yellow">
-          <span class="ov-stat-num">${c.write_boxes ?? 0}</span>
-          <span class="ov-stat-label">${(c.write_boxes ?? 0) === 1 ? "Function that writes files" : "Functions that write files"}</span>
-          <span class="ov-stat-sub">Marked below</span>
-        </div>
-        <div class="ov-stat-tile" data-tone="lavender">
-          <span class="ov-stat-num">${c.model_boxes ?? 0}</span>
-          <span class="ov-stat-label">${(c.model_boxes ?? 0) === 1 ? "Function that calls an AI model" : "Functions that call an AI model"}</span>
-          <span class="ov-stat-sub">Marked below</span>
-        </div>
+      <h3 class="ov-visual-title">Chalk pictures: what comes in, what goes out</h3>
+      <div class="ov-chalk-pics">
+        ${chalkPic("path", "Picture 1 · The path the data takes", "Proven paths from front doors to inputs, writes, and AI models", pic1Svg, pic1Cap)}
+        ${chalkPic("simple", "Picture 2 · The answer drawn simply", "Front doors, file writes, and AI calls drawn simply", pic2Svg, pic2Cap)}
       </div>
     </section>`;
   }
 
   if (q?.id === "libraries" && c) {
+    const manifests = strings(p.manifests).length ? strings(p.manifests) : strings(q.manifests_read);
+    const runtimeNames = strings(p.runtime_names);
+    const devNames = strings(p.dev_names);
+    const runCount = c.runtime ?? 0;
+    const devCount = c.dev ?? 0;
+    const pic1Svg = `
+      ${chalkBox(10, 48, 134, 88, "Manifests", manifests[0] || "none found", manifests.length ? "chalk" : "muted", !manifests.length)}
+      ${chalkLink(147, 76, 180, 48, manifests.length > 0 && runCount > 0)}
+      ${chalkLink(147, 108, 180, 136, manifests.length > 0 && devCount > 0)}
+      ${chalkBox(184, 16, 166, 66, `Runtime (${runCount})`, runtimeNames[0] || "none declared", runCount ? "blue" : "muted", !runCount)}
+      ${chalkBox(184, 102, 166, 66, `Workbench (${devCount})`, devNames[0] || "none declared", devCount ? "yellow" : "muted", !devCount)}`;
+    const pic1Cap = `Declared in ${fmtNames(manifests, "no manifest")} &rarr; runtime (${fmtNames(runtimeNames, `${runCount} packages`)}) and dev (${fmtNames(devNames, `${devCount} packages`)}).`;
+    const pic2Svg = `
+      ${chalkBox(10, 22, 164, 140, "Shipped in the app", "Needed while running", "blue", !runCount, runCount)}
+      ${chalkBox(186, 22, 164, 140, "Workbench tools", "Dev, lint & test only", "yellow", !devCount, devCount)}`;
+    const unreadParts = [
+      (c.unreadable_manifests ?? 0) > 0 && plural(c.unreadable_manifests, "unreadable manifest", "unreadable manifests"),
+      (c.not_read_declarations ?? 0) > 0 && plural(c.not_read_declarations, "unread declaration", "unread declarations"),
+    ].filter(Boolean);
+    const unreadLib = unreadParts.length ? ` (${unreadParts.join(", ")})` : "";
+    const pic2Cap = `${runCount} runtime ${runCount === 1 ? "library ships" : "libraries ship"} in the app; ${devCount} ${devCount === 1 ? "stays" : "stay"} on the workbench${esc(unreadLib)}.`;
     const allPkgs = list(q.items);
     const pkgs = allPkgs.slice(0, 8);
     const morePkgs = allPkgs.length - pkgs.length;
     const shelf = pkgs.length
       ? `<div class="ov-lib-mini-grid">${pkgs
-          .map((p) => {
-            const badge = p.dev ? `<span class="ov-tag-dev">dev</span>` : `<span class="ov-tag-runtime">runtime</span>`;
-            const sum = typeof p.summary === "string" && p.summary.trim() ? `<span class="ov-stat-sub">${esc(p.summary.trim())}</span>` : "";
-            return `<div class="ov-lib-mini"><div class="ov-pkg-top"><strong class="mono">${esc(p.name)}</strong>${badge}</div>${sum}</div>`;
+          .map((pkg) => {
+            const badge = pkg.dev ? `<span class="ov-tag-dev">dev</span>` : `<span class="ov-tag-runtime">runtime</span>`;
+            const sum = typeof pkg.summary === "string" && pkg.summary.trim() ? `<span class="ov-stat-sub">${esc(pkg.summary.trim())}</span>` : "";
+            return `<div class="ov-lib-mini"><div class="ov-pkg-top"><strong class="mono">${esc(pkg.name)}</strong>${badge}</div>${sum}</div>`;
           })
           .join("")}${morePkgs > 0 ? `<div class="ov-lib-mini"><span class="ov-stat-sub">+${morePkgs} more</span></div>` : ""}</div>`
       : "";
     return `<section class="ov-visual-card" aria-label="Visual summary">
-      <h3 class="ov-visual-title">Declared libraries at a glance</h3>
-      <div class="ov-stat-grid">
-        <div class="ov-stat-tile" data-tone="mint">
-          <span class="ov-stat-num">${c.runtime ?? 0}</span>
-          <span class="ov-stat-label">Shipped in the app</span>
-          <span class="ov-stat-sub">Runtime libraries needed while running</span>
-        </div>
-        <div class="ov-stat-tile" data-tone="yellow">
-          <span class="ov-stat-num">${c.dev ?? 0}</span>
-          <span class="ov-stat-label">Workbench tools</span>
-          <span class="ov-stat-sub">Dev, lint, or test-only packages</span>
-        </div>
+      <h3 class="ov-visual-title">Chalk pictures of declared libraries</h3>
+      <div class="ov-chalk-pics">
+        ${chalkPic("path", "Picture 1 · The path the data takes", "How manifests split into runtime and dev packages", pic1Svg, pic1Cap)}
+        ${chalkPic("simple", "Picture 2 · The answer drawn simply", "Runtime vs workbench packages drawn simply", pic2Svg, pic2Cap)}
       </div>
       ${shelf}
     </section>`;
   }
 
   if (q?.id === "architecture" && c) {
+    const compCount = c.components ?? 0;
+    const shCount = c.shared_files ?? 0;
+    const unrCount = c.no_path_found ?? 0;
+    const entryNames = strings(p.entry_names);
+    const sharedNames = strings(p.shared_names);
+    const unreachedNames = strings(p.unreached_names);
+    const pic1Svg = `
+      ${chalkBox(10, 14, 152, 68, `${compCount} ${compCount === 1 ? "component" : "components"}`, entryNames[0] || "0 front doors", "blue", !compCount)}
+      ${chalkLink(165, 48, 195, 48, compCount > 0 && shCount > 0)}
+      ${chalkBox(198, 14, 152, 68, `${shCount} shared`, sharedNames[0] || "none shared", "yellow", !shCount)}
+      <line x1="16" y1="96" x2="344" y2="96" stroke="#b9c4be" stroke-width="1.6" stroke-dasharray="5 5"/>
+      ${chalkBox(52, 110, 256, 64, `${unrCount} no proven entry path`, unreachedNames[0] || "0 unreached boxes", "muted", true)}`;
+    const pic1Cap = `Components (${fmtNames(entryNames, `${compCount} total`)}) share (${fmtNames(sharedNames, "none")}); separate island with no static path (${fmtNames(unreachedNames, `${unrCount} boxes`)}).`;
+    const pic2Svg = `
+      ${chalkBox(10, 12, 164, 76, "Main components", `${c.files ?? 0} files · ${c.boxes ?? 0} boxes`, "blue", !compCount, compCount)}
+      ${chalkBox(186, 12, 164, 76, "Shared helper files", "Used by 2+ components", "yellow", !shCount, shCount)}
+      ${chalkBox(58, 100, 244, 74, "No proven entry path", "Ask your coding agent", "muted", true, unrCount)}`;
+    const pic2Cap = `${compCount} main components, ${shCount} shared helper files, and ${unrCount} boxes with no proven entry path.`;
     return `<section class="ov-visual-card" aria-label="Visual summary">
-      <h3 class="ov-visual-title">Project map at a glance</h3>
-      <div class="ov-stat-grid">
-        <div class="ov-stat-tile" data-tone="blue">
-          <span class="ov-stat-num">${c.components ?? 0}</span>
-          <span class="ov-stat-label">Main components</span>
-          <span class="ov-stat-sub">Grouped from runnable front doors</span>
-        </div>
-        <div class="ov-stat-tile" data-tone="mint">
-          <span class="ov-stat-num">${c.shared_files ?? 0}</span>
-          <span class="ov-stat-label">Shared helper files</span>
-          <span class="ov-stat-sub">Used by two or more components</span>
-        </div>
-        <div class="ov-stat-tile" data-tone="lavender">
-          <span class="ov-stat-num">${c.no_path_found ?? 0}</span>
-          <span class="ov-stat-label">No proven entry path</span>
-          <span class="ov-stat-sub">Worth asking your coding agent about</span>
-        </div>
+      <h3 class="ov-visual-title">Chalk pictures of your project map</h3>
+      <div class="ov-chalk-pics">
+        ${chalkPic("path", "Picture 1 · The path the data takes", "How entry components reach shared files vs unreached boxes", pic1Svg, pic1Cap)}
+        ${chalkPic("simple", "Picture 2 · The answer drawn simply", "Project components, shared helpers, and unreached boxes drawn simply", pic2Svg, pic2Cap)}
       </div>
     </section>`;
   }
