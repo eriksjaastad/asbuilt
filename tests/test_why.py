@@ -37,13 +37,19 @@ class WhyTest(unittest.TestCase):
         self.assertIn("tree-sitter parsing", parsed[1]["summary"])
 
     def test_own_repo_recovers_git_commits_and_optional_local_decisions(self):
+        # A file the newest non-merge commit touched is always inside the history window;
+        # a fixed file such as README.md drops out once 30 newer commits land.
+        recent = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "log", "-1", "--no-merges", "--pretty=format:", "--name-only"],
+            capture_output=True, text=True, check=True,
+        ).stdout.split()[0]
         result = build(
             REPO_ROOT,
-            file_ids=["README.md", "src/meet_your_code/overview.py", "src/meet_your_code/security.py"],
+            file_ids=["README.md", "src/meet_your_code/overview.py", recent],
         )
         self.assertTrue(result["is_git_repo"])
         self.assertGreater(len(result["recent_commits"]), 0)
-        self.assertGreater(len(result["file_history"]["README.md"]), 0)
+        self.assertGreater(len(result["file_history"][recent]), 0)
         if (REPO_ROOT / "DECISIONS.md").is_file():
             self.assertEqual(result["decisions_file"], "DECISIONS.md")
             decision_ids = {d["id"] for d in result["decisions"]}
