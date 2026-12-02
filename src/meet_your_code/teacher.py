@@ -83,6 +83,7 @@ QUESTION: {question_title}
 <data>
 ALLOWED BOX IDS (cite only from this list): {allowed_box_ids}
 FACTS (id: fact): {facts}
+NOT FOUND (id: a name the student wrote that Meet Your Code found nowhere in the code it read): {not_found}
 STUDENT'S EXPLANATION: {student_text}
 </data>
 
@@ -91,6 +92,7 @@ Reply with JSON only, using this exact schema:
   "correct_fact_ids": ["<ids of FACTS the student stated correctly>"],
   "wrong_fact_ids": ["<ids of FACTS the student stated wrongly or contradicted>"],
   "missing_fact_ids": ["<ids of FACTS the student left out>"],
+  "unsupported_claim_ids": ["<ids of NOT FOUND names the student says the code uses; not ones they say it does not use>"],
   "coach_reply": "<2 to 3 sentences of honest feedback that refer to the facts by what they say>",
   "box_ids": ["<zero or more box IDs from ALLOWED BOX IDS relevant to this feedback>"]
 }}
@@ -552,7 +554,8 @@ def _facts(question: dict) -> list[dict]:
         for item in question.get("items") or []:  # one fact per access: a key read here and set there is two
             key = item.get("env_name")
             computed = "" if key else " (the key name is worked out while it runs)"
-            rows.append(([key or item["box_name"], item["box_name"]], f"{item['box_name']} {_env_phrase(item)}{computed}", at(item)))
+            # A literal key is named by the key, so "load reads A_KEY" never covers load's B_KEY too.
+            rows.append(([key or item["box_name"]], f"{item['box_name']} {_env_phrase(item)}{computed}", at(item)))
     elif qid == "network_failures":
         for item in question.get("items") or []:
             # Name the call itself when the parser showed it: "calls urllib.request.Request(...)" stays
@@ -634,9 +637,10 @@ def _shown(fact: dict) -> dict:
     return {"text": fact["text"], "where": fact["where"], "file": fact["file"], "line": fact["line"]}
 
 
-def _absent(text: str) -> dict:
-    """A not-found item: something absent has no line of its own (the found ones carry theirs)."""
-    return {"text": text, "where": "", "file": "", "line": None}
+def _absent(text: str, name: str) -> dict:
+    """A not-found item: something absent has no line of its own (the found ones carry theirs).
+    `name` is what the student wrote, for a model to judge; `_shown` drops it from the page."""
+    return {"text": text, "where": "", "file": "", "line": None, "name": name}
 
 
 def _not_in_code(packet: dict, question: dict, student_text: str) -> list[dict]:
@@ -644,7 +648,8 @@ def _not_in_code(packet: dict, question: dict, student_text: str) -> list[dict]:
 
     Each is a true statement about the parse ("found no access to X"), never "you are wrong":
     the student may have written "it does not read X", and a computed key or address can't be
-    ruled out, so these are shown on their own and never change a verdict. Only env keys and written-out
+    ruled out, so offline these are shown on their own. A model decides whether the answer claims
+    the code uses one (then it is wrong) or says it does not (then it stays here). Only env keys and written-out
     hosts (network) are checked, because only those have a full parsed list to check against.
     The keys or addresses that were found are named in the text; their lines are on the facts.
     """
@@ -658,7 +663,7 @@ def _not_in_code(packet: dict, question: dict, student_text: str) -> list[dict]:
         for key in dict.fromkeys(_ENV_KEY.findall(student_text)):
             if key not in keys:
                 text = f"You wrote {key}, but Meet Your Code found no environment access to {key} in the code it read.{found}{computed}{unread}"
-                out.append(_absent(text))
+                out.append(_absent(text, key))
     elif qid == "network_failures":
         hosts = list(dict.fromkeys(i["host"].lower() for i in items if i.get("host")))
         dynamic = " Some calls work out their address while the code runs, so it can't rule this one out." if any(not i.get("host") and i.get("way") != "command" for i in items) else ""
@@ -666,7 +671,7 @@ def _not_in_code(packet: dict, question: dict, student_text: str) -> list[dict]:
         for host in _hosts_in(student_text):
             if not any(h == host or h.endswith("." + host) or host.endswith("." + h) for h in hosts):
                 text = f"You wrote {host}, but Meet Your Code found no call with that address written in the code it read.{found}{dynamic}{unread}"
-                out.append(_absent(text))
+                out.append(_absent(text, host))
     return out
 
 
@@ -690,7 +695,7 @@ def _deterministic_teach_back(packet: dict, question: dict, student_text: str) -
         "named": [_shown(f) for f in named],
         "wrong": [],
         "missed": [_shown(f) for f in facts if f not in named],
-        "not_found": _not_in_code(packet, question, student_text),
+        "not_found": [_shown(x) for x in _not_in_code(packet, question, student_text)],
         "what_the_code_does": question["vibe_summary"],
         "coach_reply": (
             "Offline, Meet Your Code can't tell whether your explanation is right, only what your code does. "
@@ -717,21 +722,24 @@ def _parse_teach_back_reply(
     """Parse a live teach-back reply. Confirmations are the parsed facts' own words, picked by id.
 
     The model only says which facts the student got right, wrong or left out; it cannot add a fact,
-    and the verdict follows from those ids: anything wrong is never "solid". `not_found` (what the
-    answer names that the parse does not hold) is shown beside it and never changes the verdict.
+    and the verdict follows from those ids: anything wrong is never "solid". Of `not_found` (what
+    the answer names that the parse does not hold), those the model says the answer claims the code
+    uses are wrong; the rest ("not C_KEY") stay not found and leave the verdict alone.
     """
     text = _strip_fence(reply)
     try:
         said = json.loads(text, object_pairs_hook=lambda pairs: _object(pairs, "the teach-back reply"))
     except (ValueError, RecursionError, PlanError):
         raise PlanError("teach-back reply is not valid JSON") from None
-    expected_keys = {"correct_fact_ids", "wrong_fact_ids", "missing_fact_ids", "coach_reply", "box_ids"}
+    expected_keys = {"correct_fact_ids", "wrong_fact_ids", "missing_fact_ids", "unsupported_claim_ids", "coach_reply", "box_ids"}
     if not isinstance(said, dict) or set(said) != expected_keys:
         raise PlanError("teach-back reply does not match the required schema")
     known = {f["id"]: f for f in facts}
     correct = _fact_ids(said, "correct_fact_ids", known)
     wrong = _fact_ids(said, "wrong_fact_ids", known)
     missing = _fact_ids(said, "missing_fact_ids", known)
+    claims = {f"N{n}": item for n, item in enumerate(not_found, 1)}
+    unsupported = _fact_ids(said, "unsupported_claim_ids", claims)
     if set(correct) & set(wrong):
         raise PlanError("teach-back reply calls the same fact both correct and wrong")
     coach = said.get("coach_reply")
@@ -741,7 +749,9 @@ def _parse_teach_back_reply(
     # A fact the model did not judge counts as left out, so skipping one can never make "solid".
     missing = [i for i in missing if i not in correct and i not in wrong]
     missing += [i for i in known if i not in correct and i not in wrong and i not in missing]
-    if not known:
+    if unsupported:
+        verdict = "needs_review"  # the answer says the code uses something the parse never found
+    elif not known:
         verdict = "not_checked"  # nothing parsed to check the explanation against
     elif wrong or not correct:
         verdict = "needs_review"
@@ -755,9 +765,9 @@ def _parse_teach_back_reply(
         "source": "model",
         "verdict": verdict,
         "right": [_shown(known[i]) for i in correct],
-        "wrong": [_shown(known[i]) for i in wrong],
+        "wrong": [*(_shown(known[i]) for i in wrong), *(_shown(claims[i]) for i in unsupported)],
         "missed": [_shown(known[i]) for i in missing],
-        "not_found": not_found,
+        "not_found": [_shown(claims[i]) for i in claims if i not in unsupported],
         "what_the_code_does": question["vibe_summary"],
         "coach_reply": coach.strip(),
         "box_ids": box_ids,
@@ -776,17 +786,19 @@ def check_teach_back(
     question = _find_question(packet, question_id)
     allowed_list = list(packet.get("box_ids") or [])
     facts = _facts(question)
+    not_found = _not_in_code(packet, question, student_text)
 
     prompt = TEACH_BACK_PROMPT.format(
         question_title=question["question"],
         allowed_box_ids=_data(question.get("box_ids") or allowed_list[:25]),
         facts=_data({f["id"]: f"{f['text']}, {f['where']}" if f["where"] else f["text"] for f in facts}),
+        not_found=_data({f"N{n}": x["name"] for n, x in enumerate(not_found, 1)}),
         student_text=_data(student_text.strip()),
     )
     reply = ask(prompt, connection)
     if reply.strip() == _MOCK_REPLY:
         return _deterministic_teach_back(packet, question, student_text.strip())
-    return _parse_teach_back_reply(reply, set(allowed_list), question, facts, _not_in_code(packet, question, student_text))
+    return _parse_teach_back_reply(reply, set(allowed_list), question, facts, not_found)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -383,6 +383,22 @@ class TeacherTest(unittest.TestCase):
             "click": "line 3 of requirements.txt",
             "react": "line 4 of package.json",
         })
+        # Metadata and scripts that name a package are never taken for its declaration, and
+        # Poetry's inline table is read where it is written.
+        meta = Path(self.tmp.name, "pkg-meta")
+        write_files(meta, {
+            "pyproject.toml": ('[project]\nname = "meta"\ndescription = "a click wrapper"\n\n'
+                               '[tool.poetry]\ndependencies = { rich = "^13", python = "^3.12" }\n'),
+            "requirements.txt": "click==8.1\n",
+            "package.json": '{\n  "scripts": {\n    "eslint": "eslint ."\n  },\n  "devDependencies": {\n    "eslint": "^9"\n  }\n}\n',
+            "main.py": "def main():\n    return 1\n",
+        })
+        facts = {f["text"].split(" ")[0]: f["where"] for f in check_teach_back(teach.build(meta), "libraries", "x")["missed"]}
+        self.assertEqual(facts, {
+            "click": "line 1 of requirements.txt",
+            "rich": "line 6 of pyproject.toml",
+            "eslint": "line 6 of package.json",
+        })
 
     def test_the_same_words_in_two_places_stay_two_facts_and_input_is_never_called_typed(self):
         app = Path(self.tmp.name, "twins")
@@ -432,6 +448,17 @@ class TeacherTest(unittest.TestCase):
             res = check_teach_back(bare, qid, "It keeps secrets in the environment with try and timeout.")
             self.assertEqual((res["named"], res["missed"], res["wrong"], res["not_found"]), ([], [], [], []), qid)
 
+    def test_naming_a_function_never_covers_the_keys_it_reads(self):
+        app = Path(self.tmp.name, "two-in-one")
+        write_files(app, {"app.py": 'import os\n\ndef load(name):\n    os.getenv("A_KEY")\n    os.getenv("B_KEY")\n    return os.environ[name]\n'})
+        # A computed key has no name of its own, so its function's name marks it; B_KEY stays missed.
+        res = check_teach_back(teach.build(app), "secrets", "load reads A_KEY")
+        self.assertEqual([n["text"] for n in res["named"]], [
+            "load() reads A_KEY from the environment",
+            "load() reads from the environment (the key name is worked out while it runs)",
+        ])
+        self.assertEqual([m["text"] for m in res["missed"]], ["load() reads B_KEY from the environment"])
+
     def test_a_key_only_set_or_checked_is_never_called_a_read(self):
         app = Path(self.tmp.name, "env-app")
         write_files(app, {"app.py": 'import os\n\ndef main():\n    os.environ["MODE"] = "x"\n    return "HOME" in os.environ\n'})
@@ -441,7 +468,7 @@ class TeacherTest(unittest.TestCase):
             self.assertNotIn("reads", text)
 
     def live(self, **reply):
-        base = {"correct_fact_ids": [], "wrong_fact_ids": [], "missing_fact_ids": [],
+        base = {"correct_fact_ids": [], "wrong_fact_ids": [], "missing_fact_ids": [], "unsupported_claim_ids": [],
                 "coach_reply": "Feedback.", "box_ids": []}
         return lambda _prompt: json.dumps({**base, **reply})
 
@@ -477,7 +504,25 @@ class TeacherTest(unittest.TestCase):
         self.assertEqual((negated["verdict"], negated["wrong"]), ("solid", []))
         self.assertEqual(len(negated["not_found"]), 1)
         self.assertIn("C_KEY", negated["not_found"][0]["text"])
+        self.assertEqual(set(negated["not_found"][0]), {"text", "where", "file", "line"})
+        # The model sees each not-found name by id, and one the answer claims the code uses is
+        # wrong: "load reads A_KEY and also C_KEY" is never solid, even with every fact right.
+        prompts = []
+        claimed = check_teach_back(packet, "secrets", "load reads A_KEY and C_KEY, save reads B_KEY",
+                                   connection=lambda p: prompts.append(p) or self.live(
+                                       correct_fact_ids=["F1", "F2"], unsupported_claim_ids=["N1"])(p))
+        self.assertIn('NOT FOUND (id: a name the student wrote that Meet Your Code found nowhere in the code it read): {"N1": "C_KEY"}', prompts[0])
+        self.assertEqual((claimed["verdict"], claimed["not_found"]), ("needs_review", []))
+        self.assertEqual(len(claimed["wrong"]), 1)
+        self.assertIn("no environment access to C_KEY", claimed["wrong"][0]["text"])
+        with self.assertRaisesRegex(PlanError, "unknown fact 'N2'"):
+            check_teach_back(packet, "secrets", "load reads C_KEY", connection=self.live(unsupported_claim_ids=["N2"]))
+        # A host that was never parsed works the same way; with nothing parsed at all it is still wrong.
         empty = Path(self.tmp.name, "plain-app")
+        write_files(empty, {"main.py": "def main():\n    return 1\n"})
+        host = check_teach_back(teach.build(empty), "network_failures", "main calls api.stripe.com",
+                                connection=self.live(unsupported_claim_ids=["N1"]))
+        self.assertEqual((host["verdict"], len(host["wrong"])), ("needs_review", 1))
         write_files(empty, {"main.py": "def main():\n    return 1\n"})
         bare = check_teach_back(teach.build(empty), "secrets", "x", connection=self.live())
         self.assertEqual(bare["verdict"], "not_checked")
@@ -512,7 +557,7 @@ class TeacherTest(unittest.TestCase):
             self.assertIn(f"load() reads {key} from the environment", texts)
         self.assertIn("load() sets K1_KEY in the environment", texts)  # a second operation on one key
         live = check_teach_back(packet, "secrets", "x", connection=lambda p: sent.append(p) or json.dumps({
-            "correct_fact_ids": [], "wrong_fact_ids": ["F8"], "missing_fact_ids": [], "coach_reply": "No.", "box_ids": []}))
+            "correct_fact_ids": [], "wrong_fact_ids": ["F8"], "missing_fact_ids": [], "unsupported_claim_ids": [], "coach_reply": "No.", "box_ids": []}))
         self.assertNotEqual(live["verdict"], "solid")
         self.assertEqual([w["text"] for w in live["wrong"]], ["load() sets K1_KEY in the environment"])
         for key in keys:
