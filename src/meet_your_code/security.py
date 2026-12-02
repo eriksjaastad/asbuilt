@@ -385,45 +385,77 @@ def _sends(call, scope):
     return path is not None and path[:2] == ("urllib", "request") and path[-1] == "urlopen"
 
 
-def _passed_first(call, node):
-    """True when `node` is `call`'s first positional argument or its url= argument."""
-    positional, named, _splat = call_arguments(call)
-    return (bool(positional) and positional[0] == node) or named.get("url") == node
+def _unwrap(node):
+    """`node`, or the outermost parentheses around it, so (req) is the argument req."""
+    while node.parent is not None and node.parent.type == "parenthesized_expression":
+        node = node.parent
+    return node
+
+
+def _send_of(node, scope):
+    """The urlopen call that takes `node` as its first argument or url=, or None."""
+    cur = _unwrap(node)
+    holder = cur.parent
+    if holder is not None and holder.type == "keyword_argument":
+        key = holder.child_by_field_name("name")
+        if key is None or key.text.decode() != "url":
+            return None
+        cur, holder = holder, holder.parent
+    if holder is None or holder.type != "argument_list":
+        return None
+    call = holder.parent
+    if call is None or call.type != "call" or not _sends(call, scope):
+        return None
+    if cur.type != "keyword_argument":
+        positional = [c for c in holder.named_children if c.type not in ("keyword_argument", "comment")]
+        if not positional or positional[0] != cur:
+            return None
+    return call
+
+
+def _nested(node, home):
+    """True when `node` sits in a def, lambda or comprehension inside `home`, so it runs elsewhere or later."""
+    cur = node.parent
+    while cur is not None and cur != home:
+        if cur.type in ("function_definition", "lambda", "list_comprehension", "set_comprehension",
+                        "dictionary_comprehension", "generator_expression"):
+            return True
+        cur = cur.parent
+    return False
 
 
 def _sender_caught(request, scope):
     """Whether the urlopen that sends this Request is inside try. Building a Request cannot fail
-    on the network, so the try that counts is around the send. None when no one send is proven:
-    the Request goes to another function, or its sends disagree."""
-    parent = request.parent
-    if parent is not None and parent.type == "argument_list":
-        outer = parent.parent
-        if outer is not None and outer.type == "call" and _sends(outer, scope) and _passed_first(outer, request):
-            return _within(outer, "try_statement")
-        return None
-    if parent is None or parent.type != "assignment":
-        return None
-    left = parent.child_by_field_name("left")
-    if left is None or left.type != "identifier":
+    on the network, so the try that counts is around the send. The Request must go straight into
+    urlopen, or into one name assigned once whose every later use is a urlopen in this function.
+    Otherwise (passed on, aliased, rebound, or sends that disagree) None, because no claim is proven."""
+    binding = _unwrap(request).parent
+    if binding is None or binding.type != "assignment":
+        send = _send_of(request, scope)
+        return None if send is None else _within(send, "try_statement")
+    left = binding.child_by_field_name("left")
+    if left is None or left.type != "identifier" or binding.child_by_field_name("right") != _unwrap(request):
         return None
     name = left.text.decode()
-    home = parent
+    home = binding
     while home.parent is not None and home.type != "function_definition":
         home = home.parent
     answers = set()
-    todo = list(home.children)
+    todo = [home]
     while todo:
         cur = todo.pop()
-        if cur.type in ("function_definition", "class_definition", "lambda"):
-            continue
-        if cur.type == "call":
-            positional, named, _splat = call_arguments(cur)
-            first = named.get("url") or (positional[0] if positional else None)
-            if first is not None and first.type == "identifier" and first.text.decode() == name:
-                if not _sends(cur, scope):
-                    return None
-                answers.add(_within(cur, "try_statement"))
         todo.extend(cur.children)
+        if cur.type != "identifier" or cur == left or cur.text.decode() != name:
+            continue
+        parent = cur.parent
+        if parent.type in ("keyword_argument", "attribute") and parent.child_by_field_name(
+            "name" if parent.type == "keyword_argument" else "attribute"
+        ) == cur:
+            continue  # f(req=...) and x.req are not this name
+        send = _send_of(cur, scope)
+        if send is None or cur.start_byte < binding.end_byte or _nested(send, home):
+            return None
+        answers.add(_within(send, "try_statement"))
     return answers.pop() if len(answers) == 1 else None
 
 

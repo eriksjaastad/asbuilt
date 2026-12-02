@@ -129,6 +129,8 @@ class SecurityTest(unittest.TestCase):
             (head + guarded(build + send), True),
             (head + build + send, False),
             (head + guarded("    urllib.request.urlopen(urllib.request.Request('https://example.com/x', data=body))\n"), True),
+            (head + guarded("    urllib.request.urlopen(url=(urllib.request.Request('https://example.com/x', data=body)))\n"), True),
+            (head + build + guarded("    urllib.request.urlopen(url=(req), timeout=5)\n"), True),
         ):
             note = request(source)
             self.assertIs(note["fact"]["caught"], caught, source)
@@ -138,6 +140,13 @@ class SecurityTest(unittest.TestCase):
             head + build + "    return req\n",  # sent somewhere else
             head + build + "    helper(req)\n",
             head + build + guarded(send) + send,  # one send in try, one not
+            head + build + guarded(send) + "    urllib.request.urlopen((req))\n",
+            head + build + guarded(send) + "    helper('retry', req)\n",  # a guarded send, then passed on
+            head + build + guarded(send) + "    helper(request=req)\n",
+            head + build + guarded(send) + "    alias = req\n    urllib.request.urlopen(alias)\n",
+            head + build + guarded(send) + "    retry = lambda: urllib.request.urlopen(req)\n",
+            head + guarded(send) + build + "    return req\n",  # the guarded send is an older value
+            head + build + guarded(send) + "    req = urllib.request.Request('https://example.com/y', data=body)\n" + send,
         ):
             note = request(source)
             self.assertIsNone(note["fact"]["caught"], source)
