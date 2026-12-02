@@ -117,14 +117,57 @@ class TeachTest(unittest.TestCase):
                 },
             )
             by_id = {q["id"]: q for q in build(root)["questions"]}
-            self.assertEqual(by_id["secrets"]["path"], {"entries": ["one", "two"], "keys": ["CFG_KEY"], "boxes": ["read_cfg()"]})
+            self.assertEqual(
+                by_id["secrets"]["path"],
+                {"entries": ["one", "two"], "keys": ["CFG_KEY"], "boxes": ["read_cfg()"], "lead_key": "CFG_KEY", "lead_how": "read"},
+            )
             self.assertEqual(by_id["network_failures"]["path"], {"entries": ["one"], "boxes": ["run_one()"], "targets": ["one.example"]})
-            self.assertEqual(by_id["data_and_writes"]["path"]["entry_to_writes"], True)
-            self.assertEqual(by_id["data_and_writes"]["path"]["entry_to_models"], False)
-            self.assertEqual(by_id["data_and_writes"]["path"]["entry_to_inputs"], False)
+            self.assertEqual(by_id["data_and_writes"]["path"]["write_entry"], "one")
+            self.assertEqual(by_id["data_and_writes"]["path"]["model_entry"], "")
+            self.assertEqual(by_id["data_and_writes"]["path"]["input_entry"], "")
             self.assertEqual(by_id["libraries"]["path"], {"manifests": ["pyproject.toml"], "runtime_names": ["requests"], "dev_names": ["ruff"]})
             self.assertEqual(by_id["architecture"]["path"]["shared_names"], ["shared.py"])
             self.assertEqual(by_id["architecture"]["path"]["unreached_names"], ["unreached_ai()"])
+
+            # Mixed reachability (3 unreachable writers before 1 reachable writer, multiple entries, dynamic env, mixed manifests).
+            mixed = Path(tmp, "mixed-endpoints")
+            write_files(
+                mixed,
+                {
+                    "pyproject.toml": '[project]\nname = "empty-py"\n',
+                    "package.json": '{"name":"w","dependencies":{"express":"^4"},"devDependencies":{"eslint":"^9"}}\n',
+                    "alpha.py": 'import os\ndef read_dyn(k):\n    return os.environ[k]\ndef unreached_lit():\n    return os.environ["OTHER_KEY"]\nif __name__ == "__main__":\n    read_dyn("X")\n',
+                    "beta.py": (
+                        "from pathlib import Path\n"
+                        "def u1(): Path('1').write_text('x')\n"
+                        "def u2(): Path('2').write_text('x')\n"
+                        "def u3(): Path('3').write_text('x')\n"
+                        "def save_beta(): Path('b').write_text('x')\n"
+                        "if __name__ == '__main__':\n    save_beta()\n"
+                    ),
+                },
+            )
+            m_by_id = {q["id"]: q for q in build(mixed)["questions"]}
+            self.assertEqual(m_by_id["secrets"]["path"]["lead_key"], "dynamic key")
+            self.assertEqual(m_by_id["secrets"]["path"]["boxes"][0], "read_dyn()")
+            self.assertEqual(m_by_id["data_and_writes"]["path"]["write_entry"], "beta")
+            self.assertEqual(m_by_id["data_and_writes"]["path"]["writes"][0], "save_beta()")
+            self.assertEqual(
+                m_by_id["libraries"]["path"],
+                {"manifests": ["package.json"], "runtime_names": ["express (package.json)"], "dev_names": ["eslint (package.json)"]},
+            )
+
+            # Environment mutations preserve `lead_how` (`set`, `default`, `write`, `remove`, `check`).
+            for how_label, stmt, expected_how in (
+                ("set", 'os.environ["F"] = "1"', "set"),
+                ("default", 'os.environ.setdefault("F", "1")', "default"),
+                ("write", 'os.environ.update({"F": "1"})', "write"),
+                ("remove", 'del os.environ["F"]', "remove"),
+                ("check", 'return "F" in os.environ', "check"),
+            ):
+                edir = Path(tmp, f"env-{how_label}")
+                write_files(edir, {"e.py": f"import os\ndef f():\n    {stmt}\n"})
+                self.assertEqual(build(edir)["questions"][0]["path"]["lead_how"], expected_how)
 
     def test_network_failures_distinguishes_caught_with_timeout_from_uncaught_without_timeout(self):
         with tempfile.TemporaryDirectory() as tmp:

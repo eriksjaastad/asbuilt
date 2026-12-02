@@ -501,11 +501,31 @@ test("every question renders two chalk SVG pictures from parsed facts, proves ar
     counts: { total: 2, named_keys: 1, dynamic_keys: 1 },
     named_keys: ["<API_SECRET>"],
     box_ids: ["a.py:f:1"],
-    path: { entries: ["<cli>"], keys: ["<API_SECRET>"], boxes: ["<read_key()>"] },
+    path: { entries: ["<cli>"], keys: ["<API_SECRET>"], boxes: ["<read_key()>"], lead_key: "<API_SECRET>", lead_how: "read" },
   });
   assert.ok(twoPics(secretsVis));
+  assert.ok(secretsVis.includes("M165 48 L195 48"), "ordinary env read points OS / .env -> code");
   assert.ok(secretsVis.includes("&lt;API_SECRET&gt;") && secretsVis.includes("&lt;cli&gt;") && secretsVis.includes("&lt;read_key()&gt;") && secretsVis.includes("+1 dynamic"));
   assert.equal(secretsVis.includes("<API_SECRET>") || secretsVis.includes("<cli>"), false);
+
+  // Environment mutations (`set`, `default`, `write`, `remove`) reverse the arrow (`code -> OS / .env`); `check` draws a dashed check line.
+  for (const how of ["set", "default", "write", "remove"]) {
+    const mutVis = renderQuestionVisual({
+      id: "secrets",
+      counts: { total: 1, named_keys: 1, dynamic_keys: 0 },
+      box_ids: ["a.py:f:1"],
+      path: { entries: ["cli"], keys: ["FLAG"], boxes: ["set_flag()"], lead_key: "FLAG", lead_how: how },
+    });
+    assert.ok(mutVis.includes("M195 48 L165 48"), `${how} points code -> OS / .env`);
+    assert.equal(mutVis.includes("M165 48 L195 48"), false);
+  }
+  const checkVis = renderQuestionVisual({
+    id: "secrets",
+    counts: { total: 1, named_keys: 1, dynamic_keys: 0 },
+    box_ids: ["a.py:f:1"],
+    path: { entries: [], keys: ["FLAG"], boxes: ["has_flag()"], lead_key: "FLAG", lead_how: "check" },
+  });
+  assert.ok(checkVis.includes('stroke-dasharray="4 3"') && checkVis.includes("checks FLAG"));
 
   const netVis = renderQuestionVisual({
     id: "network_failures",
@@ -517,23 +537,25 @@ test("every question renders two chalk SVG pictures from parsed facts, proves ar
   assert.ok(netVis.includes("&lt;srv&gt;") && netVis.includes("&lt;send()&gt;") && netVis.includes("&lt;api.test&gt;"));
   assert.ok(netVis.includes("1 call has no static try/catch proof"));
 
-  // Unproven paths draw 0 yellow chalk arrows (`stroke="#f3df86"`), while a proven write path draws 1.
+  // Unproven paths draw 0 yellow chalk arrows (`stroke="#f3df86"`), while a proven write path names its exact `beta -> save_beta()` pair.
   const unprovenFlow = renderQuestionVisual({
     id: "data_and_writes",
     counts: { entry_components: 2, input_boxes: 1, write_boxes: 3, model_boxes: 1 },
-    path: { entries: ["app"], inputs: ["ask()"], writes: ["save()"], models: ["ai()"], entry_to_inputs: false, entry_to_writes: false, entry_to_models: false },
+    path: { entries: ["alpha", "beta"], inputs: ["ask()"], writes: ["save()"], models: ["ai()"], input_entry: "", write_entry: "", model_entry: "" },
   });
   assert.ok(twoPics(unprovenFlow));
   assert.ok(unprovenFlow.includes("Front doors") && unprovenFlow.includes("Write-marked functions") && unprovenFlow.includes("Function that calls an AI model"));
-  assert.ok(unprovenFlow.includes("ask()") && unprovenFlow.includes("save()") && unprovenFlow.includes("ai()"));
+  assert.ok(unprovenFlow.includes("ask() (unreached)") && unprovenFlow.includes("save() (unreached)") && unprovenFlow.includes("ai() (unreached)"));
   assert.equal((unprovenFlow.match(/stroke="#f3df86" stroke-width="2\.3"/g) || []).length, 0);
 
   const provenFlow = renderQuestionVisual({
     id: "data_and_writes",
-    counts: { entry_components: 1, input_boxes: 0, write_boxes: 1, model_boxes: 0 },
-    path: { entries: ["cli"], inputs: [], writes: ["save()"], models: [], entry_to_inputs: false, entry_to_writes: true, entry_to_models: false },
+    counts: { entry_components: 2, input_boxes: 0, write_boxes: 4, model_boxes: 0 },
+    path: { entries: ["alpha", "beta"], inputs: [], writes: ["save_beta()", "u1()"], models: [], input_entry: "", write_entry: "beta", model_entry: "" },
   });
   assert.equal((provenFlow.match(/stroke="#f3df86" stroke-width="2\.3"/g) || []).length, 1);
+  assert.ok(provenFlow.includes("beta → save_beta()") && provenFlow.includes("Proven call paths: beta &rarr; save_beta()."));
+  assert.equal(provenFlow.includes("alpha →") || provenFlow.includes("alpha &rarr;"), false);
 
   const libVis = renderQuestionVisual({
     id: "libraries",

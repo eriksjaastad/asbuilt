@@ -804,10 +804,20 @@ export function renderQuestionVisual(q) {
     const boxCount = list(q.box_ids).length;
     const entries = strings(p.entries);
     const boxes = strings(p.boxes);
+    const leadKey = typeof p.lead_key === "string" && p.lead_key ? p.lead_key : namedKeys[0] || (dyn ? `${dyn} dynamic` : "env key");
+    const leadHow = typeof p.lead_how === "string" && p.lead_how ? p.lead_how : "read";
+    const mutates = ["set", "default", "write", "remove"].includes(leadHow);
+    const howVerb = { check: "checks", remove: "removes", default: "defaults", set: "sets", write: "updates", read: "reads" }[leadHow] || "reads";
+    const envConnector =
+      leadHow === "check"
+        ? `<line x1="165" y1="48" x2="195" y2="48" stroke="#a9cff2" stroke-width="2.1" stroke-dasharray="4 3"/>`
+        : mutates
+          ? chalkLink(195, 48, 165, 48, true)
+          : chalkLink(165, 48, 195, 48, true);
     const pic1Svg = total
-      ? `${chalkBox(10, 14, 152, 68, "OS / .env", namedKeys[0] || (dyn ? `${dyn} dynamic` : "env key"), "yellow")}
-         ${chalkLink(165, 48, 195, 48, true)}
-         ${chalkBox(198, 14, 152, 68, plural(boxCount, "code box", "code boxes"), boxes[0] || `${total} accesses`, "blue")}
+      ? `${chalkBox(10, 14, 152, 68, "OS / .env", leadKey, "yellow")}
+         ${envConnector}
+         ${chalkBox(198, 14, 152, 68, boxCount <= 1 ? "Code box" : `1 of ${boxCount} boxes`, `${howVerb} · ${boxes[0] || "code"}`, "blue")}
          ${chalkLink(180, 108, 250, 84, entries.length > 0)}
          ${chalkBox(60, 110, 240, 64, entries.length ? "Reached from entry" : "No proven entry path", entries[0] || "not reached from entry", entries.length ? "chalk" : "muted", !entries.length)}`
       : `${chalkBox(10, 48, 152, 88, "OS / .env", "0 recognized", "muted", true)}
@@ -819,8 +829,8 @@ export function renderQuestionVisual(q) {
       : `${dyn} dynamic`;
     const leadStep = boxes.length
       ? entries.length
-        ? `Proven example: ${esc(entries[0])} &rarr; ${esc(boxes[0])}. `
-        : `Example box: ${esc(boxes[0])} (no proven entry path). `
+        ? `Proven example: ${esc(entries[0])} &rarr; ${esc(boxes[0])} (${esc(howVerb)} ${esc(leadKey)}). `
+        : `Example box: ${esc(boxes[0])} (${esc(howVerb)} ${esc(leadKey)}; no proven entry path). `
       : "";
     const pic1Cap = total
       ? `${leadStep}Keys (${keyDesc}) across ${fmtNames(boxes, plural(boxCount, "box", "boxes"))}.`
@@ -852,7 +862,7 @@ export function renderQuestionVisual(q) {
     const pic1Svg = total
       ? `${chalkBox(10, 14, 152, 68, entries.length ? "Entry door" : "No proven entry", entries[0] || "unreached caller", entries.length ? "chalk" : "muted", !entries.length)}
          ${chalkLink(165, 48, 195, 48, entries.length > 0)}
-         ${chalkBox(198, 14, 152, 68, plural(total, "outbound call", "outbound calls"), boxes[0] || "caller", "blue")}
+         ${chalkBox(198, 14, 152, 68, total === 1 ? "1 outbound call" : `1 of ${total} calls`, boxes[0] || "caller", "blue")}
          ${chalkLink(274, 84, 230, 108, true)}
          ${chalkBox(60, 110, 240, 64, "Outside target", targets[0] || "network / command", "yellow")}`
       : `${chalkBox(10, 48, 152, 88, "Charted code", "0 matched", "chalk")}
@@ -887,21 +897,30 @@ export function renderQuestionVisual(q) {
     const inputs = strings(p.inputs);
     const writes = strings(p.writes);
     const models = strings(p.models);
-    const toIn = Boolean(p.entry_to_inputs);
-    const toWr = Boolean(p.entry_to_writes);
-    const toMo = Boolean(p.entry_to_models);
+    const inEntry = typeof p.input_entry === "string" ? p.input_entry : "";
+    const wrEntry = typeof p.write_entry === "string" ? p.write_entry : "";
+    const moEntry = typeof p.model_entry === "string" ? p.model_entry : "";
+    const toIn = Boolean(inEntry);
+    const toWr = Boolean(wrEntry);
+    const toMo = Boolean(moEntry);
     const wrCount = c.write_boxes ?? 0;
     const moCount = c.model_boxes ?? 0;
+    const entrySub = entries.length === 1 ? entries[0] : `${c.entry_components ?? 0} entry components`;
+    const laneSub = (from, arr) => (from && arr[0] ? `${from} → ${arr[0]}` : arr[0] ? `${arr[0]} (unreached)` : "none marked");
     const pic1Svg = `
-      ${chalkBox(10, 44, 128, 96, plural(c.entry_components ?? 0, "front door", "front doors"), entries[0] || "0 entries", "blue", !(c.entry_components ?? 0))}
+      ${chalkBox(10, 44, 128, 96, plural(c.entry_components ?? 0, "front door", "front doors"), entrySub, "blue", !(c.entry_components ?? 0))}
       ${chalkLink(141, 72, 174, 36, toIn)}
       ${chalkLink(141, 92, 174, 92, toWr)}
       ${chalkLink(141, 112, 174, 148, toMo)}
-      ${chalkBox(178, 8, 172, 50, `Inputs (${c.input_boxes ?? 0})`, inputs[0] || "none marked", toIn ? "chalk" : "muted", !toIn)}
-      ${chalkBox(178, 67, 172, 50, `Writes (${wrCount})`, writes[0] || "none marked", toWr ? "yellow" : "muted", !toWr)}
-      ${chalkBox(178, 126, 172, 50, `AI SDK (${moCount})`, models[0] || "none marked", toMo ? "blue" : "muted", !toMo)}`;
-    const provenList = [toIn && "inputs", toWr && "writes", toMo && "AI SDK"].filter(Boolean);
-    const pic1Cap = `Front doors (${fmtNames(entries, "none")}); proven call path to: ${esc(provenList.join(", ") || "none")}. Marked inputs: ${fmtNames(inputs, "none")}; writes: ${fmtNames(writes, "none")}; AI SDK: ${fmtNames(models, "none")}.`;
+      ${chalkBox(178, 8, 172, 50, `Inputs (${c.input_boxes ?? 0})`, laneSub(inEntry, inputs), toIn ? "chalk" : "muted", !toIn)}
+      ${chalkBox(178, 67, 172, 50, `Writes (${wrCount})`, laneSub(wrEntry, writes), toWr ? "yellow" : "muted", !toWr)}
+      ${chalkBox(178, 126, 172, 50, `AI SDK (${moCount})`, laneSub(moEntry, models), toMo ? "blue" : "muted", !toMo)}`;
+    const provenPairs = [
+      toIn && inputs[0] && `${esc(inEntry)} &rarr; ${esc(inputs[0])}`,
+      toWr && writes[0] && `${esc(wrEntry)} &rarr; ${esc(writes[0])}`,
+      toMo && models[0] && `${esc(moEntry)} &rarr; ${esc(models[0])}`,
+    ].filter(Boolean);
+    const pic1Cap = `Proven call paths: ${provenPairs.length ? provenPairs.join(", ") : "none"}. Front doors (${fmtNames(entries, "none")}); marked inputs (${fmtNames(inputs, "none")}); writes (${fmtNames(writes, "none")}); AI SDK (${fmtNames(models, "none")}).`;
     const pic2Svg = `
       ${chalkBox(10, 12, 164, 76, "Front doors", `${c.input_boxes ?? 0} input reads`, "blue", false, c.entry_components ?? 0)}
       ${chalkBox(186, 12, 164, 76, wrCount === 1 ? "Write-marked box" : "Write-marked boxes", writes[0] || "files, storage, cookies", "yellow", !wrCount, wrCount)}
@@ -923,7 +942,7 @@ export function renderQuestionVisual(q) {
     const runCount = c.runtime ?? 0;
     const devCount = c.dev ?? 0;
     const pic1Svg = `
-      ${chalkBox(10, 48, 134, 88, "Manifests", manifests[0] || "none found", manifests.length ? "chalk" : "muted", !manifests.length)}
+      ${chalkBox(10, 48, 134, 88, manifests.length > 1 ? `${manifests.length} manifests` : "Manifests", manifests.join(" + ") || "none found", manifests.length ? "chalk" : "muted", !manifests.length)}
       ${chalkLink(147, 76, 180, 48, manifests.length > 0 && runCount > 0)}
       ${chalkLink(147, 108, 180, 136, manifests.length > 0 && devCount > 0)}
       ${chalkBox(184, 16, 166, 66, `Runtime (${runCount})`, runtimeNames[0] || "none declared", runCount ? "blue" : "muted", !runCount)}
@@ -968,12 +987,13 @@ export function renderQuestionVisual(q) {
     const sharedNames = strings(p.shared_names);
     const unreachedNames = strings(p.unreached_names);
     const pic1Svg = `
-      ${chalkBox(10, 14, 152, 68, `${compCount} ${compCount === 1 ? "component" : "components"}`, entryNames[0] || "0 front doors", "blue", !compCount)}
+      ${chalkBox(10, 14, 152, 68, compCount === 1 ? "1 component" : shCount ? `1 of ${compCount} parts` : `${compCount} components`, entryNames[0] || "0 front doors", "blue", !compCount)}
       ${chalkLink(165, 48, 195, 48, compCount > 0 && shCount > 0)}
-      ${chalkBox(198, 14, 152, 68, `${shCount} shared`, sharedNames[0] || "none shared", "yellow", !shCount)}
+      ${chalkBox(198, 14, 152, 68, shCount === 1 ? "1 shared file" : shCount ? `1 of ${shCount} shared` : "0 shared", sharedNames[0] || "none shared", "yellow", !shCount)}
       <line x1="16" y1="96" x2="344" y2="96" stroke="#b9c4be" stroke-width="1.6" stroke-dasharray="5 5"/>
       ${chalkBox(52, 110, 256, 64, `${unrCount} no proven entry path`, unreachedNames[0] || "0 unreached boxes", "muted", true)}`;
-    const pic1Cap = `Components (${fmtNames(entryNames, `${compCount} total`)}) share (${fmtNames(sharedNames, "none")}); separate island with no static path (${fmtNames(unreachedNames, `${unrCount} boxes`)}).`;
+    const shPair = compCount > 0 && shCount > 0 && entryNames[0] && sharedNames[0] ? `Proven shared link: ${esc(entryNames[0])} &rarr; ${esc(sharedNames[0])}. ` : "";
+    const pic1Cap = `${shPair}Components (${fmtNames(entryNames, `${compCount} total`)}); shared files (${fmtNames(sharedNames, "none")}); separate island with no static path (${fmtNames(unreachedNames, `${unrCount} boxes`)}).`;
     const pic2Svg = `
       ${chalkBox(10, 12, 164, 76, "Main components", `${c.files ?? 0} files · ${c.boxes ?? 0} boxes`, "blue", !compCount, compCount)}
       ${chalkBox(186, 12, 164, 76, "Shared helper files", "Used by 2+ components", "yellow", !shCount, shCount)}

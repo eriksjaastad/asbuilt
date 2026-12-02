@@ -593,6 +593,12 @@ def _attach_paths(payload: dict, questions: list[dict]) -> None:
     def _net_target(item: dict) -> str:
         return item["host"] or {"command": "outside command", "connect": "socket"}.get(item["way"], "network call")
 
+    def _lane(items: list[dict]) -> tuple[str, list[str]]:
+        reached = next((x for x in items if by_box.get(x["box_id"])), None)
+        entry = by_box[reached["box_id"]][0] if reached else ""
+        ordered = ([reached["box_name"]] if reached else []) + [x["box_name"] for x in items]
+        return entry, list(dict.fromkeys(ordered))[:3]
+
     sec = by_id["secrets"]
     sec_items = sec["items"]
     sec_lead = next((i for i in sec_items if by_box.get(i["box_id"])), sec_items[0]) if sec_items else None
@@ -602,6 +608,8 @@ def _attach_paths(payload: dict, questions: list[dict]) -> None:
         "entries": list(dict.fromkeys([*sec_lead_entries, *_reaching(by_box, sec["box_ids"])]))[:4],
         "keys": list(dict.fromkeys([*sec_lead_keys, *sec["named_keys"]]))[:4],
         "boxes": list(dict.fromkeys([*( [sec_lead["box_name"]] if sec_lead else [] ), *(i["box_name"] for i in sec_items)]))[:4],
+        "lead_key": (sec_lead.get("env_name") or "dynamic key") if sec_lead else "",
+        "lead_how": sec_lead.get("how", "read") if sec_lead else "",
     }
 
     net = by_id["network_failures"]
@@ -613,22 +621,43 @@ def _attach_paths(payload: dict, questions: list[dict]) -> None:
         "boxes": list(dict.fromkeys([*( [net_lead["box_name"]] if net_lead else [] ), *(i["box_name"] for i in net_items)]))[:4],
         "targets": list(dict.fromkeys([*( [_net_target(net_lead)] if net_lead else [] ), *(_net_target(i) for i in net_items)]))[:4],
     }
+
     dw = by_id["data_and_writes"]
+    in_entry, in_boxes = _lane(dw["inputs"])
+    wr_entry, wr_boxes = _lane(dw["writes"])
+    mo_entry, mo_boxes = _lane(dw["models"])
     dw["path"] = {
         "entries": [e["name"] for e in dw["entries"][:4]],
-        "inputs": list(dict.fromkeys(i["box_name"] for i in dw["inputs"]))[:3],
-        "writes": list(dict.fromkeys(w["box_name"] for w in dw["writes"]))[:3],
-        "models": list(dict.fromkeys(m["box_name"] for m in dw["models"]))[:3],
-        "entry_to_inputs": bool(_reaching(by_box, [i["box_id"] for i in dw["inputs"]])),
-        "entry_to_writes": bool(_reaching(by_box, [w["box_id"] for w in dw["writes"]])),
-        "entry_to_models": bool(_reaching(by_box, [m["box_id"] for m in dw["models"]])),
+        "inputs": in_boxes,
+        "writes": wr_boxes,
+        "models": mo_boxes,
+        "input_entry": in_entry,
+        "write_entry": wr_entry,
+        "model_entry": mo_entry,
     }
+
     lib = by_id["libraries"]
+    m_read = lib["manifests_read"]
+    py_manifests = [m for m in m_read if m in ("pyproject.toml", "requirements.txt")]
+    has_pypi = any(i["registry"] == "pypi" for i in lib["items"])
+    has_npm = any(i["registry"] == "npm" for i in lib["items"])
+    active_m = [m for m in m_read if (m == "package.json" and has_npm) or (m != "package.json" and has_pypi)]
+
+    def _pkg_label(pkg: dict) -> str:
+        if len(m_read) <= 1:
+            return pkg["name"]
+        if pkg["registry"] == "npm":
+            src = "package.json" if "package.json" in m_read else "npm"
+        else:
+            src = py_manifests[0] if len(py_manifests) == 1 else "PyPI"
+        return f"{pkg['name']} ({src})"
+
     lib["path"] = {
-        "manifests": lib["manifests_read"][:3],
-        "runtime_names": [i["name"] for i in lib["items"] if not i["dev"]][:3],
-        "dev_names": [i["name"] for i in lib["items"] if i["dev"]][:3],
+        "manifests": (active_m or m_read)[:3],
+        "runtime_names": [_pkg_label(i) for i in lib["items"] if not i["dev"]][:3],
+        "dev_names": [_pkg_label(i) for i in lib["items"] if i["dev"]][:3],
     }
+
     arch = by_id["architecture"]
     sh_users = (arch["shared"][0].get("used_by") or []) if arch["shared"] else []
     arch["path"] = {
