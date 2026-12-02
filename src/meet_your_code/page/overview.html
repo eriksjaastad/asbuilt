@@ -159,6 +159,9 @@
 
     .br-repo-form {
       min-width: min(100%, 340px);
+      /* On a phone the form wraps onto its own line and must fit it, Chart it button included. */
+      flex-shrink: 1;
+      max-width: 100%;
     }
 
     .br-repo-row {

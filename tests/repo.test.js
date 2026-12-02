@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_FILE_BYTES } from "../src/meet_your_code/page/browser.js";
-import { MAX_FILES, fetchRepo, parseRepo } from "../src/meet_your_code/page/repo.js";
+import { FETCH_TIMEOUT_MS, MAX_FILES, fetchRepo, mountRepoApp, parseRepo } from "../src/meet_your_code/page/repo.js";
 
 test("parseRepo accepts owner/name and github.com links, and nothing else", () => {
   assert.equal(parseRepo("psf/requests"), "psf/requests");
@@ -87,4 +87,76 @@ test("fetchRepo explains a private or missing repository and a used-up rate limi
     fetchRepo("o/app", { fetchFn: fakeGitHub([], { status: 403, headers: { "X-RateLimit-Remaining": "41" } }) }),
     (err) => /refused this request \(HTTP 403\)/.test(err.message) && !/lookups/.test(err.message),
   );
+});
+
+// A promise that settles only when `signal` aborts, as a request GitHub never answers would.
+const stall = (signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+
+test("fetchRepo gives up on a GitHub request that never answers, keeping the files that came", { timeout: 5000 }, async () => {
+  assert.equal(FETCH_TIMEOUT_MS, 30_000);
+  const ms = 50;
+  const started = Date.now();
+  // The repository lookup or the file list never answers: a plain message, not a page waiting forever.
+  for (const stuck of [(url) => url.endsWith("/repos/o/app"), (url) => url.includes("/git/trees/")]) {
+    const base = fakeGitHub([blob("app.py")], { files: { "app.py": "X = 1\n" } });
+    const fetchFn = (url, opts) => (stuck(url) ? stall(opts.signal) : base(url, opts));
+    await assert.rejects(fetchRepo("o/app", { fetchFn, timeoutMs: ms }), /did not answer within 0 seconds/);
+  }
+  // One file never answers and another's body never finishes: both are named, the rest is kept.
+  const base = fakeGitHub([blob("app.py"), blob("slow.py"), blob("body.py")], { files: { "app.py": "X = 1\n", "body.py": "Y = 2\n" } });
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith("/slow.py")) return stall(opts.signal);
+    const res = await base(url, opts);
+    return url.endsWith("/body.py") ? { ...res, arrayBuffer: () => stall(opts.signal) } : res;
+  };
+  const got = await fetchRepo("o/app", { fetchFn, timeoutMs: ms });
+  assert.deepEqual(got.files.map((f) => f.path), ["app.py"]);
+  assert.equal(got.unreadFiles.length, 2, got.unreadFiles.join("\n"));
+  assert.ok(got.unreadFiles.every((u) => /^(slow|body)\.py: could not download from GitHub \(.*time/i.test(u)), got.unreadFiles.join("\n"));
+  assert.ok(Date.now() - started < 2000, "every stalled request ended near its limit");
+});
+
+function fakePage(search) {
+  const el = () => ({ innerHTML: "", textContent: "", value: "", addEventListener() {} });
+  const els = { "repo-form": el(), "repo-input": el(), "runtime-status": el(), "repo-share": el(), "overview-root": el() };
+  return { doc: { getElementById: (id) => els[id] }, els, loc: { href: `https://example.test/try/repo.html${search}`, search } };
+}
+
+// #9228: the chart runs Python in the tab for seconds (30 or more with developer tools open). The
+// page said "Downloading" through all of it, so a finished download looked like a hung one.
+test("the repository page says it is charting, not downloading, once the files are in", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const { doc, els, loc } = fakePage("?repo=o/app");
+  const root = () => els["overview-root"].innerHTML;
+  const seen = [];
+  const fetchFn = fakeGitHub([blob("app.py"), blob("b.py")], { files: { "app.py": "X = 1\n", "b.py": "Y = 2\n" } });
+  const watched = async (url, opts) => {
+    seen.push(root());
+    return fetchFn(url, opts);
+  };
+  let charting = false;
+  const client = { warmup: async () => ({ ready: true }), chart: () => ((charting = true), new Promise(() => {})) };
+  mountRepoApp(doc, client, watched, loc, null);
+  while (!charting) await new Promise((r) => setImmediate(r));
+  assert.ok(seen.some((html) => /Downloading o\/app from GitHub into this tab: 0 of 2 files/.test(html)), seen.join("\n"));
+  assert.match(root(), /Downloaded 2 files\. Charting them in this tab… 0 s/);
+  assert.doesNotMatch(root(), /Downloading/);
+  t.mock.timers.tick(3000);
+  assert.match(root(), /Charting them in this tab… 3 s/, "the wait keeps counting, so it never looks stuck");
+});
+
+test("a bad name typed while a repository charts stays on the page", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const { doc, els, loc } = fakePage("?repo=o/app");
+  let submit = null;
+  els["repo-form"].addEventListener = (type, fn) => (submit = fn);
+  const fetchFn = fakeGitHub([blob("app.py")], { files: { "app.py": "X = 1\n" } });
+  let charting = false;
+  const client = { warmup: async () => ({ ready: true }), chart: () => ((charting = true), new Promise(() => {})) };
+  mountRepoApp(doc, client, fetchFn, loc, null);
+  while (!charting) await new Promise((r) => setImmediate(r));
+  els["repo-input"].value = "not a repo";
+  submit({ preventDefault() {} });
+  t.mock.timers.tick(2000);
+  assert.match(els["overview-root"].innerHTML, /not a GitHub repository name/);
 });
