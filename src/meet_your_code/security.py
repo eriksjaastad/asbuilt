@@ -402,7 +402,7 @@ def facts(node, module, consts=None):
         if inside(span):
             return
         claimed.append((span.start_byte, span.end_byte))
-        fact = {"kind": kind, "at": shown, "start": span.start_byte}
+        fact = {"kind": kind, "at": shown, "start": span.start_byte, "line": span.start_point[0] + 1}
         fact.update(fields)
         found.append(fact)
 

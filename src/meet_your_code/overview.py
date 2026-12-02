@@ -57,6 +57,7 @@ def _flatten(file_boxes, imports=None):
                 "proven": info.get("proven"),
                 "badges": list(info.get("badges", [])),
                 "security": list(info.get("security", [])),
+                "notes": list(info.get("notes", [])),
                 "text": info.get("text", ""),
                 "rest": info.get("rest"),
                 "calls": calls.get(child["id"], []),

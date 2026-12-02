@@ -39,6 +39,7 @@ MAX_RUNTIME_ASSET_BYTES = 64 * 1024 * 1024
 # Exact pure-Python modules mounted into Pyodide's in-memory `/meet_your_code_pkg/meet_your_code/` package.
 PYTHON_MODULES = (
     "__init__.py",
+    "annotate.py",
     "built.py",
     "compare.py",
     "components.py",
@@ -180,7 +181,7 @@ def write_app_files(out_dir: Path) -> None:
     output.write_atomic(target / "index.html", render_index_html())
     # The public-repository page: same reader, plus GitHub in its CSP; the folder page never gets it.
     output.write_atomic(target / "repo.html", render_index_html("repo.html"))
-    for asset in ("overview.js", "browser.js", "browser_worker.js", "repo.js"):
+    for asset in ("overview.js", "annotated.js", "code.js", "shapes.js", "browser.js", "browser_worker.js", "repo.js"):
         src = PAGE_DIR / asset
         if not src.is_file():
             raise PlanError(f"{asset} is missing from {PAGE_DIR}")

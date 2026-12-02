@@ -21,6 +21,17 @@
   #code .model { border-top: 1px solid #F9F5EB; padding-top: 8px; }
   #code .security b, #code .security-head { color: #E7C27D; }
   #code .security-head, #code .fact { font-weight: bold; }
+  /* annotated.js in a narrow panel: each noted line's notes sit just above it */
+  #code .ov-annotated { margin-top: 12px; }
+  #code .ov-ann-row { display: flex; flex-direction: column; }
+  #code .ov-ann-row pre { margin: 0; }
+  #code .ov-ann-notes { order: -1; }
+  #code .ov-ann-line { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); }
+  #code .ov-ann-n { color: #A9A397; text-align: right; padding-right: 0.8em; user-select: none; }
+  #code .ov-ann-note { margin: 8px 0 4px; padding: 6px 8px; border-left: 4px solid #8FC9B0; background: #3A3936; }
+  #code .ov-ann-tricky { border-left-color: #E39B8C; }
+  #code .ov-ann-outside { border-left-color: #E7C27D; }
+  #code .ov-ann-gap { margin: 10px 0 0; color: #C9C3B6; }
   #toolbar button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
   .error { margin: 24px; padding: 16px; border: 2px solid #8A3B2E; white-space: pre-wrap; }
   .stale p { margin: 0 24px; color: #8A3B2E; }

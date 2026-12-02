@@ -1,6 +1,8 @@
 // Project overview and visual teaching page for Meet Your Code: draws each language's components,
 // answers the five predictable technical questions on a chalkboard with dual-coded visual
 // diagrams (D-002, D-028), and supports interactive explanations and Feynman teach-back.
+import { renderAnnotatedSource, sourceSummary } from "./annotated.js";
+import { titled } from "./code.js";
 
 export const NO_PATH_LABEL = "No path from an entry point found by Meet Your Code";
 export const NO_PATH_HINT = "Meet Your Code found nothing that runs this; worth asking your agent";
@@ -70,21 +72,7 @@ export function safeUrl(url) {
   return "";
 }
 
-/** Short human-readable heading for one parser-proven security `fact`. */
-export function titled(fact) {
-  if (fact?.kind === "input") return "Reads what a person types";
-  if (fact?.kind === "env") {
-    if (fact.how === "check") return "Checks an environment setting";
-    if (["remove", "default", "set", "write"].includes(fact.how)) return "Changes an environment setting";
-    return "Reads an environment setting";
-  }
-  if (fact?.kind === "calls out") {
-    if (fact.way === "command") return "Runs a program outside this one";
-    if (fact.way === "connect") return "Opens a network connection";
-    return "Makes a network request";
-  }
-  return "Something to know";
-}
+export { titled };
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
@@ -299,8 +287,8 @@ export function renderFunctionCard(box, allBoxes = {}, extraMeta = "", mode = "p
   const sourceHtml =
     typeof box.text === "string" && box.text.length > 0
       ? `<details class="ov-source">
-        <summary>Source code</summary>
-        <pre>${esc(box.text)}</pre>
+        <summary>${esc(sourceSummary(box, mode))}</summary>
+        ${renderAnnotatedSource(box, mode)}
         ${restHtml}
       </details>`
       : "";

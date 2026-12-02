@@ -18,6 +18,7 @@ file is one box with a note: Python does not accept it, it is not UTF-8, or tree
 code Python accepts. Python's own compile, never run, decides what is valid."""
 
 import argparse
+import ast
 import sys
 import tokenize
 import warnings
@@ -26,7 +27,7 @@ from pathlib import Path
 import tree_sitter
 import tree_sitter_python
 
-from meet_your_code import output
+from meet_your_code import annotate, output
 from meet_your_code.compare import check
 from meet_your_code.marks import of as _marks
 from meet_your_code.marks import resolve
@@ -313,6 +314,10 @@ def python_file(name, source):
                 note = "tree-sitter could not read it all, though Python accepts it"
             else:
                 decoded, definitions = text.decode(), _definitions(root)
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")  # a bad escape warns; compile above accepted the code
+                    tree = ast.parse(decoded)
+                by_line, shadowed, source_lines = annotate.python_definitions(tree), annotate.shadowed(tree), decoded.split("\n")
                 scope = _mark_scope(list(root.named_children))
                 from meet_your_code.plain import for_box as plain_for_box
                 from meet_your_code.security import constants as security_constants
@@ -335,6 +340,11 @@ def python_file(name, source):
             lines = plain_for_box(node, scope, constants)
             if lines:
                 info["plain"] = lines
+            def_line = node.start_point[0] + 1  # the def or class keyword, as python_definitions keys it
+            notes = annotate.python(by_line[def_line], decoded, shadowed) if def_line in by_line else []
+            notes = annotate.fit(notes, source_lines, info)
+            if notes:
+                info["notes"] = notes
             child = f"{name}:{ident}:{start}"
             at[ident] = child  # the last def is the one a call reaches
             children.append(

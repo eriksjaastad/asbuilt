@@ -112,7 +112,7 @@ class BrowserBuildTest(unittest.TestCase):
                 # Running build a second time is idempotent and re-verifies existing files.
                 browser.build(out_dir, runtime_dir=rt_src)
 
-            for top_file in ("index.html", "overview.js", "browser.js", "browser_worker.js", "meet_your_code_src.json"):
+            for top_file in ("index.html", "overview.js", "annotated.js", "browser.js", "browser_worker.js", "meet_your_code_src.json"):
                 self.assertTrue((out_dir / top_file).is_file(), top_file)
             loaded_src = json.loads((out_dir / "meet_your_code_src.json").read_text(encoding="utf-8"))
             self.assertEqual(set(loaded_src), set(browser.PYTHON_MODULES))

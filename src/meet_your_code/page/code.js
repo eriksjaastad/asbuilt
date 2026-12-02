@@ -1,5 +1,6 @@
 // Code panel beside the chart. Letters sit above the box in the SVG, so a click is matched by position,
 // and the smallest box under the pointer wins when boxes are nested.
+import { renderAnnotatedSource } from "./annotated.js";
 import { esc } from "./shapes.js";
 
 /** Find the box with `id` anywhere in `plan`'s tree, or return null. */
@@ -27,6 +28,10 @@ export function titled(fact) {
     if (fact.way === "connect") return "Opens a network connection";
     return "Makes a network request";
   }
+  // javascript.py's kinds for the same facts
+  if (fact?.kind === "net") return "Makes a network request";
+  if (fact?.kind === "proc") return "Runs a program outside this one";
+  if (fact?.kind === "file" && fact.how === "write") return "Writes or changes files";
   return "Something to know";
 }
 
@@ -52,7 +57,7 @@ export function html(box) {
     .map((note) => `<p class="model"><b>model</b> ${esc(note.label)}: ${esc(note.text)}</p>`)
     .join("");
   const rest = info.rest ? `<p class="rest">${esc(info.rest)}</p>` : "";
-  return `<p class="name">${esc(box.labels?.[0]?.text ?? box.id)}</p>${proven}${plain}${security}${model}<pre>${esc(info.text)}</pre>${rest}`;
+  return `<p class="name">${esc(box.labels?.[0]?.text ?? box.id)}</p>${proven}${plain}${security}${model}${renderAnnotatedSource({ ...info, rest: info.rest })}${rest}`;
 }
 
 /** Return the `data-box` id of the smallest SVG box containing the click `event`, or null. */

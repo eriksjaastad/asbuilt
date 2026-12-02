@@ -30,6 +30,7 @@ BOX_KEYS = {
     "proven",
     "badges",
     "security",
+    "notes",
     "text",
     "rest",
     "calls",

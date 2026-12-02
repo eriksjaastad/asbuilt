@@ -1866,22 +1866,22 @@ class JavaScript(unittest.TestCase):
             by_label["readEnv()"]["security"],
             [
                 {
-                    "fact": {"kind": "env", "how": "read", "name": "API_KEY"},
+                    "fact": {"kind": "env", "how": "read", "name": "API_KEY", "line": 5},
                     "plain": "This reads API_KEY from the environment.",
                     "expert": "process.env.API_KEY reads API_KEY from the environment.",
                 },
                 {
-                    "fact": {"kind": "env", "how": "read", "name": "SECRET_TOKEN"},
+                    "fact": {"kind": "env", "how": "read", "name": "SECRET_TOKEN", "line": 6},
                     "plain": "This reads SECRET_TOKEN from the environment.",
                     "expert": "process.env['SECRET_TOKEN'] reads SECRET_TOKEN from the environment.",
                 },
                 {
-                    "fact": {"kind": "env", "how": "read", "name": "VITE_URL"},
+                    "fact": {"kind": "env", "how": "read", "name": "VITE_URL", "line": 7},
                     "plain": "This reads VITE_URL from the environment.",
                     "expert": "import.meta.env.VITE_URL reads VITE_URL from the environment.",
                 },
                 {
-                    "fact": {"kind": "env", "how": "read", "name": "DENO_KEY"},
+                    "fact": {"kind": "env", "how": "read", "name": "DENO_KEY", "line": 8},
                     "plain": "This reads DENO_KEY from the environment.",
                     "expert": "Deno.env.get('DENO_KEY') reads DENO_KEY from the environment.",
                 },
@@ -1901,12 +1901,12 @@ class JavaScript(unittest.TestCase):
             by_label["callNet()"]["security"],
             [
                 {
-                    "fact": {"kind": "net", "how": "http", "host": "api.example.com"},
+                    "fact": {"kind": "net", "how": "http", "host": "api.example.com", "line": 12},
                     "plain": "This connects to api.example.com over the network.",
                     "expert": "Connects to api.example.com via fetch.",
                 },
                 {
-                    "fact": {"kind": "net", "how": "http", "host": "auth.example.org"},
+                    "fact": {"kind": "net", "how": "http", "host": "auth.example.org", "line": 13},
                     "plain": "This connects to auth.example.org over the network.",
                     "expert": "Connects to auth.example.org via axios.get.",
                 },
@@ -1924,7 +1924,7 @@ class JavaScript(unittest.TestCase):
             by_label["runProc()"]["security"],
             [
                 {
-                    "fact": {"kind": "proc", "how": "run"},
+                    "fact": {"kind": "proc", "how": "run", "line": 16},
                     "plain": "This runs another program on the computer.",
                     "expert": "Runs a subprocess via execSync.",
                 }
@@ -1939,7 +1939,7 @@ class JavaScript(unittest.TestCase):
             by_label["writeDisk()"]["security"],
             [
                 {
-                    "fact": {"kind": "file", "how": "write"},
+                    "fact": {"kind": "file", "how": "write", "line": 19},
                     "plain": "This writes or changes files on disk.",
                     "expert": "Writes to disk via fs.writeFileSync.",
                 }
