@@ -770,9 +770,9 @@ def _rank(box: dict) -> int:
     return min((_MARK_ORDER.index(m) for m in box.get("badges") or [] if m in _MARK_ORDER), default=len(_MARK_ORDER))
 
 
-def _own_calls(box: dict) -> set[str] | None:
-    """Names a Python function's own body calls, leaving out inner defs, lambdas and classes (which may
-    never run); None when its text does not parse as one function (cut short, or not a function)."""
+def _call_names(box: dict) -> tuple[set[str], set[str]] | None:
+    """The names a Python function calls in its own body, and those called inside an inner def, lambda or
+    class it holds (which may never run); None when its text is not one whole function (cut short)."""
     try:
         body = ast.parse(textwrap.dedent(box.get("text") or "")).body
     except (SyntaxError, ValueError):
@@ -780,32 +780,37 @@ def _own_calls(box: dict) -> set[str] | None:
     fn = body[0] if len(body) == 1 else None
     if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
         return None
-    names, todo = set(), list(fn.body)
+    own: set[str] = set()
+    inner: set[str] = set()
+    todo = [(node, False) for node in fn.body]
     while todo:
-        node = todo.pop()
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
-            continue
+        node, nested = todo.pop()
+        nested = nested or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef))
         if isinstance(node, ast.Call):
             func = node.func
-            names.add(func.id if isinstance(func, ast.Name) else getattr(func, "attr", ""))
-        todo.extend(ast.iter_child_nodes(node))
-    return names
+            (inner if nested else own).add(func.id if isinstance(func, ast.Name) else getattr(func, "attr", ""))
+        todo.extend((child, nested) for child in ast.iter_child_nodes(node))
+    return own, inner
 
 
 def _steps_on(boxes: dict, cur: str, language: str) -> list[str]:
     """The calls a walk may follow out of `cur`: only a function's, since a class's arrows come from its
-    methods (so a class ends a walk); and in Python only calls in the function's own body, never in an
-    inner def it may not call."""
+    methods (so a class ends a walk). In Python, a function with no calls in an inner def keeps every
+    parsed call (an import alias included); one with them keeps only a call its own body makes by that
+    name and no inner body does, since names alone cannot tell the two sites apart."""
     box = boxes[cur]
     if not box["name"].endswith(")"):
         return []
     calls = [c for c in box.get("calls") or [] if c in boxes]
     if language != "python":
         return calls  # a JS callback is how a page runs code: the caveat above the walk says it may wait
-    own = _own_calls(box)
-    if own is None:
+    names = _call_names(box)
+    if names is None:
         return []
-    return [c for c in calls if boxes[c]["name"].removesuffix("()") in own]
+    own, inner = names
+    if not inner:
+        return calls
+    return [c for c in calls if (n := boxes[c]["name"].removesuffix("()")) in own and n not in inner]
 
 
 def _walk(boxes: dict, roots: list[str], allowed: set[str], language: str, ends: set[str] | None = None) -> list[str]:

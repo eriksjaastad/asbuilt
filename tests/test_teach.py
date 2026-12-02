@@ -495,12 +495,30 @@ class ComponentLessonTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             write_files(Path(tmp), files)
             lone = build(Path(tmp))["lessons"][0]
-            write_files(Path(tmp), {"run.py": files["run.py"].replace("    Store()\n", "    save()\n")})
+            write_files(Path(tmp), {"run.py": files["run.py"].replace("    def later():\n        return save()\n    Store()\n", "    save()\n")})
             called = build(Path(tmp))["lessons"][0]
         # Building Store is a real call, but none of its methods is proven to run: no write is claimed.
         self.assertEqual([s["box_name"] for s in lone["walk"]], ["main()", "Store"])
         self.assertEqual(lone["walk"][-1]["does"], [])
         self.assertEqual([s["box_name"] for s in called["walk"]], ["main()", "save()"])  # the control: a real call
+
+    def test_a_same_named_call_or_an_import_alias_never_misleads_the_walk(self):
+        """An inner def's save() beside memory.save() is not a step; an alias with no inner def still is."""
+        helper = 'def save():\n    with open("x", "w") as f:\n        f.write("x")\n'
+        shadow = (
+            "import memory\nfrom helper import save\n\n"
+            "def main():\n    def later():\n        return save()\n    return memory.save()\n\n"
+            'if __name__ == "__main__":\n    main()\n'
+        )
+        alias = 'from helper import save as persist\n\ndef main():\n    return persist()\n\nif __name__ == "__main__":\n    main()\n'
+        walks = []
+        for run in (shadow, alias):
+            with tempfile.TemporaryDirectory() as tmp:
+                write_files(Path(tmp), {"helper.py": helper, "memory.py": "def save():\n    return 1\n", "run.py": run})
+                lesson = next(x for x in build(Path(tmp))["lessons"] if x["id"] == "component:python:run")
+                walks.append([s["box_name"] for s in lesson["walk"]])
+        self.assertNotIn(["main()", "save()"], walks[:1])
+        self.assertEqual(walks[1], ["main()", "save()"])
 
     def test_a_shared_helper_deeper_than_the_walk_limit_is_still_walked_into(self):
         chain = "".join(f"def f{i}():\n    return f{i + 1}()\n\n" for i in range(7))
