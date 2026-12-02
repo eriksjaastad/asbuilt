@@ -2,13 +2,16 @@
 
 import contextlib
 import io
+import itertools
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from meet_your_code import overview, teach
 from meet_your_code.state import PlanError
 from meet_your_code.teach import QUESTION_IDS, build, main
+from meet_your_code.teacher import ANGLES, check_teach_back, explain
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -369,6 +372,155 @@ class TeachGrammarTest(unittest.TestCase):
             q = next(q for q in build(Path(tmp))["questions"] if q["id"] == "network_failures")
         self.assertIn("1 of them is not inside a try block", q["vibe_summary"])
         self.assertIn("1 call omits a timeout or passes timeout=None", q["vibe_summary"])
+
+
+SHOP = {
+    "pyproject.toml": '[project]\nname = "shop"\n\n[project.scripts]\nshop = "shop.cli:main"\n',
+    "shop/__init__.py": "",
+    "shop/cli.py": (
+        "import os\n"
+        "from shop.store import save\n\n"
+        "def main():\n"
+        "    return load()\n\n"
+        "def load():\n"
+        '    return save(os.environ.get("SHOP_DIR"))\n'
+    ),
+    "shop/store.py": (
+        "class Ledger:\n"
+        "    def write(self, path):\n"
+        '        with open(path, "w") as f:\n'
+        '            f.write("x")\n\n'
+        "def save(path):\n"
+        "    return Ledger().write(path)\n"
+    ),
+    "worker.py": (
+        "from shop.store import save\n\n"
+        "def run():\n"
+        '    return save("out.txt")\n\n'
+        'if __name__ == "__main__":\n'
+        "    run()\n"
+    ),
+}
+
+
+class ComponentLessonTest(unittest.TestCase):
+    """#9295: a lesson for each component and shared helper file, from parsed facts alone (D-002)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "shop")
+            write_files(root, SHOP)
+            cls.packet = build(root)
+        cls.by_id = {lesson["id"]: lesson for lesson in cls.packet["lessons"]}
+
+    def test_every_component_and_shared_file_gets_a_lesson(self):
+        self.assertEqual(
+            set(self.by_id), {"component:python:shop", "component:python:worker", "shared:python:shop/store.py"}
+        )
+        boxes = set(self.packet["box_ids"])
+        for lesson in self.packet["lessons"]:
+            self.assertLessEqual(set(lesson["box_ids"]), boxes, lesson["id"])
+
+    def test_the_walk_follows_parsed_calls_to_the_deepest_marked_box(self):
+        shop = self.by_id["component:python:shop"]
+        self.assertEqual([s["box_name"] for s in shop["walk"]], ["main()", "load()", "save()", "Ledger"])
+        texts = [s["text"] for s in shop["walk"]]
+        self.assertEqual(texts[0], "It starts at main(), an entry function of shop, at lines 4-5 of shop/cli.py.")
+        self.assertIn("main() calls load(), at lines 7-8 of shop/cli.py. load() reads SHOP_DIR from the environment.", texts)
+        # A class's mark comes from one of its methods: it is "code in" the class, never the class doing it.
+        self.assertEqual(texts[-1], "save() calls Ledger, at lines 1-4 of shop/store.py. Code in Ledger writes or changes files.")
+        self.assertIn("shop is a command", shop["vibe_summary"])
+        self.assertIn("console script shop = shop.cli:main", shop["vibe_summary"])
+        self.assertIn("uses shared helpers in store.py", shop["vibe_summary"])
+        self.assertIn("1 function or class uses environment settings (SHOP_DIR)", shop["vibe_summary"])
+
+    def test_a_shared_file_is_walked_into_from_a_component_that_uses_it(self):
+        store = self.by_id["shared:python:shop/store.py"]
+        self.assertEqual(store["used_by"], ["shop", "worker"])
+        self.assertIn("code that shop and worker both reach", store["vibe_summary"])
+        self.assertEqual(store["walk"][-1]["file"], "shop/store.py")
+        self.assertIn("an entry function of shop", store["walk"][0]["text"])
+
+    def test_on_a_real_project_each_step_calls_the_next_and_a_walk_starts_at_an_entry(self):
+        payload = overview.build(REPO_ROOT)
+        packet = teach.from_overview(payload)
+        roots = {
+            f"component:{lang}:{c['name']}": set(c["roots"])
+            for lang, key in (("python", "components"), ("javascript", "js_components"))
+            for c in (payload.get(key) or {}).get("components", [])
+        }
+        walked = 0
+        for lesson in packet["lessons"]:
+            ids = [s["box_id"] for s in lesson["walk"]]
+            for a, b in itertools.pairwise(ids):
+                self.assertIn(b, payload["boxes"][a]["calls"], (lesson["id"], a, b))
+            if ids and lesson["kind"] == "component":
+                self.assertIn(ids[0], roots[lesson["id"]], lesson["id"])
+            if ids and lesson["kind"] == "shared":
+                self.assertEqual(lesson["walk"][-1]["file"], lesson["name"], lesson["id"])
+            self.assertLessEqual(len(ids), teach.WALK_DEPTH + 1)
+            walked += len(ids) > 1
+        self.assertGreater(walked, 3, "the own repo must exercise multi-step walks")
+
+    def test_a_way_in_is_named_only_when_it_is_the_only_one(self):
+        """With several ways in, which one leads to the walk is not parsed: no lesson may pair them."""
+        shop = dict(self.by_id["component:python:shop"])
+        self.assertIn("Here the way in is console script shop", teach.lesson_text(shop, "analogy"))
+        shop["ways_in"] = ["console script shop = shop.cli:main", "console script shop2 = shop.cli:load"]
+        for style in ANGLES:
+            self.assertNotIn("console script", teach.lesson_text(shop, style), style)
+
+    def test_a_part_with_no_call_path_says_so_instead_of_walking(self):
+        lesson = dict(self.by_id["component:python:worker"], walk=[])
+        for style in ANGLES:
+            self.assertIn("no call path from an entry function", teach.lesson_text(lesson, style))
+
+
+class ComponentLessonTeacherTest(unittest.TestCase):
+    """#9295: a component's lesson takes the same button and practice box as a question, offline by default."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "shop")
+            write_files(root, SHOP)
+            cls.packet = build(root)
+
+    def test_five_presses_give_five_different_offline_angles_for_every_lesson(self):
+        import re
+
+        raw = re.compile(r"[\w./-]+\.(?:py|js|ts|tsx|mjs):\d")
+        for lesson in self.packet["lessons"]:
+            said = [explain(self.packet, lesson["id"], style=style) for style in ANGLES]
+            self.assertEqual(len({r["lesson"] for r in said}), 5, lesson["id"])
+            for res in said:
+                self.assertEqual((res["question_id"], res["source"]), (lesson["id"], "curriculum"))
+                self.assertNotIn(lesson["vibe_summary"], res["lesson"])  # the answer is already on the page
+                self.assertNotRegex(res["lesson"], raw)
+                self.assertNotRegex(res["lesson"].lower(), r"\bchart\b")
+            self.assertEqual(said[0]["check_question"], lesson["check_question"])
+            self.assertIn(lesson["pro_summary"], explain(self.packet, lesson["id"], style="pro")["lesson"])
+
+    def test_offline_practice_names_the_walk_and_never_judges_it(self):
+        back = check_teach_back(self.packet, "component:python:shop", "main calls load, which never reads SHOP_DIR")
+        self.assertEqual(back["verdict"], "not_checked")
+        self.assertIn("main() calls load()", back["you_named"])
+        self.assertIn("its code touches the environment setting SHOP_DIR", back["you_named"])
+        self.assertEqual(back["what_the_code_does"], self.packet["lessons"][0]["vibe_summary"])
+
+    def test_a_live_model_may_cite_only_the_lesson_boxes(self):
+        worker = next(l for l in self.packet["lessons"] if l["id"] == "component:python:worker")
+        self.assertNotIn("shop/cli.py:main:4", worker["box_ids"])
+
+        def citing(box_id):
+            return lambda _p: json.dumps({"lesson": "l", "analogy": "a", "check_question": "q?", "box_ids": [box_id]})
+
+        self.assertEqual(explain(self.packet, worker["id"], connection=citing("worker.py:run:3"))["box_ids"], ["worker.py:run:3"])
+        with self.assertRaisesRegex(PlanError, "unknown box_id"):
+            explain(self.packet, worker["id"], connection=citing("shop/cli.py:main:4"))
+        with self.assertRaisesRegex(PlanError, "unknown question"):
+            explain(self.packet, "component:python:nope")
 
 
 if __name__ == "__main__":

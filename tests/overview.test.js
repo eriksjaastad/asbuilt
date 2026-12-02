@@ -22,6 +22,8 @@ import {
   renderQuestionVisual,
   esc,
   initialState,
+  lessonId,
+  renderComponentLesson,
   renderHeader,
   renderOverview,
   renderPackages,
@@ -386,6 +388,78 @@ test("what the user typed and explained survives leaving the question and coming
   click({ "data-action": "explain", "data-question": "secrets" });
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(sent, ["analogy", "visual"]);
+});
+
+// #9295: the lessons teach.py writes for the sample's components and shared file.
+function lessonTeach() {
+  const lesson = (id, name, walk) => ({
+    id, kind: id.split(":")[0], name, question: `What is ${name} for?`, concept: "c",
+    vibe_summary: `${name} is a command. It does <things>.`, pro_summary: `pro ${name}`, check_question: "q?",
+    walk: walk.map((text) => ({ text })), box_ids: [],
+  });
+  return {
+    questions: sampleTeach().questions,
+    lessons: [
+      lesson("component:python:demo", "demo", ["It starts at run(), an entry function of demo.", "run() calls <shared_helper>()."]),
+      lesson("shared:python:sub/util.py", "sub/util.py", []),
+      lesson("component:javascript:App", "App", ["It starts at greet()."]),
+    ],
+  };
+}
+
+test("clicking a component opens its own lesson: what it is for, the walk, the button and the practice box", async () => {
+  const data = samplePythonData();
+  const fields = { teach_back: "run calls the <helper>" };
+  const { root, click } = formRoot(fields);
+  const sent = [];
+  createApp(root, data, lessonTeach(), async (body) => (sent.push(body), { source: "curriculum", lesson: `Told ${body.style}` }),
+            { get: () => "vibe", set() {} });
+  click({ "data-action": "select-tab", "data-tab": "group:commands" });
+  click({ "data-action": "open-component", "data-component": "demo" });
+  let html = root.innerHTML;
+  assert.ok(html.includes("“What is demo for?”"));
+  assert.ok(html.includes("It does &lt;things&gt;."), "the answer is escaped");
+  assert.ok(html.includes("<li>run() calls &lt;shared_helper&gt;().</li>"), "the walk, one step per item, escaped");
+  assert.ok(html.includes('data-action="explain" data-question="component:python:demo">Explain it a different way</button>'));
+  assert.ok(html.includes('data-action="teach-back" data-question="component:python:demo"'));
+  assert.ok(html.includes('data-action="open-file" data-file="cli.py"'), "the files are still there to open");
+
+  click({ "data-action": "explain", "data-question": "component:python:demo" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(sent.at(-1), { question_id: "component:python:demo", action: "explain", style: "analogy" });
+  assert.ok(root.innerHTML.includes("Told analogy"));
+
+  // Opening a file leaves the lesson; coming back finds the typed words and the lesson as they were.
+  click({ "data-action": "open-file", "data-file": "cli.py" });
+  assert.equal(root.innerHTML.includes("What is demo for?"), false, "a file view shows its functions, not the lesson");
+  fields.teach_back = "";
+  click({ "data-action": "back" });
+  html = root.innerHTML;
+  assert.ok(html.includes("run calls the &lt;helper&gt;</textarea>"));
+  assert.ok(html.includes("Told analogy"));
+
+  // A shared helper file has its own lesson, and says so when no call path reaches it.
+  click({ "data-action": "back" });
+  click({ "data-action": "select-tab", "data-tab": "shared" });
+  click({ "data-action": "open-shared", "data-shared": "sub/util.py" });
+  html = root.innerHTML;
+  assert.ok(html.includes("“What is sub/util.py for?”"));
+  assert.ok(html.includes("no call path from an entry function into this part"));
+  assert.ok(html.includes('data-question="shared:python:sub/util.py"'));
+
+  // With no lessons in the packet (an older server), a component opens as before.
+  const bare = renderOverview(data, { ...initialState(data), tab: "group:commands", component: "demo" }, sampleTeach());
+  assert.equal(bare.includes("ov-component-lesson"), false);
+});
+
+test("a JavaScript component's lesson is found under its own language", () => {
+  const data = sampleJsData();
+  const html = renderOverview(data, { ...initialState(data), tab: "group:web pages", component: "App" }, lessonTeach());
+  assert.ok(html.includes("“What is App for?”"));
+  assert.equal(lessonId({ section: "js", component: "App" }), "component:javascript:App");
+  assert.equal(lessonId({ section: "py", component: "demo", file: "cli.py" }), null);
+  assert.equal(lessonId({ section: "py", shared: "sub/util.py" }), "shared:python:sub/util.py");
+  assert.equal(renderComponentLesson(undefined), "");
 });
 
 test("postTeacher sends same-site JSON and turns every failure into a plain error", async () => {
@@ -930,6 +1004,73 @@ test("meet-your-code DIR shows the questions you'll be asked, and one lights its
     await page.locator('[data-question="secrets"]').click();
     assert.ok((await page.locator('.ov-answer[data-mode="pro"]').innerText()).includes("API_KEY"));
     assert.deepEqual(errors, []);
+  } finally {
+    run.kill();
+    await browser?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// #9295 in a real browser, with no AI connected: a component opens its own lesson, the button gives five
+// angles, practice is never judged, and the page has no sideways scroll on a phone or a laptop.
+test("meet-your-code DIR opens a lesson for a component, offline, at phone and laptop width", { timeout: 60_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "myc-lesson-"));
+  writeFileSync(
+    join(dir, "run.py"),
+    'import os\n\ndef main():\n    return save(os.environ.get("OUT_DIR"))\n\ndef save(folder):\n    with open(folder, "w") as f:\n        f.write("x")\n\nif __name__ == "__main__":\n    main()\n'
+  );
+  const offline = { ...process.env };
+  delete offline.MEET_YOUR_CODE_MODEL; // the default: no model is ever called
+  delete offline.ASBUILT_MODEL;
+  const run = spawn("uv", ["run", "-q", "meet-your-code", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal, env: offline });
+  let err = "";
+  run.stderr.on("data", (part) => (err += part));
+  const address = new Promise((resolve, reject) => {
+    let out = "";
+    run.stdout.on("data", (part) => {
+      out += part;
+      const found = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
+      if (found) resolve(found[0]);
+    });
+    run.on("exit", (code) => reject(new Error(`meet-your-code exited ${code} before printing its address: ${err}`)));
+    run.on("error", reject);
+  });
+  address.catch(() => {});
+  let browser;
+  try {
+    browser = await chromium.launch({ args: ["--use-mock-keychain"] });
+    for (const width of [375, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(await address);
+      await page.locator('[data-tab="group:scripts"]').click();
+      await page.locator('[data-component="run"]').click();
+      const lesson = page.locator(".ov-component-lesson");
+      await lesson.waitFor();
+      const steps = await lesson.locator(".ov-walk-steps li").allInnerTexts();
+      assert.deepEqual(steps, [
+        "It starts at main(), an entry function of run, at lines 3-4 of run.py. main() reads OUT_DIR from the environment.",
+        "main() calls save(), at lines 6-8 of run.py. save() writes or changes files.",
+      ]);
+      const seen = [];
+      for (let i = 0; i < 5; i += 1) {
+        await lesson.locator('[data-action="explain"]').click();
+        await page.locator(".ov-lesson").waitFor();
+        seen.push(await page.locator(".ov-lesson").innerText());
+      }
+      assert.equal(new Set(seen).size, 5, "five presses give five different explanations");
+      assert.ok(seen[0].includes("Written by Meet Your Code"));
+      await page.locator("#ov-teach-back").fill("main never calls save");
+      await page.locator('[data-action="teach-back"]').click();
+      const check = page.locator('.ov-check[data-verdict="not_checked"]');
+      await check.waitFor();
+      assert.doesNotMatch(await check.innerText(), /got these facts right|correct/i);
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.equal(sideways, 0, `no horizontal scroll at ${width}px`);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
   } finally {
     run.kill();
     await browser?.close();

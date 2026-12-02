@@ -696,6 +696,30 @@
       color: var(--ink);
     }
 
+    /* A component's lesson (#9295): the walk, one call per step */
+    .ov-walk {
+      margin: 0 0 18px;
+    }
+
+    .ov-component-lesson .ov-answer {
+      overflow-wrap: anywhere; /* a long env key or path stays inside the board on a phone */
+    }
+
+    .ov-walk-steps {
+      margin: 8px 0 0;
+      padding-left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 72ch;
+      overflow-wrap: anywhere;
+    }
+
+    .ov-walk-steps li::marker {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
     /* Interactive Teacher & Feynman Teach-Back Cards */
     .ov-teacher {
       display: grid;

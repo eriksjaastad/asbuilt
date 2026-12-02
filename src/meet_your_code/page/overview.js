@@ -404,8 +404,8 @@ function renderTabs(found, section, state) {
   `;
 }
 
-// Render a single component's file grid, or the function cards inside one opened `state.file`.
-function renderComponent(comp, boxes, state) {
+// Render a single component's lesson and file grid, or the function cards inside one opened `state.file`.
+function renderComponent(comp, boxes, state, lessonHtml = "") {
   const members = list(comp.members);
   const files = byFile(members, boxes);
   const kind = KIND_LABELS[comp.kind] || comp.kind;
@@ -446,12 +446,13 @@ function renderComponent(comp, boxes, state) {
   )}</div>
       ${ways.length ? `<ul class="ov-detail-list">${ways.map((w) => `<li class="mono">${esc(w)}</li>`).join("")}</ul>` : ""}
     </div>
+    ${lessonHtml}
     ${cards}
   `;
 }
 
-// Render the function cards inside one shared-helper file `item` with the components that reach each member.
-function renderShared(item, boxes, mode = "vibe") {
+// Render one shared-helper file `item`: its lesson, then its function cards with the components that reach each.
+function renderShared(item, boxes, mode = "vibe", lessonHtml = "") {
   const cards = list(item.members)
     .map((member) => {
       const reasons = Array.isArray(member.used_by)
@@ -473,6 +474,7 @@ function renderShared(item, boxes, mode = "vibe") {
       </h2>
       <div class="ov-card-meta">Used by: ${esc(list(item.used_by).join(", "))}</div>
     </div>
+    ${lessonHtml}
     <div class="ov-fn-list">${cards}</div>
   `;
 }
@@ -1035,6 +1037,47 @@ function renderTeacher(q, talk = {}, mode = "vibe", answer = "") {
   </section>`;
 }
 
+// The packet's language name for each component set the page switches between.
+const LANGUAGES = { py: "python", js: "javascript" };
+
+/** The id of the lesson (#9295) for the component or shared helper file `state` has open, or null. */
+export function lessonId(state) {
+  const language = LANGUAGES[state?.section];
+  if (!language || state.question || state.file) return null;
+  if (state.component) return `component:${language}:${state.component}`;
+  if (state.shared) return `shared:${language}:${state.shared}`;
+  return null;
+}
+
+function findLesson(teach, state) {
+  const id = lessonId(state);
+  return id ? list(teach?.lessons).find((item) => item?.id === id) : undefined;
+}
+
+/** One component's lesson (#9295): what it is for, one real action walked call by call, and the two teacher boxes. */
+export function renderComponentLesson(lesson, talk = {}, mode = "vibe") {
+  if (!lesson || typeof lesson.id !== "string") return "";
+  const answer = mode === "pro" ? lesson.pro_summary || lesson.vibe_summary : lesson.vibe_summary;
+  const steps = list(lesson.walk).filter((step) => typeof step?.text === "string");
+  const walk = steps.length
+    ? `<p class="ov-card-meta">Each step is a call written in your code; a call inside an if may not happen on every run.</p>
+       <ol class="ov-walk-steps">${steps.map((step) => `<li>${esc(step.text)}</li>`).join("")}</ol>`
+    : `<p class="ov-empty">Meet Your Code found no call path from an entry function into this part, so there is no action to walk through.</p>`;
+  return `<section class="ov-component-lesson" aria-label="Lesson">
+    <figure class="ov-board">
+      <p class="ov-board-eyebrow">When someone asks you:</p>
+      <h2>“${esc(lesson.question)}”</h2>
+      <span class="ov-board-tag">${mode === "pro" ? "Pro summary" : "What its code does"}</span>
+      ${renderChalkAnswer(answer, mode)}
+    </figure>
+    <div class="ov-walk">
+      <h3 class="ov-section-head">One real action, step by step</h3>
+      ${walk}
+    </div>
+    ${renderTeacher(lesson, talk, mode, answer)}
+  </section>`;
+}
+
 // One question opened: its chalkboard answer, dual-coded visual diagram, concept card, teacher cards, and marked code.
 function renderQuestion(q, boxes, talk, mode = "vibe") {
   const ids = [...new Set(list(q.box_ids))].filter((id) => boxes[id]);
@@ -1076,10 +1119,11 @@ function renderMain(data, state, teach, talk) {
   if (!section) return `<p class="ov-empty">No components were charted.</p>`;
   const info = section.info;
   const boxes = data?.boxes && typeof data.boxes === "object" ? data.boxes : {};
+  const lesson = renderComponentLesson(findLesson(teach, state), talk?.[lessonId(state)], state.mode);
   const comp = state.component && list(info.components).find((c) => c.name === state.component);
-  if (comp) return renderComponent(comp, boxes, state);
+  if (comp) return renderComponent(comp, boxes, state, lesson);
   const shared = state.shared && list(info.shared).find((s) => (s.file || s.name) === state.shared);
-  if (shared) return renderShared(shared, boxes, state.mode);
+  if (shared) return renderShared(shared, boxes, state.mode, lesson);
   if (!state.tab) return renderGroups(found, section);
   const tabs = `${back(`<strong>${esc(tabLabel(state.tab))}</strong>`)}${renderTabs(found, section, state)}`;
   if (state.tab === "shared") {
@@ -1168,7 +1212,7 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
   let lit = new Set(); // stays lit after Back, so the boxes are still marked while walking the components
   const talk = {}; // per question: chosen style, typed text, latest lesson and check
 
-  let shown = null; // the question whose form is on the page now
+  let shown = null; // the question or component lesson whose form is on the page now
 
   const field = (name) => root.querySelector?.(`[name="${name}"]`)?.value;
 
@@ -1182,7 +1226,7 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
   function draw() {
     save();
     root.innerHTML = renderOverview(data, state, teach, lit, talk);
-    shown = state.question;
+    shown = state.question || lessonId(state);
   }
 
   // Send one teacher request for question `qid` and draw its answer into `key` when it comes back.
