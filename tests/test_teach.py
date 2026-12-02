@@ -617,6 +617,138 @@ class ComponentLessonTeacherTest(unittest.TestCase):
             explain(self.packet, "component:python:nope")
 
 
+class PairLessonTest(unittest.TestCase):
+    """#9296: how two components work together, from parsed facts alone (D-002)."""
+
+    @classmethod
+    def setUpClass(cls):
+        files = {
+            **SHOP,
+            "alone.py": 'def tick():\n    return 1\n\nif __name__ == "__main__":\n    tick()\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "shop")
+            write_files(root, files)
+            cls.packet = build(root)
+        cls.pair = teach.pair_lesson(cls.packet, teach.pair_id("python", "shop", "python", "worker"))
+
+    def test_two_components_meet_where_both_reach_and_each_handover_is_tied_to_its_box(self):
+        pair = self.pair
+        self.assertEqual(pair["meet"], "shop/store.py")
+        self.assertEqual([[s["box_name"] for s in side["walk"]] for side in pair["sides"]], [["main()", "load()", "save()"], ["run()", "save()"]])
+        vibe = pair["vibe_summary"]
+        self.assertIn("they meet in the shared helper file shop/store.py", vibe)
+        self.assertIn("shop crosses in where load(), at lines 7-8 of shop/cli.py, calls save().", vibe)
+        self.assertIn("worker crosses in where run(), at lines 3-4 of worker.py, calls save().", vibe)
+        self.assertIn("save() is written to take path.", vibe)
+        self.assertIn("crossings: load() -> save() at lines 7-8 of shop/cli.py, takes (path)", pair["pro_summary"])
+        facts = {(f["text"], f["file"], tuple(f["lines"])) for f in pair["facts"]}
+        self.assertIn(("save() is written to take path", "shop/store.py", (6, 9)), facts)
+        self.assertLessEqual(set(pair["box_ids"]), set(self.packet["box_ids"]))
+
+    def test_what_passes_comes_from_the_called_box_never_a_same_named_call(self):
+        """An alias beside a same-named method: the parse resolves the box, not the call site, so no
+        argument text is claimed; what passes is read from the resolved box's own definition."""
+        files = {
+            "helper.py": "class Store:\n    def __init__(self, path: str, mode='w'):\n        self.path = path\n\n"
+                         "def save(path: str) -> bool:\n    return Store(path) is not None\n",
+            "run.py": "from helper import save as persist\n\ndef main(cache):\n    cache.save(\"decoy.txt\")\n"
+                      "    return persist(\"actual.txt\")\n\nif __name__ == \"__main__\":\n    main(None)\n",
+            "other.py": "from helper import Store\n\ndef go():\n    return Store(\"b.txt\")\n\nif __name__ == \"__main__\":\n    go()\n",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            write_files(Path(tmp), files)
+            packet = build(Path(tmp))
+        pair = teach.pair_lesson(packet, teach.pair_id("python", "run", "python", "other"))
+        said = " ".join([pair["vibe_summary"], pair["pro_summary"], *(f["text"] for f in pair["facts"])])
+        self.assertNotIn("decoy", said)
+        self.assertNotIn("actual.txt", said)
+        # Only run reaches save(), so save() is run's own: the two meet at Store, which both build.
+        self.assertIn("run crosses in where save(), at lines 5-6 of helper.py, builds Store.", pair["vibe_summary"])
+        self.assertIn("other crosses in where go(), at lines 3-4 of other.py, builds Store.", pair["vibe_summary"])
+        self.assertIn("Building Store runs its __init__, written to take path: str and mode (optional).", pair["vibe_summary"])
+
+    def test_takes_reads_a_definition_and_says_nothing_when_it_is_not_in_the_box(self):
+        sig = {"text": "def save(path: str, n=1, *rest, flag: bool = False, **kw) -> int:\n    return 1\n"}
+        self.assertEqual(teach._takes(sig), {"takes": ["path: str", "n (optional)", "*rest", "flag: bool (optional)", "**kw"], "gives": "int"})
+        self.assertEqual(teach._takes({"text": "def cut("}), {}, "text cut short claims nothing")
+        self.assertEqual(teach._takes({"text": "@dataclass\nclass Row:\n    a: int\n"}), {}, "an __init__ not written in the class")
+        self.assertEqual(teach._takes({"text": "class Row:\n    def __init__(self):\n        pass\n"}), {"takes": [], "gives": None})
+
+    def test_a_javascript_pair_reads_what_passes_from_the_called_definition(self):
+        files = {
+            "lib.ts": "export function save(payload: string,\n  n = 2): boolean {\n  return true;\n}\n",
+            "a.ts": 'import { save } from "./lib";\nexport function runA() {\n  return save("alpha");\n}\nrunA();\n',
+            "b.ts": 'import { save } from "./lib";\nexport function runB() {\n  return save("beta");\n}\nrunB();\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            write_files(Path(tmp), files)
+            packet = build(Path(tmp))
+        pair = teach.pair_lesson(packet, teach.pair_id("javascript", "runA", "javascript", "runB"))
+        self.assertEqual(pair["meet"], "lib.ts")
+        self.assertIn("save() is written to take payload: string and n = 2 and give back boolean.", pair["vibe_summary"])
+        self.assertIn("takes (payload: string, n = 2) -> boolean", pair["pro_summary"])
+        self.assertIn("save() is written to take payload: string and n = 2 and give back boolean", [f["text"] for f in pair["facts"]])
+        self.assertNotIn("alpha", pair["vibe_summary"] + pair["pro_summary"])
+        js = lambda text, file="x.ts", **kw: teach._js_takes({"file": file, "text": text, **kw})  # noqa: E731
+        self.assertEqual(js("export class Store {\n  constructor(path: string) {}\n}"), {"takes": ["path: string"], "gives": None})
+        self.assertEqual(js("const g = x => x", "x.js"), {"takes": ["x"], "gives": None})
+        self.assertEqual(js("export class Bare {}"), {}, "a constructor not written in the class")
+        self.assertEqual(js("export function cut(a", rest="the rest is in the file"), {}, "text cut short claims nothing")
+
+    def test_no_shared_code_says_plainly_that_no_path_was_found(self):
+        none = teach.pair_lesson(self.packet, teach.pair_id("python", "worker", "python", "alone"))
+        self.assertEqual((none["meet"], none["sides"], none["facts"]), ("", [], []))
+        self.assertTrue(none["vibe_summary"].startswith("Meet Your Code found no parsed path between worker and alone"))
+        said = {explain(self.packet, none["id"], style=s)["lesson"] for s in ANGLES}
+        self.assertEqual(len(said), 5)
+        self.assertEqual(check_teach_back(self.packet, none["id"], "they share a file")["verdict"], "not_checked")
+
+    def test_five_offline_angles_and_practice_take_a_pair_like_a_lesson(self):
+        said = [explain(self.packet, self.pair["id"], style=s) for s in ANGLES]
+        self.assertEqual(len({r["lesson"] for r in said}), 5)
+        for res in said:
+            self.assertEqual(res["source"], "curriculum")
+            self.assertNotIn(self.pair["vibe_summary"], res["lesson"])
+            self.assertNotRegex(res["lesson"], r"[\w./-]+\.py:\d")
+        back = check_teach_back(self.packet, self.pair["id"], "worker hands save a path")
+        self.assertEqual((back["verdict"], back["right"], back["wrong"]), ("not_checked", [], []))
+        self.assertIn("lines 6-9 of shop/store.py", [x["where"] for x in back["named"]])
+
+    def test_an_unknown_or_self_pair_is_refused(self):
+        for lid in ("pair:python:shop|python:shop", "pair:python:shop|python:nobody", "pair:javascript:shop|javascript:worker",
+                    "pair:python:shop|worker", "pair:python:shopworker"):
+            with self.assertRaisesRegex(PlanError, "unknown pair"):
+                explain(self.packet, lid)
+
+    def test_on_a_real_project_every_pair_walks_parsed_calls_into_the_file_where_they_meet(self):
+        payload = overview.build(REPO_ROOT)
+        packet = teach.from_overview(payload)
+        met = 0
+        for language, key in (("python", "components"), ("javascript", "js_components")):
+            info = payload.get(key) or {}
+            files = {s.get("file") or s["name"]: {m["id"] for m in s["members"]} for s in info.get("shared") or []}
+            names = [c["name"] for c in info.get("components") or []]
+            for a, b in itertools.permutations(names, 2):
+                pair = teach.pair_lesson(packet, teach.pair_id(language, a, language, b))
+                for side in pair["sides"]:
+                    ids = [s["box_id"] for s in side["walk"]]
+                    for x, y in itertools.pairwise(ids):
+                        self.assertIn(y, payload["boxes"][x]["calls"], (pair["id"], x, y))
+                    if ids:
+                        self.assertIn(ids[-1], files[pair["meet"]], pair["id"])
+                        self.assertFalse(set(ids[:-1]) & files[pair["meet"]], "the walk stops where it crosses in")
+                met += bool(pair["meet"])
+        self.assertGreater(met, 0, "the own repo must exercise pairs that meet")
+        # A Python and a JavaScript component, even of one name: no parsed path, said plainly.
+        py, js = payload["components"]["components"][0]["name"], payload["js_components"]["components"][0]["name"]
+        mixed = teach.pair_lesson(packet, teach.pair_id("python", py, "javascript", js))
+        self.assertEqual((mixed["meet"], mixed["sides"]), ("", []))
+        self.assertIn("Meet Your Code does not follow calls from one language into the other", mixed["vibe_summary"])
+        self.assertNotIn("can't call", mixed["vibe_summary"] + mixed["check_question"])
+        self.assertEqual(len({explain(packet, mixed["id"], style=s)["lesson"] for s in ANGLES}), 5)
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -103,6 +103,8 @@ def _find_question(packet: dict, question_id: str) -> dict:
     """Return the question dict with `id == question_id` from `packet`, or raise `PlanError`."""
     if not isinstance(packet, dict) or not isinstance(packet.get("questions"), list):
         raise PlanError("curriculum packet has no questions list")
+    if isinstance(question_id, str) and question_id.startswith("pair:"):  # built from the links when asked (#9296)
+        return teach.pair_lesson(packet, question_id)
     for q in [*packet["questions"], *(packet.get("lessons") or [])]:  # a component's lesson teaches like a question
         if isinstance(q, dict) and q.get("id") == question_id:
             return q

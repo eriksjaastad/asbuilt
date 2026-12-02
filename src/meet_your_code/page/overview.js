@@ -1048,11 +1048,13 @@ function renderTeacher(q, talk = {}, mode = "vibe", answer = "") {
 
 // The packet's language name for each component set the page switches between.
 const LANGUAGES = { py: "python", js: "javascript" };
+const LANGUAGE_LABELS = { python: "Python", javascript: "JavaScript / TypeScript" };
 
 /** The id of the lesson (#9295) for the component or shared helper file `state` has open, or null. */
 export function lessonId(state) {
   const language = LANGUAGES[state?.section];
   if (!language || state.question || state.file) return null;
+  if (state.component && state.pair) return pairId(language, state.component, state.pair);
   if (state.component) return `component:${language}:${state.component}`;
   if (state.shared) return `shared:${language}:${state.shared}`;
   return null;
@@ -1063,27 +1065,81 @@ function findLesson(teach, state) {
   return id ? list(teach?.lessons).find((item) => item?.id === id) : undefined;
 }
 
-/** One component's lesson (#9295): what it is for, one real action walked call by call, and the two teacher boxes. */
-export function renderComponentLesson(lesson, talk = {}, mode = "vibe") {
+/** The id teach.pair_lesson takes for how component `a` of `language` and `other` work together (#9296);
+ * `other` is "<language>:<name>", as the picker's option values hold it, since the two may differ in language. */
+export function pairId(language, a, other) {
+  return `pair:${language}:${a}|${other}`;
+}
+
+// The other component's name in a picker value "<language>:<name>".
+const pairName = (other) => String(other).replace(/^[a-z]+:/, "");
+
+const WALK_NOTE = `<p class="ov-card-meta">Each step is a call written in the step before it; a call inside an if, or in a callback such as a click handler, may not run every time.</p>`;
+
+function walkSteps(steps) {
+  return `<ol class="ov-walk-steps">${steps.map((step) => `<li>${esc(step.text)}</li>`).join("")}</ol>`;
+}
+
+// The chalkboard a lesson opens with: the question someone asks and the answer from the code.
+function lessonBoard(lesson, answer, mode, tag) {
+  return `<figure class="ov-board">
+      <p class="ov-board-eyebrow">When someone asks you:</p>
+      <h2>“${esc(lesson.question)}”</h2>
+      <span class="ov-board-tag">${mode === "pro" ? "Pro summary" : tag}</span>
+      ${renderChalkAnswer(answer, mode)}
+    </figure>`;
+}
+
+// Pick a second component to see how the open one works with it (#9296).
+function renderPairPicker(lesson, others) {
+  if (lesson.kind !== "component" || !others.length) return "";
+  return `<div class="ov-pair-pick">
+      <h3 class="ov-section-head">How it works with another part</h3>
+      <label for="ov-pair-with">Pick another part of your program</label>
+      <select id="ov-pair-with" name="pair_with">${others.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}</select>
+      <button type="button" data-action="pair">Show the path between them</button>
+    </div>`;
+}
+
+/** One component's lesson (#9295): what it is for, one real action walked call by call, and the two teacher boxes;
+ * `others` are the components it can be paired with, as {value: "<language>:<name>", label} (#9296). */
+export function renderComponentLesson(lesson, talk = {}, mode = "vibe", others = []) {
   if (!lesson || typeof lesson.id !== "string") return "";
   const answer = mode === "pro" ? lesson.pro_summary || lesson.vibe_summary : lesson.vibe_summary;
   const steps = list(lesson.walk).filter((step) => typeof step?.text === "string");
   const walk = steps.length
-    ? `<p class="ov-card-meta">Each step is a call written in the step before it; a call inside an if, or in a callback such as a click handler, may not run every time.</p>
-       <ol class="ov-walk-steps">${steps.map((step) => `<li>${esc(step.text)}</li>`).join("")}</ol>`
+    ? `${WALK_NOTE}${walkSteps(steps)}`
     : `<p class="ov-empty">Meet Your Code has no step-by-step walk into this part: its code is reached in a way the walk does not follow, such as loading a file, building a class or rendering a page.</p>`;
   return `<section class="ov-component-lesson" aria-label="Lesson">
-    <figure class="ov-board">
-      <p class="ov-board-eyebrow">When someone asks you:</p>
-      <h2>“${esc(lesson.question)}”</h2>
-      <span class="ov-board-tag">${mode === "pro" ? "Pro summary" : "What its code does"}</span>
-      ${renderChalkAnswer(answer, mode)}
-    </figure>
+    ${lessonBoard(lesson, answer, mode, "What its code does")}
     <div class="ov-walk">
       <h3 class="ov-section-head">One real action, step by step</h3>
       ${walk}
     </div>
+    ${renderPairPicker(lesson, list(others))}
     ${renderTeacher(lesson, talk, mode, answer)}
+  </section>`;
+}
+
+/** How two components work together (#9296): where they meet, each one's parsed path there, and the teacher boxes. */
+export function renderPairLesson(pair, talk = {}, mode = "vibe") {
+  if (!pair) return "";
+  if (pair.error) return `<p class="ov-error" role="alert">Could not find the path: ${esc(pair.error)}</p>`;
+  if (pair.pending || typeof pair.id !== "string") return `<p class="ov-card-meta" role="status">Finding the path…</p>`;
+  const answer = mode === "pro" ? pair.pro_summary || pair.vibe_summary : pair.vibe_summary;
+  const sides = list(pair.sides)
+    .map((side) => {
+      const steps = list(side?.walk).filter((step) => typeof step?.text === "string");
+      const body = steps.length
+        ? walkSteps(steps)
+        : `<p class="ov-empty">No step-by-step path from ${esc(side?.part)}: it reaches ${esc(pair.meet)} in a way the walk does not follow, such as loading the file.</p>`;
+      return `<div class="ov-walk"><h3 class="ov-section-head">From ${esc(side?.part)} to ${esc(pair.meet)}</h3>${body}</div>`;
+    })
+    .join("");
+  return `<section class="ov-component-lesson" aria-label="Lesson">
+    ${lessonBoard(pair, answer, mode, "What the code shows")}
+    ${sides ? `${WALK_NOTE}${sides}` : ""}
+    ${renderTeacher(pair, talk, mode, answer)}
   </section>`;
 }
 
@@ -1128,8 +1184,25 @@ function renderMain(data, state, teach, talk) {
   if (!section) return `<p class="ov-empty">No components were charted.</p>`;
   const info = section.info;
   const boxes = data?.boxes && typeof data.boxes === "object" ? data.boxes : {};
-  const lesson = renderComponentLesson(findLesson(teach, state), talk?.[lessonId(state)], state.mode);
   const comp = state.component && list(info.components).find((c) => c.name === state.component);
+  if (comp && state.pair) {
+    const talked = talk?.[lessonId(state)] || {};
+    const pair = talked.pair;
+    // The boxes each claim is tied to, as cards: the walks' steps, where they meet, the functions called there.
+    const ids = [...new Set(list(pair?.box_ids))].filter((id) => boxes[id]);
+    const cards = ids.length
+      ? `<h3 class="ov-section-head">Where this is in your code</h3>
+         <div class="ov-fn-list">${ids.map((id) => renderFunctionCard(boxes[id], boxes, "", state.mode)).join("")}</div>`
+      : "";
+    return `${back(`${esc(comp.name)} / <strong>with ${esc(pairName(state.pair))}</strong>`)}${renderPairLesson(pair, talked, state.mode)}${pair?.id ? cards : ""}`;
+  }
+  // Only components with a lesson in the packet can be paired: the pair is built from the packet. One of
+  // another language can be picked too; its lesson says plainly that no parsed path joins them.
+  const language = LANGUAGES[state.section];
+  const others = list(teach?.lessons)
+    .filter((x) => x?.kind === "component" && typeof x.name === "string" && !(x.language === language && x.name === state.component))
+    .map((x) => ({ value: `${x.language}:${x.name}`, label: x.language === language ? x.name : `${x.name} (${LANGUAGE_LABELS[x.language] || x.language})` }));
+  const lesson = renderComponentLesson(findLesson(teach, state), talk?.[lessonId(state)], state.mode, others);
   if (comp) return renderComponent(comp, boxes, state, lesson);
   const shared = state.shared && list(info.shared).find((s) => (s.file || s.name) === state.shared);
   if (shared) return renderShared(shared, boxes, state.mode, lesson);
@@ -1161,7 +1234,7 @@ function renderMain(data, state, teach, talk) {
 
 /** Build the default top-level navigation state for `data` (selecting the first available language section). */
 export function initialState(data, section = sections(data)[0]?.key ?? null) {
-  return { section, tab: null, component: null, shared: null, file: null, question: null, mode: "vibe" };
+  return { section, tab: null, component: null, shared: null, pair: null, file: null, question: null, mode: "vibe" };
 }
 
 /** Render the full project overview HTML (header, main drill-down view, questions rail, and packages sidebar). */
@@ -1268,6 +1341,16 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
       }));
       return;
     }
+    if (action === "pair") {
+      // The pair's lesson is built from parsed facts by the teacher endpoint; a failed one is asked again.
+      const other = field("pair_with");
+      if (!other || !state.component) return;
+      state = { ...state, pair: other };
+      const pid = lessonId(state);
+      if (talk[pid]?.pair && !talk[pid].pair.error) draw();
+      else ask(pid, "pair", { action: "pair" });
+      return;
+    }
     if (action === "teach-back") {
       const text = (field("teach_back") || "").trim();
       if (!text) {
@@ -1293,17 +1376,18 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
     } else if (action === "select-section") {
       state = { ...initialState(data, value("data-section")), mode: state.mode };
     } else if (action === "select-tab") {
-      state = { ...state, tab: value("data-tab"), component: null, shared: null, file: null, question: null };
+      state = { ...state, tab: value("data-tab"), component: null, shared: null, pair: null, file: null, question: null };
     } else if (action === "open-component") {
-      state = { ...state, component: value("data-component"), shared: null, file: null, question: null };
+      state = { ...state, component: value("data-component"), shared: null, pair: null, file: null, question: null };
     } else if (action === "open-shared") {
-      state = { ...state, shared: value("data-shared"), component: null, file: null, question: null };
+      state = { ...state, shared: value("data-shared"), component: null, pair: null, file: null, question: null };
     } else if (action === "open-file") {
-      state = { ...state, file: value("data-file"), question: null };
+      state = { ...state, file: value("data-file"), pair: null, question: null };
     } else if (action === "back") {
       // One level up: question -> where you were; file -> component -> group -> the groups.
       if (state.question) state = { ...state, question: null };
       else if (state.file) state = { ...state, file: null };
+      else if (state.pair) state = { ...state, pair: null };
       else if (state.component || state.shared) state = { ...state, component: null, shared: null };
       else state = { ...state, tab: null };
     } else {
