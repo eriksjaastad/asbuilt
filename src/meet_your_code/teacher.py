@@ -103,7 +103,7 @@ def _find_question(packet: dict, question_id: str) -> dict:
     """Return the question dict with `id == question_id` from `packet`, or raise `PlanError`."""
     if not isinstance(packet, dict) or not isinstance(packet.get("questions"), list):
         raise PlanError("curriculum packet has no questions list")
-    for q in packet["questions"]:
+    for q in [*packet["questions"], *(packet.get("lessons") or [])]:  # a component's lesson teaches like a question
         if isinstance(q, dict) and q.get("id") == question_id:
             return q
     valid = ", ".join(teach.QUESTION_IDS)
@@ -377,9 +377,12 @@ def _deterministic_example(packet: dict, question: dict) -> str:
 
 def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: str | None) -> dict:
     """Build a deterministic curriculum lesson when no live AI model is enabled (`Mock` mode)."""
-    analogy = _deterministic_analogy(question)
+    lesson = question.get("kind") in teach.LESSON_KINDS
+    analogy = question["analogy"] if lesson else _deterministic_analogy(question)
     if style == "pro":
         base_lesson = f"{question['pro_summary']} {question['concept']}"
+    elif lesson:
+        base_lesson = teach.lesson_text(question, style)
     elif style == "analogy":
         # The answer is already on the page above the lesson: the lesson adds the picture, not a repeat.
         drawn = set(packet.get("box_ids") or [])  # only functions the page can draw
@@ -430,7 +433,7 @@ def _deterministic_explain(packet: dict, question: dict, style: str, follow_up: 
         "source": "curriculum",
         "lesson": base_lesson,
         "analogy": analogy,
-        "check_question": _deterministic_check_question(question),
+        "check_question": question["check_question"] if lesson else _deterministic_check_question(question),
         "box_ids": list(question.get("box_ids") or []),
     }
 
@@ -550,7 +553,10 @@ def _facts(question: dict) -> list[dict]:
         item = item or {}
         return {"file": item.get("file") or "", "lines": list(item.get("lines") or [])}
 
-    if qid == "secrets":
+    if question.get("kind") in teach.LESSON_KINDS:  # a component's lesson (#9295): its walk and env keys
+        for fact in question.get("facts") or []:
+            rows.append(([fact["name"]], fact["text"], at(fact)))
+    elif qid == "secrets":
         for item in question.get("items") or []:  # one fact per access: a key read here and set there is two
             key = item.get("env_name")
             computed = "" if key else " (the key name is worked out while it runs)"

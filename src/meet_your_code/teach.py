@@ -22,8 +22,10 @@ packet for the interactive AI Teacher.
 """
 
 import argparse
+import ast
 import json
 import sys
+import textwrap
 from pathlib import Path
 
 from meet_your_code import output, overview, why
@@ -669,6 +671,408 @@ def _attach_paths(payload: dict, questions: list[dict]) -> None:
     }
 
 
+# A lesson for each component and shared helper file (#9295): what it is for and one real action walked
+# through it, call by call, from parsed facts alone (D-002). The ids join the questions' ids in the packet,
+# so teacher.explain and teacher.check_teach_back teach a lesson the way they teach a question.
+LESSON_KINDS = ("component", "shared")
+WALK_DEPTH = 5  # calls from the entry function: a longer walk stops teaching and starts listing
+# How far out of the program each mark reaches, an AI model first: it breaks a tie between walk ends.
+_MARK_ORDER = ("model", "calls out", "writes", "input", "env")
+_MARK_WORDS = {
+    "model": ("calls an AI model's SDK", "call an AI model's SDK"),
+    # The mark alone also covers a client made but not used (requests.Session()): say "can", not "does".
+    "calls out": (
+        "uses code that can talk to the network or run outside programs",
+        "use code that can talk to the network or run outside programs",
+    ),
+    "writes": ("writes or changes files", "write or change files"),
+    "input": ("reads what a person types", "read what a person types"),
+    "env": ("uses environment settings", "use environment settings"),
+}
+_JS_WRITES = ", browser storage or cookies"  # a JS writes mark also covers localStorage and document.cookie
+_KIND_WORDS = {
+    ("python", "commands"): "a command: you type it in a terminal to run it",
+    ("python", "web pages"): "a web app: its code runs when a request reaches one of its routes",
+    ("python", "scripts"): "a script: you start it yourself with Python",
+    ("javascript", "commands"): "a command: you type it in a terminal to run it",
+    ("javascript", "web pages"): "web code: it runs in a web page or answers web requests",
+    ("javascript", "scripts"): "a script: the top-level code of its file runs it",
+}
+_KIND_ANALOGY = {
+    "commands": "A command is like a labelled button on a machine: press it and the parts behind it run in order.",
+    "web pages": "A web part is like a shop counter: a request walks up, the code behind the counter does the work, and an answer goes back.",
+    "scripts": "A script is like a recipe card: start it, and it works from its first step onward.",
+}
+_ENV_HOW = {  # how: (with named keys, with no literal key name)
+    "read": ("reads {} from the environment", "reads from the environment"),
+    "check": ("checks whether {} is set", "checks whether an environment key is set"),
+    "remove": ("removes {} from the environment", "removes a value from the environment"),
+    "default": ("sets a default for {} in the environment", "sets a default in the environment"),
+    "set": ("sets {} in the environment", "sets an environment value"),
+    "write": ("changes {} in the environment", "changes the environment"),
+}
+
+
+def _and(names: list[str], most: int = 0) -> str:
+    """`a`, `a and b`, or `a, b and c`; past `most` names (when given), `a, b, c and 4 more`."""
+    if most and len(names) > most:
+        return f"{', '.join(names[:most])} and {len(names) - most} more"
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _count(n: int) -> str:
+    """`n` functions and classes, in words that read right for one."""
+    return f"{n} function or class" if n == 1 else f"{n} functions and classes"
+
+
+def _box_does(box: dict, language: str) -> list[str]:
+    """What `box`'s own code is proven to do, from its marks and security facts (marks.py), in plain words."""
+    phrases, env, seen = [], {}, set()
+    for sec in box.get("security") or []:
+        fact = sec.get("fact") or {}
+        kind = fact.get("kind")
+        if kind == "env":
+            seen.add("env")
+            env.setdefault(fact.get("how") or "read", []).append(fact.get("name") or "")
+        elif kind in ("calls out", "net", "proc"):
+            seen.add("calls out")
+            way = fact.get("way") or ("command" if kind == "proc" else "send")
+            words = {"command": "runs an outside command", "connect": "opens a network connection"}.get(
+                way, "sends data in a network request" if fact.get("sends") else "makes a network request"
+            )
+            phrases.append(f"{words} to {fact['host']}" if fact.get("host") else words)
+        elif kind == "input":
+            seen.add("input")
+            phrases.append("reads what a person types")
+        elif kind == "file" and fact.get("how") == "write":
+            seen.add("writes")
+            phrases.append(_MARK_WORDS["writes"][0])
+    for how, names in env.items():
+        named, unnamed = _ENV_HOW.get(how, _ENV_HOW["read"])
+        keys = list(dict.fromkeys(n for n in names if n))
+        if keys:
+            phrases.append(named.format(_and(keys, 3)))
+        if not all(names):  # the operation is known even when the key is a variable or the whole mapping
+            phrases.append(unnamed)
+    for mark in box.get("badges") or []:
+        if mark in _MARK_WORDS and mark not in seen:
+            words = _MARK_WORDS[mark][0]
+            phrases.append(words + _JS_WRITES if mark == "writes" and language == "javascript" else words)
+    if any(p.startswith(("sends data", "makes a network request to")) for p in phrases):
+        phrases = [p for p in phrases if p != "makes a network request"]  # the fuller one says it already
+    return list(dict.fromkeys(phrases))
+
+
+def _rank(box: dict) -> int:
+    """Where `box`'s furthest-reaching mark sits in `_MARK_ORDER`; past the end when it has none.
+
+    A class counts as unmarked: its marks come from methods that building it may never run."""
+    if not box.get("name", "").endswith(")"):
+        return len(_MARK_ORDER)
+    return min((_MARK_ORDER.index(m) for m in box.get("badges") or [] if m in _MARK_ORDER), default=len(_MARK_ORDER))
+
+
+def _call_names(box: dict) -> tuple[set[str], set[str]] | None:
+    """The names a Python function calls in its own body, and those called inside an inner def, lambda or
+    class it holds (which may never run); None when its text is not one whole function (cut short)."""
+    try:
+        body = ast.parse(textwrap.dedent(box.get("text") or "")).body
+    except (SyntaxError, ValueError):
+        body = []  # text cut at CHAR_CAP: which calls are its own is unknown, so the walk stops here
+    fn = body[0] if len(body) == 1 else None
+    if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return None
+    own: set[str] = set()
+    inner: set[str] = set()
+    todo = [(node, False) for node in fn.body]
+    while todo:
+        node, nested = todo.pop()
+        nested = nested or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef))
+        if isinstance(node, ast.Call):
+            func = node.func
+            (inner if nested else own).add(func.id if isinstance(func, ast.Name) else getattr(func, "attr", ""))
+        todo.extend((child, nested) for child in ast.iter_child_nodes(node))
+    return own, inner
+
+
+def _steps_on(boxes: dict, cur: str, language: str) -> list[str]:
+    """The calls a walk may follow out of `cur`: only a function's, since a class's arrows come from its
+    methods (so a class ends a walk). In Python, a function with no calls in an inner def keeps every
+    parsed call (an import alias included); one with them keeps only a call its own body makes by that
+    name and no inner body does, since names alone cannot tell the two sites apart."""
+    box = boxes[cur]
+    if not box["name"].endswith(")"):
+        return []
+    calls = [c for c in box.get("calls") or [] if c in boxes]
+    if language != "python":
+        return calls  # a JS callback is how a page runs code: the caveat above the walk says it may wait
+    names = _call_names(box)
+    if names is None:
+        return []
+    own, inner = names
+    if not inner:
+        return calls
+    return [c for c in calls if (n := boxes[c]["name"].removesuffix("()")) in own and n not in inner]
+
+
+def _walk(boxes: dict, roots: list[str], allowed: set[str], language: str, ends: set[str] | None = None) -> list[str]:
+    """One real path, as box ids, from an entry function along the parsed calls (`_steps_on`).
+
+    Only boxes in `allowed` are stepped on, so the walk stays inside what the component finder put in
+    this part. It ends at the deepest marked box (one of `ends`, when given) at most WALK_DEPTH calls
+    in, the furthest-reaching mark breaking a tie, else at the nearest marked box further in; when none
+    is marked, at the deepest box within WALK_DEPTH (the nearest one, for a shared file). A shortest path."""
+    parent: dict[str, str | None] = {}
+    order: list[str] = []
+    for root in roots:
+        if root in boxes and root in allowed and root not in parent:
+            parent[root] = None
+            order.append(root)
+    depth = dict.fromkeys(order, 0)
+    for cur in order:
+        for nxt in _steps_on(boxes, cur, language):
+            if nxt in allowed and nxt not in parent:
+                parent[nxt], depth[nxt] = cur, depth[cur] + 1
+                order.append(nxt)
+    pool = [b for b in order if ends is None or b in ends]
+    if not pool:
+        return []
+    near = [b for b in pool if depth[b] <= WALK_DEPTH]
+    marked = [b for b in pool if _rank(boxes[b]) < len(_MARK_ORDER)]
+    near_marked = [b for b in marked if depth[b] <= WALK_DEPTH]
+    if near_marked:  # the deepest marked box (the longest walk teaches the most), then the furthest-reaching mark
+        end = max(near_marked, key=lambda b: (depth[b], -_rank(boxes[b])))
+    elif marked:
+        end = marked[0]
+    else:
+        end = pool[0] if ends is not None or not near else near[-1]
+    path = [end]
+    while parent[path[-1]] is not None:
+        path.append(parent[path[-1]])
+    return path[::-1]
+
+
+def _doer(name: str) -> str:
+    """Who does it: a function by its name, a class as "code in" it (one of its methods does it)."""
+    return name if name.endswith(")") else f"Code in {name}"
+
+
+def _steps(boxes: dict, path: list[str], language: str, start_note: str) -> list[dict]:
+    """Each box on `path` as a step: where it is, what its own code does, and the sentence that says so."""
+    steps = []
+    for i, bid in enumerate(path):
+        box = boxes[bid]
+        # A class reached on a walk is built, not proven to run any method: claim none of its marks.
+        does = _box_does(box, language) if i == 0 or box["name"].endswith(")") else []
+        where = _line_span(box)
+        if i == 0:
+            text = f"It starts at {box['name']}, {start_note}, at {where}."
+        else:
+            text = f"{_doer(boxes[path[i - 1]]['name'])} calls {box['name']}, at {where}."
+        if does:
+            text += f" {_doer(box['name'])} {_and(does)}."
+        steps.append(
+            {"box_id": bid, "box_name": box["name"], "file": box.get("file", ""), "lines": list(box.get("lines") or []), "span": where, "does": does, "text": text}
+        )
+    return steps
+
+
+def _touches(boxes: dict, ids: list[str]) -> tuple[dict, list[str]]:
+    """How many of `ids` carry each mark, and the environment keys they name, in `_MARK_ORDER` order."""
+    counts = {m: 0 for m in _MARK_ORDER}
+    keys: list[str] = []
+    for bid in ids:
+        box = boxes.get(bid) or {}
+        for mark in set(box.get("badges") or []) & set(counts):
+            counts[mark] += 1
+        for sec in box.get("security") or []:
+            fact = sec.get("fact") or {}
+            if fact.get("kind") == "env" and fact.get("name") and fact["name"] not in keys:
+                keys.append(fact["name"])
+    return counts, keys
+
+
+def _touch_sentence(counts: dict, keys: list[str], unread: str, own: bool, language: str) -> str:
+    """One sentence of what the marked code does, or the plain absence of every mark (and what wasn't read)."""
+    parts = []
+    for mark in _MARK_ORDER[::-1]:  # settings first: they are read before anything goes out
+        n = counts[mark]
+        if not n:
+            continue
+        words = _MARK_WORDS[mark][0 if n == 1 else 1] + (_JS_WRITES if mark == "writes" and language == "javascript" else "")
+        part = f"{n} {'function or class' if n == 1 else 'functions or classes'} {words}"
+        if mark == "env" and keys:
+            part += f" ({_and(keys, 4)})"
+        parts.append(part)
+    if not parts:
+        return (
+            f"None of {'its code' if own else 'the code it reaches'} is marked as using environment settings, "
+            "reading what a person types, writing files, talking to the network or calling an AI model." + unread
+        )
+    return f"In {'its code' if own else 'the code it reaches'}, {_and(parts)}."
+
+
+def _lesson(lid, kind, language, name, boxes, ids, path, start_note, purpose, ways, unread, analogy, users=()) -> dict:
+    """The lesson dict: shaped like a question, so explain() and check_teach_back() take it as one."""
+    steps = _steps(boxes, path, language, start_note)
+    counts, keys = _touches(boxes, ids)
+    files = list(dict.fromkeys(boxes[b].get("file", "") for b in ids if b in boxes))
+    vibe = " ".join([*purpose, _touch_sentence(counts, keys, unread, kind == "shared", language)])
+    marks = ", ".join(f"{m} {counts[m]}" for m in _MARK_ORDER if counts[m]) or "none"
+    walk = " -> ".join(s["box_name"] for s in steps) or "none proven"
+    pro = (
+        f"{language} {'component' if kind == 'component' else 'shared file'} {name}: "
+        f"{len(ids)} boxes in {len(files)} files; {len(ways)} ways in; marks: {marks}; "
+        f"env keys: {', '.join(keys) or 'none'}; walk along parsed calls: {walk}."
+    )
+    if len(steps) > 1:
+        check = f"In your own words: what is {name} for, and what happens between {steps[0]['box_name']} and {steps[-1]['box_name']}?"
+    elif steps:
+        check = f"In your own words: what is {name} for, and what does {steps[0]['box_name']} do?"
+    else:
+        check = f"In your own words: what is {name} for?"
+    # The teach-back facts (#9297 shape): each with the name that marks it and the lines it was parsed from.
+    facts = []
+    for i, s in enumerate(steps):
+        at = {"file": s["file"], "lines": s["lines"]}
+        text = f"{_doer(steps[i - 1]['box_name'])} calls {s['box_name']}" if i else f"the walk starts at {s['box_name']}"
+        facts.append({"name": s["box_name"], "text": text, **at})
+        if s["does"]:
+            facts.append({"name": s["box_name"], "text": f"{_doer(s['box_name'])} {_and(s['does'])}", **at})
+    for key in keys:  # every key, never the first few: one left out could be contradicted unchecked
+        bid = next(b for b in ids if any(((x.get("fact") or {}).get("name")) == key for x in boxes[b].get("security") or []))
+        facts.append({"name": key, "text": f"its code touches the environment setting {key}", "file": boxes[bid].get("file", ""), "lines": list(boxes[bid].get("lines") or [])})
+    marked = [b for b in ids if _rank(boxes.get(b) or {}) < len(_MARK_ORDER)]
+    return {
+        "id": lid,
+        "kind": kind,
+        "language": language,
+        "name": name,
+        "question": f"What is {name} for?",
+        "concept": (
+            "A component is one thing your program does, starting from a way you can run it. Following one action "
+            "from that way in, call by call, is how you learn what the part is for."
+            if kind == "component"
+            else "A shared helper file holds code that two or more components both reach, so a change there reaches all of them."
+        ),
+        "vibe_summary": vibe,
+        "pro_summary": pro,
+        "ways_in": list(ways),
+        "used_by": list(users),
+        "counts": {"boxes": len(ids), "files": len(files), **{m: counts[m] for m in _MARK_ORDER}},
+        "named_keys": keys,
+        "walk": steps,
+        "analogy": analogy,
+        "check_question": check,
+        "facts": facts,
+        "box_ids": list(dict.fromkeys([*(s["box_id"] for s in steps), *marked]))[:25],
+    }
+
+
+def component_lessons(payload: dict, unread: str = "") -> list[dict]:
+    """One lesson per component and per shared helper file, Python then JavaScript, from the overview `payload`."""
+    boxes = payload.get("boxes") or {}
+    lessons = []
+    for language, key in (("python", "components"), ("javascript", "js_components")):
+        info = payload.get(key)
+        if not isinstance(info, dict):
+            continue
+        shared_by: dict[str, list[str]] = {}  # component name -> shared box ids it reaches
+        for sh in info.get("shared") or []:
+            for m in sh.get("members") or []:
+                for cname in m.get("used_by") or ():
+                    shared_by.setdefault(cname, []).append(m["id"])
+        comps = {c.get("name"): c for c in info.get("components") or []}
+        for comp in comps.values():
+            name = comp.get("name") or ""
+            own = [m["id"] for m in comp.get("members") or [] if m.get("id") in boxes]
+            ids = [*own, *(b for b in shared_by.get(name, []) if b in boxes)]
+            ways = list(comp.get("ways_in") or [])
+            kind = comp.get("kind") or "other"
+            kind_words = _KIND_WORDS.get((language, kind), "a part Meet Your Code found a way into, of no named kind")
+            files = list(dict.fromkeys(boxes[b].get("file", "") for b in own))
+            shared_files = [sh.get("name") for sh in info.get("shared") or [] if name in (sh.get("used_by") or [])]
+            purpose = [
+                f"{name} is {kind_words}.",
+                f"Its way in is {ways[0]}." if len(ways) == 1 else f"It has {len(ways)} ways in, starting with {ways[0]}." if ways else "",
+                f"It holds {_count(len(own))} in {len(files)} file{'' if len(files) == 1 else 's'}"
+                + (f", and uses shared helpers in {_and(shared_files, 3)}." if shared_files else ".")
+                if own
+                else f"Every function it reaches sits in shared helper files: {_and(shared_files, 3)}.",
+            ]
+            path = _walk(boxes, list(comp.get("roots") or []), set(ids), language)
+            analogy = _KIND_ANALOGY.get(kind, "This part is like a side door Meet Your Code found into your program.")
+            lessons.append(
+                _lesson(f"component:{language}:{name}", "component", language, name, boxes, ids, path,
+                        f"an entry function of {name}", [p for p in purpose if p], ways, unread, analogy)
+            )
+        for sh in info.get("shared") or []:
+            mine = [m["id"] for m in sh.get("members") or [] if m.get("id") in boxes]
+            users = list(sh.get("used_by") or [])
+            path, via = [], ""
+            for cname in users:  # walk in from the first component whose entry functions reach a member
+                comp = comps.get(cname) or {}
+                reach = {m["id"] for m in comp.get("members") or []} | set(shared_by.get(cname, []))
+                path = _walk(boxes, list(comp.get("roots") or []), reach, language, set(mine))
+                if path:
+                    via = cname
+                    break
+            label = sh.get("file") or sh.get("name") or ""
+            purpose = [
+                f"{label} is a shared helper file: code that {_and(users, 4)} all reach."
+                if len(users) > 2
+                else f"{label} is a shared helper file: code that {_and(users)} both reach.",
+                f"It holds {_count(len(mine))}.",
+            ]
+            lessons.append(
+                _lesson(f"shared:{language}:{label}", "shared", language, label, boxes, mine, path,
+                        f"an entry function of {via}", purpose, [], unread,
+                        "A shared helper file is like the tool crib in a workshop: several rooms walk over and borrow the same tools.",
+                        users)
+            )
+    return lessons
+
+
+def lesson_text(lesson: dict, style: str) -> str:
+    """The lesson told from one of the five angles, offline, from the lesson's parsed walk alone."""
+    steps = lesson.get("walk") or []
+    name = lesson["name"]
+    if not steps:
+        return (
+            f"Meet Your Code has no step-by-step walk into {name}: its code is reached in a way the walk does not "
+            "follow, such as loading a file, building a class or rendering a page. Read its functions one at a time below."
+        )
+    first, last = steps[0], steps[-1]
+    does = f" {_doer(last['box_name'])} {_and(last['does'])}." if last["does"] else ""
+    names = [s["box_name"] for s in steps]
+    # Name the way in only when there is one: with several, which one leads to this walk is not parsed.
+    ways = lesson.get("ways_in") or []
+    door = ways[0] if len(ways) == 1 else ""
+    if style == "analogy":
+        start = f"Here the way in is {door}" if door else f"Here the walk starts at {first['box_name']}"
+        return f"{lesson['analogy']} {start}, and this walk ends at {last['box_name']}.{does}"
+    if style == "visual":
+        if len(names) == 1 and not door:
+            return f"Picture one box on its own: {first['box_name']}, where this part begins.{does}"
+        row = " → ".join([*([door] if door else []), *names])
+        return f"Picture a row of boxes joined by arrows: {row}. Each arrow is a call written in your code.{does}"
+    if style == "pseudocode":
+        lines = [f"Step 1: Begin at {first['box_name']}."]
+        lines += [f"Step {i + 2}: {_doer(names[i])} calls {names[i + 1]}." for i in range(len(names) - 1)]
+        if last["does"]:
+            lines.append(f"Step {len(lines) + 1}:{does}")
+        return " ".join(lines)
+    if style == "story":
+        middle = f", the work passes through {_and(names[1:-1])}" if len(names) > 2 else ""
+        tail = f", and it reaches {last['box_name']}" if len(names) > 1 else ""
+        return f"Follow one run where each of these calls happens: {first['box_name']} starts{middle}{tail}.{does}"
+    # example: zoom in on the step the walk was chosen for
+    hops = len(steps) - 1
+    away = f"{hops} call{'' if hops == 1 else 's'} away from {first['box_name']}" if hops else "the entry function itself"
+    what = f": {'it' if last['box_name'].endswith(')') else 'code in it'} {_and(last['does'])}" if last["does"] else ""
+    return f"One concrete example: {last['box_name']}, at {last['span']}, is {away}{what}."
+
+
 def _attach_spots(boxes: dict, questions: list[dict]) -> None:
     """Give each entry, component and no-path box the parsed file and lines of its box (`#9297`).
 
@@ -724,6 +1128,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
             "pro": "Exact code signatures, files and line numbers, and parser-proven rules for technical review.",
         },
         "questions": questions,
+        "lessons": component_lessons(payload, unread),
         "problems": problems,
         "box_ids": [b["id"] for b in sorted_b],
     }
