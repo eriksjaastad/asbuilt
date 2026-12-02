@@ -1141,31 +1141,84 @@ _JS_DEFS = {"function_declaration", "generator_function_declaration", "function_
             "generator_function", "arrow_function", "class_declaration", "class"}
 
 
-def _js_takes(box: dict) -> dict:
-    """What a JavaScript/TypeScript box is written to take: its parameters as written (with any types
-    and defaults) and declared return type, or for a class, its own constructor's. {} when the text was
-    cut short or holds no function or class definition."""
-    suffix = Path(box.get("file") or "").suffix
-    if box.get("rest") or suffix not in javascript.PARSERS:
-        return {}
-    todo = [javascript._tree(suffix, (box.get("text") or "").encode())]
-    node = None
-    while todo and node is None:  # breadth first: the box's own definition comes before anything inside it
-        cur = todo.pop(0)
-        node = cur if cur.type in _JS_DEFS else None
-        todo += cur.named_children
-    if node is not None and node.type in ("class_declaration", "class"):
-        body = node.child_by_field_name("body")
-        node = next((m for m in (body.named_children if body else []) if m.type == "method_definition"
-                     and (m.child_by_field_name("name") or node).text == b"constructor"), None)
-    if node is None or node.has_error:
-        return {}
+# Wrappers that leave a function's type as written: (f), f!, f satisfies T (an `as` cast can change it).
+_JS_SEE_THROUGH = {"parenthesized_expression", "non_null_expression", "satisfies_expression"}
+
+
+def _js_own_definition(box: dict, root) -> object | None:
+    """The function or class the box is named for, when it is the one statement in the box's text.
+    The text is whole lines, so it can also hold an inner callback, a wrapper call such as forwardRef
+    (which changes what callers pass), or another declarator on the same line: only the box's own
+    definition says what callers pass, and anything else gives None (#9311)."""
+    stmts = [s for s in root.named_children if s.type != "comment"]
+    if len(stmts) != 1:
+        return None
+    stmt, name = stmts[0], (box.get("name") or "").removesuffix("()")
+    if stmt.type == "export_statement":
+        value = stmt.child_by_field_name("value")  # export default <expression>
+        if value is not None:
+            return value if value.type in _JS_DEFS else None
+        stmt = stmt.child_by_field_name("declaration")
+    elif stmt.type == "expression_statement":  # module.exports = ..., exports.name = ...
+        expr = stmt.named_children[0] if stmt.named_children else None
+        right = expr.child_by_field_name("right") if expr is not None and expr.type == "assignment_expression" else None
+        return right if right is not None and right.type in _JS_DEFS else None
+    if stmt is None:
+        return None
+    if stmt.type in {"lexical_declaration", "variable_declaration"}:
+        own = [d for d in stmt.named_children
+               if d.type == "variable_declarator" and javascript._word(d.child_by_field_name("name")) == name]
+        if len(own) != 1 or own[0].child_by_field_name("type") is not None:
+            return None  # `const f: Shape = ...`: callers see the declared type, which the value's parameters may not match
+        value = own[0].child_by_field_name("value")
+        while value is not None and value.type in _JS_SEE_THROUGH:
+            value = value.named_children[0] if value.named_children else None
+        return value if value is not None and value.type in _JS_DEFS else None
+    named = stmt.child_by_field_name("name")
+    return stmt if stmt.type in _JS_DEFS and (named is None or javascript._word(named) == name) else None
+
+
+def _js_signature(node) -> dict:
+    """What function, method or signature `node` is written to take: its parameters as written (with
+    any types and defaults), minus a TypeScript `this` parameter, which only types `this` and is never
+    passed, and its declared return type."""
     params = node.child_by_field_name("parameters")
     one = node.child_by_field_name("parameter")  # x => ...
     found = [p for p in params.named_children if p.type != "comment"] if params else [one] if one else []
+    found = [p for p in found if getattr(p.child_by_field_name("pattern"), "type", "") != "this"]
     takes = [re.sub(r"\s*\n\s*", " ", p.text.decode()) for p in found]  # a wrapped parameter on one line
     ret = node.child_by_field_name("return_type")
     return {"takes": takes, "gives": ret.text.decode().lstrip(":").strip() if ret is not None else None}
+
+
+def _js_takes(box: dict) -> dict:
+    """What a JavaScript/TypeScript box is written to take: its parameters as written and declared
+    return type, or for a class, its own constructor's. When TypeScript overloads it, callers see only
+    the overload forms, so those are given as `overloads` instead. {} when the text was cut short or
+    does not hold the box's own function or class as its one statement (`_js_own_definition`)."""
+    suffix = Path(box.get("file") or "").suffix
+    if suffix not in javascript.PARSERS:
+        return {}
+    if written := box.get("overloads"):  # function overloads, parsed apart from the box (javascript._overloads)
+        forms = [javascript._tree(suffix, s["text"].encode()).named_children for s in written]
+        sigs = [f[0] for f in forms if len(f) == 1 and f[0].type == "function_signature" and not f[0].has_error]
+        return {"overloads": [_js_signature(s) for s in sigs]} if len(sigs) == len(written) else {}
+    if box.get("rest"):
+        return {}
+    node = _js_own_definition(box, javascript._tree(suffix, (box.get("text") or "").encode()))
+    sigs = []
+    if node is not None and node.type in ("class_declaration", "class"):
+        body = node.child_by_field_name("body")
+        # The constructor: named constructor, with no static, get, set, async or * before the name.
+        ctors = [m for m in (body.named_children if body else []) if m.type in ("method_definition", "method_signature")
+                 and javascript._word(m.child_by_field_name("name")) == "constructor"
+                 and m.child_by_field_name("name").type == "property_identifier"
+                 and not any(c.type in ("static", "get", "set", "async", "*") for c in m.children)]
+        node = next((m for m in ctors if m.type == "method_definition"), None)
+        sigs = [m for m in ctors if m.type == "method_signature"]  # constructor overloads
+    if node is None or node.has_error or any(s.has_error for s in sigs):
+        return {}
+    return {"overloads": [_js_signature(s) for s in sigs]} if sigs else _js_signature(node)
 
 
 def _crossing(boxes: dict, path: list[str], language: str) -> dict | None:
@@ -1182,6 +1235,8 @@ def _crossing(boxes: dict, path: list[str], language: str) -> dict | None:
         "init": "__init__" if language == "python" else "constructor",
     }
     cross.update(_takes(callee) if language == "python" else _js_takes(callee))
+    if cross.get("overloads") and callee.get("overloads") and cross["callee_lines"]:  # cite the signatures too
+        cross["callee_lines"][0] = callee["overloads"][0]["line"]
     return cross
 
 
@@ -1231,6 +1286,11 @@ def _handover(part: str, link: dict) -> str:
 def _takes_sentence(cross: dict) -> str:
     """What passes in: what the called function or class is written to take and give back, or "" when
     that was not parsed (cut-short text, an __init__ or constructor that is not written in the class)."""
+    if cross and cross.get("overloads"):  # TypeScript overloads: callers see these forms, not the implementation's
+        forms = [f"one takes {_and(f['takes']) if f['takes'] else 'nothing'}"
+                 + (f" and gives back {f['gives']}" if f.get("gives") and not cross["builds"] else "") for f in cross["overloads"]]
+        whose = f"Building {cross['callee']} runs its {cross['init']}, which" if cross["builds"] else cross["callee"]
+        return f"{whose} is overloaded, written in {len(forms)} forms callers can use: {'; '.join(forms)}."
     if not cross or "takes" not in cross:
         return ""
     takes = _and(cross["takes"]) if cross["takes"] else "nothing"
@@ -1296,6 +1356,8 @@ def pair_lesson(packet: dict, lid: str) -> dict:
         handovers = "; ".join(
             f"{c['caller']} -> {c['callee']} at {c['span']}"
             + (f", takes ({', '.join(c['takes'])})" if "takes" in c else "")
+            + (", overloaded: " + " | ".join(f"({', '.join(f['takes'])})" + (f" -> {f['gives']}" if f.get("gives") else "")
+                                             for f in c["overloads"]) if c.get("overloads") else "")
             + (f" -> {c['gives']}" if c.get("gives") else "")
             for c in crosses
         )

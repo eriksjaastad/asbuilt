@@ -341,6 +341,29 @@ def _default_stem(file_name):
     return stem
 
 
+def _overloads(root):
+    """{start byte of a function's statement: [{"text", "line"} of each overload signature]}, for every
+    top-level TypeScript function written just below its overload signatures (comments between are
+    fine). Callers see only these forms, not the implementation's own parameters, and they sit
+    outside the function's box, so the box carries them (#9311). One pass over the file."""
+    found, pending = {}, []
+    for cur in root.named_children:
+        if cur.type == "comment":
+            continue
+        decl = cur.child_by_field_name("declaration") if cur.type == "export_statement" else cur
+        kind = decl.type if decl is not None else ""
+        name = _word(decl.child_by_field_name("name")) if decl is not None else ""
+        if pending and pending[0][0] != name:
+            pending = []
+        if kind == "function_signature":
+            pending.append((name, {"text": _word(decl), "line": decl.start_point[0] + 1}))
+            continue
+        if pending and kind in {"function_declaration", "generator_function_declaration"}:
+            found[cur.start_byte] = [sig for _, sig in pending]
+        pending = []
+    return found
+
+
 def _definitions(root, file_name=""):
     """Top-level functions, classes, and component definitions in `root`, plus `{export_name: key}`."""
     # Each entry is (label, node, outer, key). The key is the module-scope name a
@@ -1495,6 +1518,7 @@ def _file(name, source):
     def_counts = Counter(key for _, _, _, key in definitions)
     mark_scope = _mark_scope(root, imports, counts, _free_writes(root), dynamic)
     children, local, defs, used_ids = [], {}, [], set()
+    overloads = _overloads(root)
     for ident, node, outer, key in definitions:
         start, end = outer.start_point[0] + 1, _line(outer.end_point)
         cid = f"{name}:{ident}:{start}"
@@ -1508,6 +1532,8 @@ def _file(name, source):
         used_ids.add(cid)
         defs.append((cid, node))
         info = _source(text, start, end)
+        if node.type in FUNCTIONS and (sigs := overloads.get(outer.start_byte)):
+            info["overloads"] = sigs
         if _js_passes(node):
             info["proven"] = PASSES
         sec_list, plain_list = [], []
