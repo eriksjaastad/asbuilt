@@ -379,6 +379,54 @@ def _within(node, *kinds):
     return False
 
 
+def _sends(call, scope):
+    """True when `call` is urllib.request.urlopen, the call that sends a built Request."""
+    path = _extended(next(iter(call.named_children), None), scope)
+    return path is not None and path[:2] == ("urllib", "request") and path[-1] == "urlopen"
+
+
+def _passed_first(call, node):
+    """True when `node` is `call`'s first positional argument or its url= argument."""
+    positional, named, _splat = call_arguments(call)
+    return (bool(positional) and positional[0] == node) or named.get("url") == node
+
+
+def _sender_caught(request, scope):
+    """Whether the urlopen that sends this Request is inside try. Building a Request cannot fail
+    on the network, so the try that counts is around the send. None when no one send is proven:
+    the Request goes to another function, or its sends disagree."""
+    parent = request.parent
+    if parent is not None and parent.type == "argument_list":
+        outer = parent.parent
+        if outer is not None and outer.type == "call" and _sends(outer, scope) and _passed_first(outer, request):
+            return _within(outer, "try_statement")
+        return None
+    if parent is None or parent.type != "assignment":
+        return None
+    left = parent.child_by_field_name("left")
+    if left is None or left.type != "identifier":
+        return None
+    name = left.text.decode()
+    home = parent
+    while home.parent is not None and home.type != "function_definition":
+        home = home.parent
+    answers = set()
+    todo = list(home.children)
+    while todo:
+        cur = todo.pop()
+        if cur.type in ("function_definition", "class_definition", "lambda"):
+            continue
+        if cur.type == "call":
+            positional, named, _splat = call_arguments(cur)
+            first = named.get("url") or (positional[0] if positional else None)
+            if first is not None and first.type == "identifier" and first.text.decode() == name:
+                if not _sends(cur, scope):
+                    return None
+                answers.add(_within(cur, "try_statement"))
+        todo.extend(cur.children)
+    return answers.pop() if len(answers) == 1 else None
+
+
 def _is_target(node):
     """True when `node` sits on the left-hand side of an assignment or augmented assignment."""
     parent = node.parent
@@ -450,7 +498,8 @@ def facts(node, module, consts=None):
                 bit = _name_bit(arg, found_name)
             add("env", callee, _shown(fun, [bit] if bit else []), fields)
             return
-        fields = {"way": call_way(path), "caught": _within(cur, "try_statement")}
+        caught = _sender_caught(current, scope) if path[-1] == "Request" else _within(cur, "try_statement")
+        fields = {"way": call_way(path), "caught": caught}
         if _within(cur, "for_statement", "while_statement"):
             fields["repeats"] = True
         timeout = _timeout(current, fun, path, scope)
@@ -608,7 +657,8 @@ def _expert(fact):
     timeout = _timeout_line(fact)
     if timeout:
         parts.append(timeout)
-    parts.append("This call is inside try." if fact.get("caught") else "This call is not inside try.")
+    if fact.get("caught") is not None:
+        parts.append("This call is inside try." if fact["caught"] else "This call is not inside try.")
     if fact.get("repeats"):
         parts.append("This call is inside a loop in this box.")
     return " ".join(parts)
