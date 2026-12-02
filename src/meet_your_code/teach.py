@@ -186,6 +186,7 @@ def _network_failures_question(boxes: list[dict], unread: str = "") -> dict:
                     "lines": list(box.get("lines") or []),
                     "span": span,
                     "way": way,
+                    "call": fact.get("at") or "",  # the call as the parser showed it, like requests.post(...)
                     "host": host,
                     "local": local,
                     "caught": caught,
@@ -382,6 +383,7 @@ def _libraries_question(payload: dict) -> dict:
                 "spec": pkg.get("spec", ""),
                 "registry": pkg["registry"],
                 "url": pkg.get("url"),
+                "declared": list(pkg.get("declared") or []),  # [{file, line}] of its manifest lines
                 "dev": bool(pkg.get("dev")),
                 "tags": list(pkg.get("tags") or []),
                 "summary": summary,
@@ -929,13 +931,17 @@ def _lesson(lid, kind, language, name, boxes, ids, path, start_note, purpose, wa
         check = f"In your own words: what is {name} for, and what does {steps[0]['box_name']} do?"
     else:
         check = f"In your own words: what is {name} for?"
-    pairs = []
+    # The teach-back facts (#9297 shape): each with the name that marks it and the lines it was parsed from.
+    facts = []
     for i, s in enumerate(steps):
-        pairs.append((s["box_name"], f"{_doer(steps[i - 1]['box_name'])} calls {s['box_name']}" if i else f"the walk starts at {s['box_name']}"))
+        at = {"file": s["file"], "lines": s["lines"]}
+        text = f"{_doer(steps[i - 1]['box_name'])} calls {s['box_name']}" if i else f"the walk starts at {s['box_name']}"
+        facts.append({"name": s["box_name"], "text": text, **at})
         if s["does"]:
-            pairs.append((s["box_name"], f"{_doer(s['box_name'])} {_and(s['does'])}"))
-    pairs += [(k, f"its code touches the environment setting {k}") for k in keys[:3]]
-    facts = [{"name": n, "text": t} for n, t in dict.fromkeys(pairs)]
+            facts.append({"name": s["box_name"], "text": f"{_doer(s['box_name'])} {_and(s['does'])}", **at})
+    for key in keys:  # every key, never the first few: one left out could be contradicted unchecked
+        bid = next(b for b in ids if any(((x.get("fact") or {}).get("name")) == key for x in boxes[b].get("security") or []))
+        facts.append({"name": key, "text": f"its code touches the environment setting {key}", "file": boxes[bid].get("file", ""), "lines": list(boxes[bid].get("lines") or [])})
     marked = [b for b in ids if _rank(boxes.get(b) or {}) < len(_MARK_ORDER)]
     return {
         "id": lid,
@@ -1067,6 +1073,26 @@ def lesson_text(lesson: dict, style: str) -> str:
     return f"One concrete example: {last['box_name']}, at {last['span']}, is {away}{what}."
 
 
+def _attach_spots(boxes: dict, questions: list[dict]) -> None:
+    """Give each entry, component and no-path box the parsed file and lines of its box (`#9297`).
+
+    A teach-back ties every fact to a line of code; ids are never parsed for this, only looked up.
+    """
+
+    def spot(box_id) -> dict | None:
+        box = boxes.get(box_id) if isinstance(box_id, str) else None
+        if not isinstance(box, dict) or not box.get("file"):
+            return None
+        return {"box_name": box.get("name", ""), "file": box["file"], "lines": list(box.get("lines") or [])}
+
+    by_id = {q["id"]: q for q in questions}
+    for group in (*by_id["data_and_writes"]["entries"], *by_id["architecture"]["components"]):
+        group["root_at"] = next((s for s in map(spot, group.get("roots") or []) if s), None)
+    for item in by_id["architecture"]["no_path_found"]:
+        found = spot(item.get("box_id"))
+        item["lines"] = found["lines"] if found else []
+
+
 def _safe_problems(payload: dict) -> list[str]:
     """Return `overview.problems(payload)` when `payload` has the full overview keys, else `[]`."""
     required = ("skipped", "not_read", "js_error", "components", "js_components", "packages_unreadable", "packages_not_read")
@@ -1094,6 +1120,7 @@ def from_overview(payload: dict, why_payload: dict | None = None) -> dict:
         _architecture_question(payload, sorted_b, unread),
     ]
     _attach_paths(payload, questions)
+    _attach_spots(boxes_dict, questions)
     result = {
         "project": payload.get("project", ""),
         "modes": {

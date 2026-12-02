@@ -335,6 +335,65 @@ def _dedupe_and_sort(entries: list[dict]) -> list[dict]:
     )
 
 
+_TOML_HEADER = re.compile(r"^\s*\[+\s*([^\]]+?)\s*\]+\s*(?:#.*)?$")
+_TOML_KEY = re.compile(r"""(?:^|[{,])\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*=""")
+_TOML_STRING = re.compile(r"""["']([^"']*)["']""")
+_POETRY_TABLE = re.compile(r"^tool\.poetry\.(?:dependencies|dev-dependencies|group\.[^.]+\.dependencies)$")
+
+
+def _pyproject_declarations(lines: list[str]) -> list[tuple[int, str]]:
+    """(line, name) of each dependency the pyproject.toml readers above take, only inside the
+    tables and arrays they read: never a description, script or other metadata that names a package."""
+    out: list[tuple[int, str]] = []
+    table, in_array = "", False
+    for number, line in enumerate(lines, 1):
+        code = line.split("#", 1)[0] if '"' not in line and "'" not in line else line
+        header = _TOML_HEADER.match(code)
+        if header and not in_array:
+            table = header.group(1)
+            continue
+        strings = lambda: [p[0] for s in _TOML_STRING.findall(code) if (p := _parse_pep508(s))]  # noqa: E731
+        if table == "project":
+            opens = re.match(r"^\s*dependencies\s*=\s*\[", code)
+            if opens or in_array:
+                out += [(number, n) for n in strings()]
+                body = code[opens.end():] if opens else code
+                in_array = "]" not in re.sub(r"""["'][^"']*["']""", "", body)
+        elif table in ("project.optional-dependencies", "dependency-groups"):
+            out += [(number, n) for n in strings()]
+        elif _POETRY_TABLE.match(table):
+            out += [(number, n) for n in _TOML_KEY.findall(code)]
+        elif table == "tool.poetry":  # dependencies = { requests = "^2" } written inline
+            inline = re.match(r"^\s*(?:dev-)?dependencies\s*=\s*\{(.*)", code)
+            if inline:
+                out += [(number, n) for n in _TOML_KEY.findall(inline.group(1))]
+    return out
+
+
+def _package_json_declarations(lines: list[str]) -> list[tuple[int, str]]:
+    """(line, name) of each key inside the dependency objects package.json is read from."""
+    text = "\n".join(lines)
+    out: list[tuple[int, str]] = []
+    for field, _dev, _tag in NPM_SECTIONS:
+        for section in re.finditer(rf'"{re.escape(field)}"\s*:\s*\{{([^{{}}]*)\}}', text):
+            for key in re.finditer(r'"([^"]+)"\s*:', section.group(1)):
+                out.append((text.count("\n", 0, section.start(1) + key.start()) + 1, key.group(1)))
+    return sorted(out)
+
+
+def _declarations(manifest: str, lines: list[str]) -> list[tuple[int, str]]:
+    """(line, name) of every dependency `manifest` declares, in file order (#9297).
+
+    The TOML and JSON readers keep no positions, so a teach-back finds each parsed name where the
+    format writes it, only in the places those readers read.
+    """
+    if manifest == "requirements.txt":
+        return [(n, p[0]) for n, line in enumerate(lines, 1) if (p := _parse_pep508(line))]
+    if manifest == "pyproject.toml":
+        return _pyproject_declarations(lines)
+    return _package_json_declarations(lines)
+
+
 def find(folder: Path) -> dict:
     """The packages the manifests of `folder`'s project declare (its nearest folder with one).
     `read` names the manifests read; `unreadable` those that exist but could not be read;
@@ -370,8 +429,18 @@ def find(folder: Path) -> dict:
         raw_entries.extend(entries)
 
     packages = _dedupe_and_sort(raw_entries)
+    declared = {name: _declarations(name, _read_lines(manifest_dir / name) or []) for name in read}
     for pkg in packages:
         pkg["summary"] = _resolve_summary(manifest_dir, pkg["registry"], pkg["name"])
+        # The first line in each manifest that declares it (pyproject.toml and requirements.txt can both).
+        want = _norm_key(pkg["registry"], pkg["name"])
+        mine = [m for m in read if (m == "package.json") == (pkg["registry"] == "npm")]
+        pkg["declared"] = [
+            {"file": m, "line": line}
+            for m in mine
+            for line in [next((n for n, name in declared[m] if _norm_key(pkg["registry"], name) == want), None)]
+            if line
+        ]
 
     result = {
         "project": project_name or manifest_dir.name,

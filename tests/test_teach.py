@@ -595,9 +595,12 @@ class ComponentLessonTeacherTest(unittest.TestCase):
 
     def test_offline_practice_names_the_walk_and_never_judges_it(self):
         back = check_teach_back(self.packet, "component:python:shop", "main calls load, which never reads SHOP_DIR")
-        self.assertEqual(back["verdict"], "not_checked")
-        self.assertIn("main() calls load()", back["you_named"])
-        self.assertIn("its code touches the environment setting SHOP_DIR", back["you_named"])
+        self.assertEqual((back["verdict"], back["right"], back["wrong"]), ("not_checked", [], []))
+        named = {x["text"]: x["where"] for x in back["named"]}
+        # Each named fact points at the lines it was parsed from (#9297's result shape).
+        self.assertEqual(named["main() calls load()"], "lines 7-8 of shop/cli.py")
+        self.assertEqual(named["its code touches the environment setting SHOP_DIR"], "lines 7-8 of shop/cli.py")
+        self.assertIn("load() calls save()", [x["text"] for x in back["missed"]])
         self.assertEqual(back["what_the_code_does"], self.packet["lessons"][0]["vibe_summary"])
 
     def test_a_live_model_may_cite_only_the_lesson_boxes(self):

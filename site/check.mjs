@@ -1,7 +1,8 @@
 // Serve a built site the way site/vercel.json tells Vercel to, then load every page in Chromium (#9268).
 // Usage: node site/check.mjs BUILT_SITE PROJECT_FOLDER SHOTS_DIR
-// Fails on any CSP violation or page error; charts PROJECT_FOLDER offline on /try/ and psf/requests on
-// /try/repo.html; saves desktop and phone screenshots of each page into SHOTS_DIR.
+// Fails on any CSP violation, page error or sideways scroll (blog pages too, once a post exists);
+// charts PROJECT_FOLDER offline on /try/ and psf/requests on /try/repo.html; saves desktop and phone
+// screenshots of each page into SHOTS_DIR.
 import http from "node:http";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
@@ -47,8 +48,11 @@ async function open(url, viewport, name) {
 }
 
 try {
-  for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
-    for (const [path, name] of [["/", "landing"], ["/privacy/", "privacy"]]) {
+  for (const [w, h, tag] of [[1440, 900, "desktop"], [375, 812, "phone"]]) {
+    const blog = existsSync(join(site, "blog", "index.html"))  // built only once a post exists (site/blog.py)
+      ? [["/blog/", "blog"], [new URL(readFileSync(join(site, "blog", "feed.xml"), "utf8").match(/<link>([^<]+\/blog\/[^<]+)<\/link>/)[1]).pathname, "post"]]
+      : [];
+    for (const [path, name] of [["/", "landing"], ["/privacy/", "privacy"], ...blog]) {
       const { context, page } = await open(origin + path, { width: w, height: h }, name);
       await page.waitForLoadState("networkidle");
       const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);

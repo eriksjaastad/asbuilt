@@ -1,4 +1,4 @@
-// GA4 and Microsoft Clarity for meetyourcode.com's home and privacy pages only; /try/ never loads this.
+// GA4 and Microsoft Clarity for meetyourcode.com's home, blog and privacy pages only; /try/ never loads this.
 // Each tag loads only once its ID is set (SITE-STATS.md: Erik creates the properties and sends the IDs).
 const GA4_MEASUREMENT_ID = "";
 const CLARITY_PROJECT_ID = "";
