@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -12,6 +13,7 @@ SITE = Path(__file__).resolve().parent.parent / "site"
 PUBLIC = SITE / "public"
 sys.path.insert(0, str(SITE))
 import blog  # site/blog.py, imported the way site/build.py imports it
+import build  # site/build.py
 
 BUILT_BY_BROWSER = {"/try/", "/try/repo.html", "/fonts.css"}  # written by site/build.py, not kept in public/
 INSTALL = (
@@ -20,18 +22,34 @@ INSTALL = (
 )
 
 
+def broken_links(html: str, built: Path) -> list[str]:
+    """Local refs in `html` that are relative or that neither site/public, `built` (blog.build output)
+    nor the /try/ build provides."""
+    bad = []
+    for ref in re.findall(r'(?:src|href)="([^"#]+)"', html):
+        if ref.startswith(("http://", "https://", "mailto:")):
+            continue
+        path = ref.split("?", 1)[0]
+        file = path.lstrip("/") + ("index.html" if path.endswith("/") else "")
+        if not ref.startswith("/") or not (path in BUILT_BY_BROWSER or (PUBLIC / file).is_file() or (built / file).is_file()):
+            bad.append(ref)
+    return bad
+
+
 class SitePages(unittest.TestCase):
     def test_every_local_link_is_absolute_and_exists(self):
-        for page in (PUBLIC / "index.html", PUBLIC / "privacy" / "index.html"):
-            html = page.read_text(encoding="utf-8")
-            refs = re.findall(r'(?:src|href)="([^"#]+)"', html)
-            for ref in (r for r in refs if not r.startswith(("http://", "https://", "mailto:"))):
-                self.assertTrue(ref.startswith("/"), f"{page.name}: {ref} is relative")
-                path = ref.split("?", 1)[0]
-                if path in BUILT_BY_BROWSER:
-                    continue
-                target = PUBLIC / path.lstrip("/")
-                self.assertTrue((target / "index.html" if path.endswith("/") else target).is_file(), f"{ref} has no file")
+        with tempfile.TemporaryDirectory() as built:
+            blog.build(Path(built), blog.read_posts(SITE / "posts"))
+            for page in (PUBLIC / "index.html", PUBLIC / "privacy" / "index.html"):
+                self.assertEqual(broken_links(page.read_text(encoding="utf-8"), Path(built)), [], page)
+
+    def test_site_build_writes_the_sitemap_and_blog(self):
+        # The slow /try/ step is stubbed; it has its own tests.
+        with tempfile.TemporaryDirectory() as out, unittest.mock.patch.object(build.browser, "build"):
+            build.build(Path(out))
+            locs = [e.text for e in ET.parse(Path(out, "sitemap.xml")).getroot().findall(".//{*}loc")]
+            self.assertIn("https://meetyourcode.com/", locs)
+            self.assertEqual(Path(out, "blog", "index.html").is_file(), bool(blog.read_posts(SITE / "posts")))
 
     def test_the_landing_page_shows_the_tested_one_line_install(self):
         html = (PUBLIC / "index.html").read_text(encoding="utf-8")
@@ -129,9 +147,26 @@ class Blog(unittest.TestCase):
                           'href="/blog/feed.xml" />', html)
             self.assertEqual(re.findall(r"<script[^>]*>", html), ['<script src="/analytics.js" defer>'],
                              "blog pages load no other script")
-            for ref in re.findall(r'(?:src|href)="(/[^"#]*)"', html):
-                file = ref.lstrip("/") + ("index.html" if ref.endswith("/") else "")
-                self.assertTrue((self.out / file).is_file() or (PUBLIC / file).is_file() or ref in BUILT_BY_BROWSER, ref)
+            self.assertEqual(broken_links(html, self.out), [])
+
+    def test_the_first_posts_landing_link_passes_the_link_check_and_a_missing_one_fails(self):
+        landing = (PUBLIC / "index.html").read_text(encoding="utf-8").replace(
+            '<a href="/privacy/">', '<a href="/blog/">Blog</a> <a href="/blog/nope/">x</a> <a href="/privacy/">')
+        self.write("why-it-works")
+        blog.build(self.out, blog.read_posts(self.posts))
+        self.assertEqual(broken_links(landing, self.out), ["/blog/nope/"])
+
+    def test_a_rebuild_drops_renamed_and_withdrawn_posts(self):
+        self.write("first")
+        self.write("second")
+        blog.build(self.out, blog.read_posts(self.posts))
+        (self.posts / "second.html").rename(self.posts / "renamed.html")
+        blog.build(self.out, blog.read_posts(self.posts))
+        self.assertEqual(sorted(p.name for p in (self.out / "blog").iterdir()), ["feed.xml", "first", "index.html", "renamed"])
+        for file in self.posts.iterdir():
+            file.unlink()  # governance: allow-delete DS001: fixture post in this test's temporary directory
+        blog.build(self.out, blog.read_posts(self.posts))
+        self.assertFalse((self.out / "blog").exists())
 
     def test_a_malformed_post_fails_the_build_naming_the_file(self):
         cases = {

@@ -8,6 +8,7 @@ Markdown keeps the site free of a parser dependency. With no posts the blog is n
 
 import html
 import re
+import shutil
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from email.utils import format_datetime
@@ -64,10 +65,15 @@ def read_posts(posts_dir: Path) -> list[Post]:
 
 
 def build(out_dir: Path, posts: list[Post]) -> None:
-    """Write /blog/ and /blog/feed.xml when there are posts, and sitemap.xml always."""
+    """Write /blog/ and /blog/feed.xml when there are posts, and sitemap.xml always.
+
+    out/blog/ is wholly generated, so it is rebuilt from scratch: a renamed or withdrawn post must not
+    survive a rebuild into a reused output folder and be deployed again."""
+    blog = out_dir / "blog"
+    if blog.exists():
+        shutil.rmtree(blog)  # governance: allow-delete DS001: build output this function generates, not source
     if posts:
-        blog = out_dir / "blog"
-        blog.mkdir(parents=True, exist_ok=True)
+        blog.mkdir(parents=True)
         (blog / "index.html").write_text(index_page(posts), encoding="utf-8")
         (blog / "feed.xml").write_text(feed(posts), encoding="utf-8")
         for post in posts:
