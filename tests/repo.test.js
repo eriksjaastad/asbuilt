@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_FILE_BYTES } from "../src/meet_your_code/page/browser.js";
-import { MAX_FILES, fetchRepo, parseRepo } from "../src/meet_your_code/page/repo.js";
+import { FETCH_TIMEOUT_MS, MAX_FILES, fetchRepo, mountRepoApp, parseRepo } from "../src/meet_your_code/page/repo.js";
 
 test("parseRepo accepts owner/name and github.com links, and nothing else", () => {
   assert.equal(parseRepo("psf/requests"), "psf/requests");
@@ -87,4 +87,49 @@ test("fetchRepo explains a private or missing repository and a used-up rate limi
     fetchRepo("o/app", { fetchFn: fakeGitHub([], { status: 403, headers: { "X-RateLimit-Remaining": "41" } }) }),
     (err) => /refused this request \(HTTP 403\)/.test(err.message) && !/lookups/.test(err.message),
   );
+});
+
+test("fetchRepo gives every GitHub request a time limit and says when GitHub does not answer", async () => {
+  const signals = [];
+  const fetchFn = fakeGitHub([blob("app.py")], { files: { "app.py": "X = 1\n" } });
+  const timed = async (url, opts) => {
+    signals.push(opts?.signal);
+    return fetchFn(url);
+  };
+  await fetchRepo("o/app", { fetchFn: timed });
+  assert.equal(signals.length, 3);
+  assert.ok(signals.every((s) => s instanceof AbortSignal), "repo, tree and file requests each carry a timeout signal");
+  const silent = async () => {
+    throw new DOMException("timed out", "TimeoutError");
+  };
+  await assert.rejects(fetchRepo("o/app", { fetchFn: silent }), new RegExp(`did not answer within ${FETCH_TIMEOUT_MS / 1000} seconds`));
+});
+
+function fakePage(search) {
+  const el = () => ({ innerHTML: "", textContent: "", value: "", addEventListener() {} });
+  const els = { "repo-form": el(), "repo-input": el(), "runtime-status": el(), "repo-share": el(), "overview-root": el() };
+  return { doc: { getElementById: (id) => els[id] }, els, loc: { href: `https://example.test/try/repo.html${search}`, search } };
+}
+
+// #9228: the chart runs Python in the tab for seconds (30 or more with developer tools open). The
+// page said "Downloading" through all of it, so a finished download looked like a hung one.
+test("the repository page says it is charting, not downloading, once the files are in", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const { doc, els, loc } = fakePage("?repo=o/app");
+  const root = () => els["overview-root"].innerHTML;
+  const seen = [];
+  const fetchFn = fakeGitHub([blob("app.py"), blob("b.py")], { files: { "app.py": "X = 1\n", "b.py": "Y = 2\n" } });
+  const watched = async (url, opts) => {
+    seen.push(root());
+    return fetchFn(url, opts);
+  };
+  let charting = false;
+  const client = { warmup: async () => ({ ready: true }), chart: () => ((charting = true), new Promise(() => {})) };
+  mountRepoApp(doc, client, watched, loc, null);
+  while (!charting) await new Promise((r) => setImmediate(r));
+  assert.ok(seen.some((html) => /Downloading o\/app from GitHub into this tab: 0 of 2 files/.test(html)), seen.join("\n"));
+  assert.match(root(), /Downloaded 2 files\. Charting them in this tab… 0 s/);
+  assert.doesNotMatch(root(), /Downloading/);
+  t.mock.timers.tick(3000);
+  assert.match(root(), /Charting them in this tab… 3 s/, "the wait keeps counting, so it never looks stuck");
 });

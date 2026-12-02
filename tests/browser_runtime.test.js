@@ -212,11 +212,41 @@ test("browser page with the real runtime charts exactly what the command line ch
       const host = new URL(r.url()).hostname;
       if (host !== "127.0.0.1") hosts.add(host);
     });
+    // Everything the page says while it works, in order (#9228: it said "Downloading" while charting).
+    await gh.addInitScript(() => {
+      window.__said = [];
+      new MutationObserver(() => {
+        const text = document.getElementById("overview-root")?.textContent.trim() || "";
+        if (text !== window.__said.at(-1)) window.__said.push(text);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
     const repoPage = await gh.newPage();
     await repoPage.goto(`${origin}/repo.html?repo=someone/demo`);
     await repoPage.locator('[data-action="select-question"]').first().waitFor({ timeout: 120_000 });
     assert.deepEqual([...hosts].sort(), ["api.github.com", "raw.githubusercontent.com"]);
+    const said = await repoPage.evaluate(() => window.__said);
+    const charting = said.findIndex((s) => /^Downloaded \d+ files\. Charting them in this tab…/.test(s));
+    assert.ok(charting > 0, said.join("\n"));
+    assert.ok(said.slice(0, charting).some((s) => / \d+ of \d+ files…$/.test(s)), said.join("\n"));
+    assert.ok(!said.slice(charting).some((s) => /Downloading/.test(s)), "once the files are in, it never says Downloading again");
     assert.match(await repoPage.textContent("#repo-share"), /repo\.html\?repo=someone\/demo/);
+    // On a phone the Chart it button and the share link stay inside the form's box (they were cut off).
+    await repoPage.setViewportSize({ width: 375, height: 800 });
+    const bar = await repoPage.locator(".br-picker-bar").boundingBox();
+    for (const sel of [".br-pick-btn", "#repo-share a"]) {
+      const box = await repoPage.locator(sel).boundingBox();
+      assert.ok(box.x + box.width <= bar.x + bar.width, `${sel} ends at ${box.x + box.width}, past the box at ${bar.x + bar.width}`);
+    }
+    await repoPage.setViewportSize({ width: 1280, height: 800 });
+    // The questions, a component's lesson and the code with its notes all work from a repository too.
+    await repoPage.locator('[data-action="select-tab"]').first().click();
+    await repoPage.locator('[data-action="open-component"]').first().click();
+    await repoPage.locator('[data-action="open-file"][data-file="demo/app.py"]').click();
+    await repoPage.locator("details.ov-source summary", { hasText: "Source code with" }).first().click();
+    assert.match(await repoPage.locator(".ov-annotated").first().textContent(), /10\s*try:.*Common pattern: try \/ except/s);
+    await repoPage.goto(`${origin}/repo.html?repo=someone/demo`);
+    await repoPage.locator('[data-action="select-question"]').first().click({ timeout: 120_000 });
+    await repoPage.locator("[name=teach_back]").first().waitFor({ state: "visible" });
     const fromRepo = await repoPage.evaluate(async () => {
       const r = await import("./repo.js");
       const b = await import("./browser.js");

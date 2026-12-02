@@ -14,6 +14,8 @@ export const RAW = "https://raw.githubusercontent.com";
 // from raw.githubusercontent.com, which is not counted, but a cap keeps a huge repo from stalling the tab.
 export const MAX_FILES = 400;
 const PARALLEL = 8;
+// A request GitHub never answers would otherwise leave the page waiting forever.
+export const FETCH_TIMEOUT_MS = 30_000;
 const NAME = /^[A-Za-z0-9_.-]+$/;
 
 /** `owner/name` from "owner/name" or a github.com URL, or null when it is not a repository name. */
@@ -28,8 +30,16 @@ export function parseRepo(text) {
 
 class RepoError extends Error {}
 
+const timeout = () => globalThis.AbortSignal?.timeout?.(FETCH_TIMEOUT_MS);
+
 async function getJson(fetchFn, url) {
-  const res = await fetchFn(url, { headers: { Accept: "application/vnd.github+json" } });
+  let res;
+  try {
+    res = await fetchFn(url, { headers: { Accept: "application/vnd.github+json" }, signal: timeout() });
+  } catch (err) {
+    if (err?.name === "TimeoutError") throw new RepoError(`GitHub did not answer within ${FETCH_TIMEOUT_MS / 1000} seconds. Try again in a moment.`);
+    throw err;
+  }
   if (res.status === 404) throw new RepoError("Meet Your Code can only read public repositories, and GitHub says this one is private or does not exist.");
   // Only a spent quota is "used up": GitHub also answers 403 for other refusals.
   if ((res.status === 403 || res.status === 429) && res.headers.get("X-RateLimit-Remaining") === "0") {
@@ -48,8 +58,9 @@ const rawUrl = (raw, repo, ref, path) => `${raw}/${repo}/${segments(ref)}/${segm
 /**
  * Fetch a public repository's charted files into the shape `collectProjectFiles` returns, applying
  * the same folder, file-type and size rules. Throws an Error with a plain message on failure.
+ * `onProgress(done, total)` is called after each file, so the page can show the download moving.
  */
-export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW } = {}) {
+export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW, onProgress = () => {} } = {}) {
   const meta = await getJson(fetchFn, `${api}/repos/${repo}`);
   const ref = String(meta.default_branch || "");
   if (!ref) throw new RepoError("GitHub did not say which branch this repository uses.");
@@ -79,11 +90,13 @@ export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW } 
 
   const files = [];
   let next = 0;
+  let done = 0;
+  onProgress(0, wanted.length);
   const worker = async () => {
     while (next < wanted.length) {
       const path = wanted[next++];
       try {
-        const res = await fetchFn(rawUrl(raw, repo, ref, path));
+        const res = await fetchFn(rawUrl(raw, repo, ref, path), { signal: timeout() });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (bytes.byteLength > MAX_FILE_BYTES) unreadFiles.push(tooBig(path));
@@ -91,6 +104,7 @@ export async function fetchRepo(repo, { fetchFn = fetch, api = API, raw = RAW } 
       } catch (err) {
         unreadFiles.push(`${path}: could not download from GitHub (${String(err?.message || err)})`);
       }
+      onProgress(++done, wanted.length);
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
@@ -126,14 +140,30 @@ export function mountRepoApp(doc = document, client = null, fetchFn = fetch, loc
     const runId = ++activeRun;
     input.value = repo;
     if (shareEl) shareEl.innerHTML = "";
-    root.innerHTML = `<p class="ov-empty" role="status">Downloading ${esc(repo)} from GitHub into this tab. A big repository can take a minute.</p>`;
+    const say = (text) => {
+      if (runId === activeRun) root.innerHTML = `<p class="ov-empty" role="status">${esc(text)}</p>`;
+    };
+    say(`Downloading ${repo} from GitHub into this tab…`);
+    let ticker = null;
     try {
-      const collected = await fetchRepo(repo, { fetchFn });
+      const collected = await fetchRepo(repo, {
+        fetchFn,
+        onProgress: (done, total) => say(`Downloading ${repo} from GitHub into this tab: ${done} of ${total} files…`),
+      });
       if (runId !== activeRun) return;
       if (!collected.files.length) {
         root.innerHTML = `<div class="ov-error" role="alert">${esc(repo)} has no Python, JavaScript or TypeScript files Meet Your Code could read.</div>`;
         return;
       }
+      // Reading the files runs Python in this tab and takes seconds (much longer with the browser's
+      // developer tools open), so the page says what it is doing and that it is still going.
+      const started = Date.now();
+      const charting = () => {
+        const secs = Math.round((Date.now() - started) / 1000);
+        say(`Downloaded ${collected.files.length} files. Charting them in this tab… ${secs} s (a few seconds for most repositories, longer for big ones or with developer tools open)`);
+      };
+      charting();
+      ticker = setInterval(charting, 1000);
       const { overview, teach } = await client.chart(collected);
       if (runId !== activeRun) return;
       createApp(root, overview, teach, (body) => client.askTeacher(body));
@@ -146,6 +176,8 @@ export function mountRepoApp(doc = document, client = null, fetchFn = fetch, loc
       if (runId !== activeRun) return;
       const why = err instanceof RepoError ? err.message : `Could not chart ${repo}: ${String(err?.message || err)}`;
       root.innerHTML = `<div class="ov-error" role="alert">${esc(why)}</div>`;
+    } finally {
+      clearInterval(ticker);
     }
   };
 
