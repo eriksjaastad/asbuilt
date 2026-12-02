@@ -22,7 +22,7 @@ import tree_sitter
 import tree_sitter_javascript
 import tree_sitter_typescript
 
-from meet_your_code import output
+from meet_your_code import annotate, output
 from meet_your_code.built import PASSES, _SKIP_DIRS, _line, _source
 from meet_your_code.compare import check
 from meet_your_code.marks import _ORDER as _MARK_ORDER
@@ -1251,7 +1251,7 @@ def _marks(node, module_scope, dynamic, details=None, security_out=None, plain_o
             add_sec(
                 ("env", key),
                 {
-                    "fact": {"kind": "env", "how": "read", "name": key},
+                    "fact": {"kind": "env", "how": "read", "name": key, "line": cur.start_point[0] + 1},
                     "plain": f"This reads {key} from the environment.",
                     "expert": f"{expr_text} reads {key} from the environment.",
                 },
@@ -1262,6 +1262,7 @@ def _marks(node, module_scope, dynamic, details=None, security_out=None, plain_o
         info = _call_security_info(cur, scope, dynamic)
         if info is not None:
             dedup_key, sec_entry, plain_line = info
+            sec_entry["fact"]["line"] = cur.start_point[0] + 1  # the first such call: later ones are deduplicated
             add_sec(dedup_key, sec_entry)
             add_plain(plain_line)
 
@@ -1522,6 +1523,9 @@ def _file(name, source):
             info["security"] = sec_list
         if plain_list:
             info["plain"] = plain_list
+        notes = annotate.javascript(outer)
+        if notes:
+            info["notes"] = notes
         children.append(
             {
                 "id": cid,

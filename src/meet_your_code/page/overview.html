@@ -1232,6 +1232,56 @@
       overflow-x: auto;
     }
 
+    /* Code with notes beside it (annotated.js): one row per noted line; on a phone the notes sit just above it. */
+    .ov-annotated {
+      margin: 8px 0 0;
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .ov-ann-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+      background: var(--paper-card);
+    }
+    .ov-ann-row + .ov-ann-row { border-top: 1px dashed var(--rule-strong); }
+    details.ov-source pre.ov-ann-code {
+      margin: 0;
+      padding: 6px 10px 6px 0;
+      border: 0;
+      border-radius: 0;
+    }
+    .ov-ann-line {
+      display: grid;
+      grid-template-columns: 3.4em minmax(0, 1fr);
+    }
+    .ov-ann-n {
+      color: var(--chalk-dim);
+      text-align: right;
+      padding-right: 0.9em;
+      user-select: none;
+    }
+    .ov-ann-notes { padding: 6px 10px; }
+    .ov-ann-notes:empty { display: none; }
+    .ov-ann-note {
+      margin: 0 0 8px;
+      padding: 6px 9px;
+      border-left: 4px solid var(--accent-teal);
+      background: var(--accent-teal-bg);
+      font-size: 13.5px;
+      line-height: 1.42;
+      overflow-wrap: anywhere;
+    }
+    .ov-ann-tricky { border-left-color: var(--accent-rust); background: var(--accent-rust-bg); }
+    .ov-ann-outside { border-left-color: var(--accent-amber); background: var(--accent-amber-bg); }
+    .ov-ann-at { color: var(--ink-soft); font-size: 12px; }
+    .ov-ann-later { margin-top: 8px; }
+    .ov-ann-later > p { margin: 0 0 6px; font-size: 13.5px; color: var(--ink-soft); }
+    @media (max-width: 720px) {
+      .ov-ann-row { grid-template-columns: minmax(0, 1fr); }
+      .ov-ann-notes { order: -1; padding-bottom: 0; }
+    }
+
     .ov-rest {
       margin: 6px 0 0;
       font-size: 13.5px;

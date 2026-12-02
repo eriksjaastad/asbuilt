@@ -1,6 +1,7 @@
 // Project overview and visual teaching page for Meet Your Code: draws each language's components,
 // answers the five predictable technical questions on a chalkboard with dual-coded visual
 // diagrams (D-002, D-028), and supports interactive explanations and Feynman teach-back.
+import { renderAnnotatedSource, sourceSummary } from "./annotated.js";
 
 export const NO_PATH_LABEL = "No path from an entry point found by Meet Your Code";
 export const NO_PATH_HINT = "Meet Your Code found nothing that runs this; worth asking your agent";
@@ -83,6 +84,10 @@ export function titled(fact) {
     if (fact.way === "connect") return "Opens a network connection";
     return "Makes a network request";
   }
+  // javascript.py's kinds for the same facts
+  if (fact?.kind === "net") return "Makes a network request";
+  if (fact?.kind === "proc") return "Runs a program outside this one";
+  if (fact?.kind === "file" && fact.how === "write") return "Writes or changes files";
   return "Something to know";
 }
 
@@ -299,8 +304,8 @@ export function renderFunctionCard(box, allBoxes = {}, extraMeta = "", mode = "p
   const sourceHtml =
     typeof box.text === "string" && box.text.length > 0
       ? `<details class="ov-source">
-        <summary>Source code</summary>
-        <pre>${esc(box.text)}</pre>
+        <summary>${esc(sourceSummary(box, mode))}</summary>
+        ${renderAnnotatedSource(box, mode)}
         ${restHtml}
       </details>`
       : "";

@@ -143,6 +143,10 @@ test("browser page with the real runtime charts exactly what the command line ch
     const ids = charted.overview.files.map((f) => f.id);
     assert.ok(ids.includes("demo/vendor/helpers.py"), "a Python vendor/ folder is charted, as on the command line");
     assert.ok(ids.includes("web/main.js") && ids.includes("web/view.tsx"));
+    // The notes beside the code (#8806) come from the same parse in the tab: none is lost on the way.
+    const noted = (id) => charted.overview.boxes[id].notes.map((n) => `${n.line} ${n.name}`);
+    assert.deepEqual(noted("demo/app.py:run:7"), ["10 try / except"]);
+    assert.deepEqual(noted("web/main.js:load:4"), ["5 await", "6 await"]);
     const history = charted.teach.why.vibe_summary;
     assert.match(history, /could not read this project's git history/);
     assert.doesNotMatch(history, /No DECISIONS\.md file or git commit history was found/);

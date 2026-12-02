@@ -14,7 +14,7 @@ FILES = (  # exactly what the page loads, as paths under the page folder
     "index.html main.js pipeline.js marks.js code.js render.js latest.js prepare.js layout.js lanes.js shapes.js draw.js "
     "arrows.js vendor/elk.js vendor/rough.js"
 ).split()
-OVERVIEW_FILES = ("overview.html", "overview.js", "fonts.css")
+OVERVIEW_FILES = ("overview.html", "overview.js", "annotated.js", "fonts.css")
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
 MAX_POST_BYTES = 64_000
 
