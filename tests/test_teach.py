@@ -675,6 +675,27 @@ class PairLessonTest(unittest.TestCase):
         self.assertEqual(teach._takes({"text": "@dataclass\nclass Row:\n    a: int\n"}), {}, "an __init__ not written in the class")
         self.assertEqual(teach._takes({"text": "class Row:\n    def __init__(self):\n        pass\n"}), {"takes": [], "gives": None})
 
+    def test_a_javascript_pair_reads_what_passes_from_the_called_definition(self):
+        files = {
+            "lib.ts": "export function save(payload: string,\n  n = 2): boolean {\n  return true;\n}\n",
+            "a.ts": 'import { save } from "./lib";\nexport function runA() {\n  return save("alpha");\n}\nrunA();\n',
+            "b.ts": 'import { save } from "./lib";\nexport function runB() {\n  return save("beta");\n}\nrunB();\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            write_files(Path(tmp), files)
+            packet = build(Path(tmp))
+        pair = teach.pair_lesson(packet, teach.pair_id("javascript", "runA", "javascript", "runB"))
+        self.assertEqual(pair["meet"], "lib.ts")
+        self.assertIn("save() is written to take payload: string and n = 2 and give back boolean.", pair["vibe_summary"])
+        self.assertIn("takes (payload: string, n = 2) -> boolean", pair["pro_summary"])
+        self.assertIn("save() is written to take payload: string and n = 2 and give back boolean", [f["text"] for f in pair["facts"]])
+        self.assertNotIn("alpha", pair["vibe_summary"] + pair["pro_summary"])
+        js = lambda text, file="x.ts", **kw: teach._js_takes({"file": file, "text": text, **kw})  # noqa: E731
+        self.assertEqual(js("export class Store {\n  constructor(path: string) {}\n}"), {"takes": ["path: string"], "gives": None})
+        self.assertEqual(js("const g = x => x", "x.js"), {"takes": ["x"], "gives": None})
+        self.assertEqual(js("export class Bare {}"), {}, "a constructor not written in the class")
+        self.assertEqual(js("export function cut(a", rest="the rest is in the file"), {}, "text cut short claims nothing")
+
     def test_no_shared_code_says_plainly_that_no_path_was_found(self):
         none = teach.pair_lesson(self.packet, teach.pair_id("python", "worker", "python", "alone"))
         self.assertEqual((none["meet"], none["sides"], none["facts"]), ("", [], []))
@@ -723,7 +744,8 @@ class PairLessonTest(unittest.TestCase):
         py, js = payload["components"]["components"][0]["name"], payload["js_components"]["components"][0]["name"]
         mixed = teach.pair_lesson(packet, teach.pair_id("python", py, "javascript", js))
         self.assertEqual((mixed["meet"], mixed["sides"]), ("", []))
-        self.assertIn("code in one language can't call a function in the other directly", mixed["vibe_summary"])
+        self.assertIn("Meet Your Code does not follow calls from one language into the other", mixed["vibe_summary"])
+        self.assertNotIn("can't call", mixed["vibe_summary"] + mixed["check_question"])
         self.assertEqual(len({explain(packet, mixed["id"], style=s)["lesson"] for s in ANGLES}), 5)
 
 

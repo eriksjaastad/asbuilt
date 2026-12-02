@@ -24,11 +24,12 @@ packet for the interactive AI Teacher.
 import argparse
 import ast
 import json
+import re
 import sys
 import textwrap
 from pathlib import Path
 
-from meet_your_code import output, overview, why
+from meet_your_code import javascript, output, overview, why
 from meet_your_code.state import PlanError
 
 QUESTION_IDS = (
@@ -1136,6 +1137,37 @@ def _takes(box: dict) -> dict:
     return {"takes": takes, "gives": gives}
 
 
+_JS_DEFS = {"function_declaration", "generator_function_declaration", "function_expression", "function",
+            "generator_function", "arrow_function", "class_declaration", "class"}
+
+
+def _js_takes(box: dict) -> dict:
+    """What a JavaScript/TypeScript box is written to take: its parameters as written (with any types
+    and defaults) and declared return type, or for a class, its own constructor's. {} when the text was
+    cut short or holds no function or class definition."""
+    suffix = Path(box.get("file") or "").suffix
+    if box.get("rest") or suffix not in javascript.PARSERS:
+        return {}
+    todo = [javascript._tree(suffix, (box.get("text") or "").encode())]
+    node = None
+    while todo and node is None:  # breadth first: the box's own definition comes before anything inside it
+        cur = todo.pop(0)
+        node = cur if cur.type in _JS_DEFS else None
+        todo += cur.named_children
+    if node is not None and node.type in ("class_declaration", "class"):
+        body = node.child_by_field_name("body")
+        node = next((m for m in (body.named_children if body else []) if m.type == "method_definition"
+                     and (m.child_by_field_name("name") or node).text == b"constructor"), None)
+    if node is None or node.has_error:
+        return {}
+    params = node.child_by_field_name("parameters")
+    one = node.child_by_field_name("parameter")  # x => ...
+    found = [p for p in params.named_children if p.type != "comment"] if params else [one] if one else []
+    takes = [re.sub(r"\s*\n\s*", " ", p.text.decode()) for p in found]  # a wrapped parameter on one line
+    ret = node.child_by_field_name("return_type")
+    return {"takes": takes, "gives": ret.text.decode().lstrip(":").strip() if ret is not None else None}
+
+
 def _crossing(boxes: dict, path: list[str], language: str) -> dict | None:
     """The call on `path` that crosses into the shared file (its last step), and, for Python, what the
     called function or class is written to take."""
@@ -1147,9 +1179,9 @@ def _crossing(boxes: dict, path: list[str], language: str) -> dict | None:
         "file": caller.get("file", ""), "lines": list(caller.get("lines") or []),
         "callee_file": callee.get("file", ""), "callee_lines": list(callee.get("lines") or []),
         "builds": not callee["name"].endswith(")"),
+        "init": "__init__" if language == "python" else "constructor",
     }
-    if language == "python":
-        cross.update(_takes(callee))
+    cross.update(_takes(callee) if language == "python" else _js_takes(callee))
     return cross
 
 
@@ -1198,12 +1230,12 @@ def _handover(part: str, link: dict) -> str:
 
 def _takes_sentence(cross: dict) -> str:
     """What passes in: what the called function or class is written to take and give back, or "" when
-    that was not parsed (JavaScript, cut-short text, an __init__ that is not written in the class)."""
+    that was not parsed (cut-short text, an __init__ or constructor that is not written in the class)."""
     if not cross or "takes" not in cross:
         return ""
     takes = _and(cross["takes"]) if cross["takes"] else "nothing"
     if cross["builds"]:
-        return f"Building {cross['callee']} runs its __init__, written to take {takes}."
+        return f"Building {cross['callee']} runs its {cross['init']}, written to take {takes}."
     gives = f" and give back {cross['gives']}" if cross.get("gives") else ""
     return f"{cross['callee']} is written to take {takes}{gives}."
 
@@ -1227,12 +1259,12 @@ def pair_lesson(packet: dict, lid: str) -> dict:
     unread = " Some of the project could not be read, so there may be a path it did not see." if packet.get("problems") else ""
     if other != language:
         vibe = (
-            f"{a} is {language.capitalize()} and {b} is {other.capitalize()}: code in one language can't call a function "
-            "in the other directly, so Meet Your Code found no parsed path between them. They may still talk over the "
-            "network, or share data through files or a database, which parsing does not follow."
+            f"{a} is {language.capitalize()} and {b} is {other.capitalize()}: Meet Your Code does not follow calls from "
+            "one language into the other, so it found no parsed path between them. They may still work together through "
+            "a bridge that runs one language from the other, over the network, or through files or a database."
         )
-        pro = f"{language} component {a} and {other} component {b}: different languages, no call between them in the parse."
-        check = f"In your own words: how could {a} and {b} share data when neither can call the other?"
+        pro = f"{language} component {a} and {other} component {b}: different languages; calls between languages are not followed."
+        check = f"In your own words: what does it mean that Meet Your Code found no path between {a} and {b}?"
     elif not meet:
         vibe = (
             f"Meet Your Code found no parsed path between {a} and {b}: no function or class is reached by both, "
@@ -1245,7 +1277,7 @@ def pair_lesson(packet: dict, lid: str) -> dict:
         others = [s for s in common if s != meet]
         crosses = [link["cross"] for _, link in sides if link.get("cross")]
         takes = list(dict.fromkeys(t for c in crosses if (t := _takes_sentence(c))))
-        unknown = sum(not _takes_sentence(c) for c in crosses)  # JavaScript, cut-short text, an inherited __init__
+        unknown = sum(not _takes_sentence(c) for c in crosses)  # cut-short text, an inherited __init__ or constructor
         unread_calls = (
             "What that call hands over is not read here." if len(crosses) == 1
             else "What one of those calls hands over is not read here." if unknown == 1
