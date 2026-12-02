@@ -1048,6 +1048,7 @@ function renderTeacher(q, talk = {}, mode = "vibe", answer = "") {
 
 // The packet's language name for each component set the page switches between.
 const LANGUAGES = { py: "python", js: "javascript" };
+const LANGUAGE_LABELS = { python: "Python", javascript: "JavaScript / TypeScript" };
 
 /** The id of the lesson (#9295) for the component or shared helper file `state` has open, or null. */
 export function lessonId(state) {
@@ -1064,10 +1065,14 @@ function findLesson(teach, state) {
   return id ? list(teach?.lessons).find((item) => item?.id === id) : undefined;
 }
 
-/** The id teach.pair_lesson takes for how components `a` and `b` of `language` work together (#9296). */
-export function pairId(language, a, b) {
-  return `pair:${language}:${a}|${b}`;
+/** The id teach.pair_lesson takes for how component `a` of `language` and `other` work together (#9296);
+ * `other` is "<language>:<name>", as the picker's option values hold it, since the two may differ in language. */
+export function pairId(language, a, other) {
+  return `pair:${language}:${a}|${other}`;
 }
+
+// The other component's name in a picker value "<language>:<name>".
+const pairName = (other) => String(other).replace(/^[a-z]+:/, "");
 
 const WALK_NOTE = `<p class="ov-card-meta">Each step is a call written in the step before it; a call inside an if, or in a callback such as a click handler, may not run every time.</p>`;
 
@@ -1091,13 +1096,13 @@ function renderPairPicker(lesson, others) {
   return `<div class="ov-pair-pick">
       <h3 class="ov-section-head">How it works with another part</h3>
       <label for="ov-pair-with">Pick another part of your program</label>
-      <select id="ov-pair-with" name="pair_with">${others.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}</select>
+      <select id="ov-pair-with" name="pair_with">${others.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}</select>
       <button type="button" data-action="pair">Show the path between them</button>
     </div>`;
 }
 
 /** One component's lesson (#9295): what it is for, one real action walked call by call, and the two teacher boxes;
- * `others` are the components of the same language it can be paired with (#9296). */
+ * `others` are the components it can be paired with, as {value: "<language>:<name>", label} (#9296). */
 export function renderComponentLesson(lesson, talk = {}, mode = "vibe", others = []) {
   if (!lesson || typeof lesson.id !== "string") return "";
   const answer = mode === "pro" ? lesson.pro_summary || lesson.vibe_summary : lesson.vibe_summary;
@@ -1182,13 +1187,21 @@ function renderMain(data, state, teach, talk) {
   const comp = state.component && list(info.components).find((c) => c.name === state.component);
   if (comp && state.pair) {
     const talked = talk?.[lessonId(state)] || {};
-    return `${back(`${esc(comp.name)} / <strong>with ${esc(state.pair)}</strong>`)}${renderPairLesson(talked.pair, talked, state.mode)}`;
+    const pair = talked.pair;
+    // The boxes each claim is tied to, as cards: the walks' steps, where they meet, the functions called there.
+    const ids = [...new Set(list(pair?.box_ids))].filter((id) => boxes[id]);
+    const cards = ids.length
+      ? `<h3 class="ov-section-head">Where this is in your code</h3>
+         <div class="ov-fn-list">${ids.map((id) => renderFunctionCard(boxes[id], boxes, "", state.mode)).join("")}</div>`
+      : "";
+    return `${back(`${esc(comp.name)} / <strong>with ${esc(pairName(state.pair))}</strong>`)}${renderPairLesson(pair, talked, state.mode)}${pair?.id ? cards : ""}`;
   }
-  // Only components with a lesson in the packet can be paired: the pair is built from the packet.
+  // Only components with a lesson in the packet can be paired: the pair is built from the packet. One of
+  // another language can be picked too; its lesson says plainly that no parsed path joins them.
   const language = LANGUAGES[state.section];
   const others = list(teach?.lessons)
-    .filter((x) => x?.kind === "component" && x.language === language && x.name !== state.component)
-    .map((x) => x.name);
+    .filter((x) => x?.kind === "component" && typeof x.name === "string" && !(x.language === language && x.name === state.component))
+    .map((x) => ({ value: `${x.language}:${x.name}`, label: x.language === language ? x.name : `${x.name} (${LANGUAGE_LABELS[x.language] || x.language})` }));
   const lesson = renderComponentLesson(findLesson(teach, state), talk?.[lessonId(state)], state.mode, others);
   if (comp) return renderComponent(comp, boxes, state, lesson);
   const shared = state.shared && list(info.shared).find((s) => (s.file || s.name) === state.shared);

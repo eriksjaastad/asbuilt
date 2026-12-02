@@ -522,10 +522,10 @@ class TeacherEndpointTest(unittest.TestCase):
             res = conn.getresponse()
             return res.status, json.loads(res.read())
 
-        status, said = post("pair:python:shop|worker")
+        status, said = post("pair:python:shop|python:worker")
         self.assertEqual((status, said["meet"]), (200, "store.py"))
         self.assertEqual([s["part"] for s in said["sides"]], ["shop", "worker"])
-        status, said = post("pair:python:shop|nobody")
+        status, said = post("pair:python:shop|python:nobody")
         self.assertEqual(status, 400)
         self.assertIn("unknown pair", said["error"])
 

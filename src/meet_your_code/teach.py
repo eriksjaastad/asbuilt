@@ -1092,86 +1092,64 @@ def lesson_text(lesson: dict, style: str) -> str:
 # shared code. For each shared file a component reaches, the packet holds one link: the walk from its
 # entry functions to the first function of that file it calls, and that crossing call. A pair's lesson
 # is built from two links when asked (pair_lesson), since every pair of a large project is too many to send.
-ARGS_CAP = 80  # characters of a call's written arguments shown; past it, an ellipsis
+#
+# What passes is read from the called box's own definition (its parameters), never from the call's
+# argument text: the parse resolves which box a call reaches, but not which call site in the caller
+# made that arrow (an import alias beside a same-named method looks the same by name), so argument
+# text could be pinned to the wrong call (#9296 review).
 
 
-def _function(box: dict) -> tuple[ast.AST, str] | None:
-    """A Python box's whole function node and its dedented source; None for a class or cut-short text."""
-    src = textwrap.dedent(box.get("text") or "")
+def _definition(box: dict) -> ast.AST | None:
+    """A Python box's whole def or class node; None when its text is cut short or is not one definition."""
     try:
-        body = ast.parse(src).body
+        body = ast.parse(textwrap.dedent(box.get("text") or "")).body
     except (SyntaxError, ValueError):
-        body = []  # text cut at CHAR_CAP: what it calls or takes is unknown, so nothing is claimed
-    fn = body[0] if len(body) == 1 else None
-    return (fn, src) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and box.get("lines") else None
-
-
-def _call_site(box: dict, callee: str) -> dict:
-    """Where Python function `box` calls `callee` (a bare name) and what it writes in the brackets: the
-    line, the argument text and the name it keeps the result in. Only when exactly one call in the whole
-    function uses that name, and not inside an inner def or lambda: a name alone can't tell two apart."""
-    found = _function(box)
-    if found is None:
-        return {}
-    fn, src = found
-    sites, kept = [], {}
-    todo = [(node, False) for node in fn.body]
-    while todo:
-        node, nested = todo.pop()
-        nested = nested or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef))
-        if isinstance(node, ast.Call):
-            func = node.func
-            if (func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")) == callee:
-                sites.append((node, nested))
-        target = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else getattr(node, "target", None)
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(target, ast.Name) and node.value is not None:
-            value = node.value.value if isinstance(node.value, ast.Await) else node.value
-            kept[id(value)] = target.id
-        todo.extend((child, nested) for child in ast.iter_child_nodes(node))
-    if len(sites) != 1 or sites[0][1]:
-        return {}
-    call = sites[0][0]
-    parts = [ast.get_source_segment(src, a) or ast.unparse(a) for a in (*call.args, *call.keywords)]
-    args = " ".join(", ".join(parts).split())  # one line, however the call was wrapped
-    return {
-        "line": box["lines"][0] + call.lineno - 1,
-        "args": args if len(args) <= ARGS_CAP else args[: ARGS_CAP - 1].rstrip() + "…",
-        "keeps": kept.get(id(call)),
-    }
+        body = []  # text cut at CHAR_CAP: what it takes is unknown, so nothing is claimed
+    node = body[0] if len(body) == 1 else None
+    return node if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else None
 
 
 def _takes(box: dict) -> dict:
-    """The parameters Python function `box` is written to take, with their declared types, and its
-    declared return type: what its definition says it expects, not proof of what a caller passes."""
-    found = _function(box)
-    if found is None:
+    """What Python box `box` is written to take: a function's parameters (with declared types) and
+    declared return type, or for a class, the parameters of the __init__ written in it, without self.
+    Its definition says what it expects, not what a caller passes; {} when that is not in the box."""
+    node = _definition(box)
+    if isinstance(node, ast.ClassDef):  # building a class runs its __init__; an inherited one is not in the box
+        node = next((n for n in node.body if isinstance(n, ast.FunctionDef) and n.name == "__init__"), None)
+        skip = 1
+    else:
+        skip = 0
+    if node is None:
         return {}
-    fn, _src = found
-    a = fn.args
+    a = node.args
 
     def named(arg, star="", optional=False):
         said = f"{star}{arg.arg}: {ast.unparse(arg.annotation)}" if arg.annotation else f"{star}{arg.arg}"
         return f"{said} (optional)" if optional else said  # it has a default, so a call may leave it out
 
     plain = [*a.posonlyargs, *a.args]
-    takes = [named(x, optional=i >= len(plain) - len(a.defaults)) for i, x in enumerate(plain)]
+    takes = [named(x, optional=i >= len(plain) - len(a.defaults)) for i, x in enumerate(plain)][skip:]
     takes += [named(a.vararg, "*")] if a.vararg else []
     takes += [named(x, optional=d is not None) for x, d in zip(a.kwonlyargs, a.kw_defaults)]
     takes += [named(a.kwarg, "**")] if a.kwarg else []
-    return {"takes": takes, "gives": ast.unparse(fn.returns) if fn.returns else None}
+    gives = ast.unparse(node.returns) if node.returns and not skip else None
+    return {"takes": takes, "gives": gives}
 
 
 def _crossing(boxes: dict, path: list[str], language: str) -> dict | None:
     """The call on `path` that crosses into the shared file (its last step), and, for Python, what the
-    call writes in its brackets and what the called function is written to take."""
+    called function or class is written to take."""
     if len(path) < 2:
         return None  # the walk starts inside the shared file: no call crosses in
     caller, callee = boxes[path[-2]], boxes[path[-1]]
-    cross = {"caller": caller["name"], "callee": callee["name"], "file": caller.get("file", ""), "span": _line_span(caller)}
-    if language == "python" and callee["name"].endswith(")"):
-        cross.update(_call_site(caller, callee["name"].removesuffix("()")))
+    cross = {
+        "caller": caller["name"], "callee": callee["name"], "span": _line_span(caller),
+        "file": caller.get("file", ""), "lines": list(caller.get("lines") or []),
+        "callee_file": callee.get("file", ""), "callee_lines": list(callee.get("lines") or []),
+        "builds": not callee["name"].endswith(")"),
+    }
+    if language == "python":
         cross.update(_takes(callee))
-        cross["callee_file"], cross["callee_lines"] = callee.get("file", ""), list(callee.get("lines") or [])
     return cross
 
 
@@ -1202,56 +1180,60 @@ def pair_links(payload: dict) -> dict:
     return links
 
 
-def pair_id(language: str, a: str, b: str) -> str:
-    """The lesson id for how components `a` and `b` of `language` work together."""
-    return f"pair:{language}:{a}|{b}"
+def pair_id(language: str, a: str, other: str, b: str) -> str:
+    """The lesson id for how component `a` (of `language`) and component `b` (of `other`) work together."""
+    return f"pair:{language}:{a}|{other}:{b}"
 
 
 def _handover(part: str, link: dict) -> str:
-    """One sentence: where `part` crosses into the shared file and what the call writes in its brackets."""
+    """One sentence: where `part` crosses into the shared file, by the call and the box it sits in."""
     cross, steps = link.get("cross"), link.get("walk") or []
     if not steps:
         return f"{part} reaches it in a way the walk does not follow, such as loading the file, so no step-by-step path is shown from {part}."
     if not cross:
         return f"{part} starts right inside it, at {steps[0]['box_name']}."
-    where = f"at line {cross['line']} of {cross['file']}" if cross.get("line") else f"inside {cross['caller']}, at {cross['span']}"
-    said = f"{part} crosses in {where}, where {cross['caller']} calls {cross['callee']}"
-    if cross.get("args") is not None:
-        said += f" and hands it {cross['args']}" if cross["args"] else " with nothing in the brackets"
-    if cross.get("keeps"):
-        said += f"; it keeps what comes back in {cross['keeps']}"
-    return said if said.endswith("…") else said + "."  # cut-short arguments already end the sentence
+    verb = "builds" if cross["builds"] else "calls"
+    return f"{part} crosses in where {cross['caller']}, at {cross['span']}, {verb} {cross['callee']}."
 
 
 def _takes_sentence(cross: dict) -> str:
-    """What the called function is written to take and give back, or "" when that was not parsed."""
+    """What passes in: what the called function or class is written to take and give back, or "" when
+    that was not parsed (JavaScript, cut-short text, an __init__ that is not written in the class)."""
     if not cross or "takes" not in cross:
         return ""
-    takes = f"take {_and(cross['takes'])}" if cross["takes"] else "take nothing"
+    takes = _and(cross["takes"]) if cross["takes"] else "nothing"
+    if cross["builds"]:
+        return f"Building {cross['callee']} runs its __init__, written to take {takes}."
     gives = f" and give back {cross['gives']}" if cross.get("gives") else ""
-    return f"{cross['callee']} is written to {takes}{gives}."
+    return f"{cross['callee']} is written to take {takes}{gives}."
 
 
 def pair_lesson(packet: dict, lid: str) -> dict:
-    """The lesson for how two components work together, `pair:<language>:<a>|<b>`, from the packet's
-    links alone (D-002); a PlanError when the id does not name two components of one language."""
-    _, _, rest = lid.partition("pair:")
-    language, _, names = rest.partition(":")
-    comps = [x["name"] for x in packet.get("lessons") or [] if x.get("kind") == "component" and x.get("language") == language]
-    found = [(a, b) for a in comps for b in comps if a != b and f"{a}|{b}" == names]
-    if not lid.startswith("pair:") or len(found) != 1:
-        raise PlanError(f"unknown pair {lid!r}: name two components of one language")
-    a, b = found[0]
-    mine = (packet.get("links") or {}).get(language) or {}
-    la = {x["shared"]: x for x in mine.get(a) or []}
-    lb = {x["shared"]: x for x in mine.get(b) or []}
+    """The lesson for how two components work together, `pair:<language>:<a>|<language>:<b>` (`pair_id`),
+    from the packet's links alone (D-002); a PlanError when the id does not name two components."""
+    comps = [(x.get("language"), x["name"]) for x in packet.get("lessons") or [] if x.get("kind") == "component"]
+    found = [(x, y) for x in comps for y in comps if x != y and pair_id(*x, *y) == lid]
+    if len(found) != 1:
+        raise PlanError(f"unknown pair {lid!r}: name two components")
+    (language, a), (other, b) = found[0]
+    links = packet.get("links") or {}
+    la = {x["shared"]: x for x in (links.get(language) or {}).get(a) or []}
+    lb = {x["shared"]: x for x in (links.get(other) or {}).get(b) or []} if other == language else {}
     common = [s for s in la if s in lb]
     # Meet where both walks reach, else where one does: a file reached only by loading has no steps to show.
     meet = max(common, key=lambda s: (bool(la[s]["walk"]) and bool(lb[s]["walk"]), bool(la[s]["walk"] or lb[s]["walk"])), default="")
     sides = [(a, la[meet]), (b, lb[meet])] if meet else []
     question = f"How do {a} and {b} work together?"
-    if not meet:
-        unread = " Some of the project could not be read, so there may be a path it did not see." if packet.get("problems") else ""
+    unread = " Some of the project could not be read, so there may be a path it did not see." if packet.get("problems") else ""
+    if other != language:
+        vibe = (
+            f"{a} is {language.capitalize()} and {b} is {other.capitalize()}: code in one language can't call a function "
+            "in the other directly, so Meet Your Code found no parsed path between them. They may still talk over the "
+            "network, or share data through files or a database, which parsing does not follow."
+        )
+        pro = f"{language} component {a} and {other} component {b}: different languages, no call between them in the parse."
+        check = f"In your own words: how could {a} and {b} share data when neither can call the other?"
+    elif not meet:
         vibe = (
             f"Meet Your Code found no parsed path between {a} and {b}: no function or class is reached by both, "
             "and neither calls the other's own code. They may still share data through files, a database or the "
@@ -1263,19 +1245,34 @@ def pair_lesson(packet: dict, lid: str) -> dict:
         others = [s for s in common if s != meet]
         crosses = [link["cross"] for _, link in sides if link.get("cross")]
         takes = list(dict.fromkeys(t for c in crosses if (t := _takes_sentence(c))))
+        unknown = sum(not _takes_sentence(c) for c in crosses)  # JavaScript, cut-short text, an inherited __init__
+        unread_calls = (
+            "What that call hands over is not read here." if len(crosses) == 1
+            else "What one of those calls hands over is not read here." if unknown == 1
+            else "What those calls hand over is not read here."
+        )
         vibe = " ".join([
             f"Meet Your Code found no call from {a} or {b} into the other's own code: they meet in the shared helper file {meet}, which both reach.",
             *(_handover(part, link) for part, link in sides),
             *takes,
+            *([unread_calls] if unknown else []),
             *([f"They also both reach {_and(others, 3)}."] if others else []),
-            "This is what the code writes in each call, not the values they hold when the program runs, and data "
-            "passed through files, a database or the network is not followed.",
+            *(["That is what the code is written to take, not the values it holds when the program runs, and data "
+               "passed through files, a database or the network is not followed."] if takes else []),
         ])
         walks = "; ".join(f"{part}: {' -> '.join(s['box_name'] for s in link['walk']) or 'no walk'}" for part, link in sides)
+        handovers = "; ".join(
+            f"{c['caller']} -> {c['callee']} at {c['span']}"
+            + (f", takes ({', '.join(c['takes'])})" if "takes" in c else "")
+            + (f" -> {c['gives']}" if c.get("gives") else "")
+            for c in crosses
+        )
         pro = (
             f"{language} components {a} and {b} meet in shared file {meet}"
             + (f" (also both reach: {', '.join(others)})" if others else "")
-            + f"; walks along parsed calls: {walks}."
+            + f"; walks along parsed calls: {walks}"
+            + (f"; crossings: {handovers}" if handovers else "")
+            + "."
         )
         check = f"In your own words: where do {a} and {b} meet, and what does each hand over there?"
     facts, box_ids = [], []
@@ -1283,11 +1280,6 @@ def pair_lesson(packet: dict, lid: str) -> dict:
         facts += _walk_facts(link["walk"], f"{part} starts at")
         box_ids += [s["box_id"] for s in link["walk"]]
         cross = link.get("cross") or {}
-        if cross.get("line"):
-            hands = f" and hands it {cross['args']}" if cross.get("args") else ""
-            facts.append({"name": cross["callee"], "text": f"{cross['caller']} calls {cross['callee']}{hands}", "file": cross["file"], "lines": [cross["line"]] * 2})
-        if cross.get("keeps"):
-            facts.append({"name": cross["keeps"], "text": f"{cross['caller']} keeps what {cross['callee']} gives back in {cross['keeps']}", "file": cross["file"], "lines": [cross["line"]] * 2})
         if (said := _takes_sentence(cross)):
             facts.append({"name": cross["callee"], "text": said.removesuffix("."), "file": cross["callee_file"], "lines": cross["callee_lines"]})
     if meet:
@@ -1296,6 +1288,7 @@ def pair_lesson(packet: dict, lid: str) -> dict:
         "id": lid,
         "kind": "pair",
         "language": language,
+        "languages": [language, other],
         "name": f"{a} and {b}",
         "parts": [a, b],
         "meet": meet,
@@ -1303,7 +1296,7 @@ def pair_lesson(packet: dict, lid: str) -> dict:
         "question": question,
         "concept": (
             "Two parts of a program work together through code they both call. Where a call crosses from one part "
-            "into that shared code, what the call writes in its brackets is what it hands over."
+            "into that shared code, what the called function is written to take is what can pass in."
         ),
         "vibe_summary": vibe,
         "pro_summary": pro,
@@ -1357,13 +1350,16 @@ def pair_text(lesson: dict, style: str) -> str:
         runs = [f"a run of {s['part']} starts at {s['walk'][0]['box_name']} and reaches {s['walk'][-1]['box_name']}" for s in sides]
         return f"Two separate runs, each along calls written in your code: {_and(runs)}. That is how both end up in {meet}, at {ends}."
     # example: zoom in on one crossing call
-    side = next((s for s in sides if (s.get("cross") or {}).get("line")), sides[0])
+    side = next((s for s in sides if "takes" in (s.get("cross") or {})), sides[0])
     cross = side.get("cross")
     if not cross:
         return f"One concrete example: {side['part']} starts right inside {meet}, at {side['walk'][0]['box_name']}, {side['walk'][0]['span']}."
-    what = f", handing it {cross['args']}" if cross.get("args") else ""
-    where = f"line {cross['line']} of {cross['file']}" if cross.get("line") else cross["span"]
-    return f"One concrete example: at {where}, {cross['caller']} calls {cross['callee']}{what}. That call is where {side['part']} crosses into {meet}."
+    takes = _takes_sentence(cross)
+    verb = "builds" if cross["builds"] else "calls"
+    return (
+        f"One concrete example: inside {cross['caller']}, at {cross['span']}, {side['part']} {verb} {cross['callee']}, "
+        f"and that is where it crosses into {meet}." + (f" {takes}" if takes else "")
+    )
 
 
 def _attach_spots(boxes: dict, questions: list[dict]) -> None:

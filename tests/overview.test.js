@@ -486,13 +486,13 @@ test("picking a second component shows the path between them, or says plainly no
   const teach = lessonTeach();
   teach.lessons.push({ ...teach.lessons[0], id: "component:python:worker", name: "worker" });
   teach.lessons = teach.lessons.map((x) => ({ ...x, language: x.id.split(":")[1] })); // as teach.py writes them
-  const fields = { teach_back: "", pair_with: "worker" };
+  const fields = { teach_back: "", pair_with: "python:worker" };
   const { root, click } = formRoot(fields);
   const sent = [];
   const pair = {
-    id: "pair:python:demo|worker", kind: "pair", parts: ["demo", "worker"], meet: "sub/util.py",
+    id: "pair:python:demo|python:worker", kind: "pair", parts: ["demo", "worker"], meet: "sub/util.py",
     question: "How do demo and worker work together?", vibe_summary: "They meet in <sub/util.py>.", pro_summary: "pro pair",
-    check_question: "where?", box_ids: [],
+    check_question: "where?", box_ids: ["cli.py:run:3", "gone.py:x:1"],
     sides: [
       { part: "demo", walk: [{ text: "It starts at run()." }, { text: "run() calls helper()." }] },
       { part: "worker", walk: [] },
@@ -503,25 +503,28 @@ test("picking a second component shows the path between them, or says plainly no
   click({ "data-action": "select-tab", "data-tab": "group:commands" });
   click({ "data-action": "open-component", "data-component": "demo" });
   let html = root.innerHTML;
-  assert.ok(html.includes('<option value="worker">worker</option>'), "the other component of the same language is offered");
-  assert.equal(html.includes('<option value="demo">'), false, "a component is not paired with itself");
-  assert.equal(html.includes('<option value="App">'), false, "nor with another language's component");
+  assert.ok(html.includes('<option value="python:worker">worker</option>'), "the other component of the same language is offered");
+  assert.equal(html.includes('<option value="python:demo">'), false, "a component is not paired with itself");
+  assert.ok(html.includes('<option value="javascript:App">App (JavaScript / TypeScript)</option>'), "another language's component can be picked too");
 
   click({ "data-action": "pair" });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(sent.at(-1), { question_id: "pair:python:demo|worker", action: "pair" });
+  assert.deepEqual(sent.at(-1), { question_id: "pair:python:demo|python:worker", action: "pair" });
   html = root.innerHTML;
   assert.ok(html.includes("“How do demo and worker work together?”"));
   assert.ok(html.includes("They meet in &lt;sub/util.py&gt;."), "the answer is escaped");
   assert.ok(html.includes("From demo to sub/util.py"));
   assert.ok(html.includes("<li>run() calls helper().</li>"));
   assert.ok(html.includes("No step-by-step path from worker"), "a side with no walk says so");
-  assert.ok(html.includes('data-action="explain" data-question="pair:python:demo|worker"'));
+  assert.ok(html.includes('data-action="explain" data-question="pair:python:demo|python:worker"'));
   assert.equal(html.includes("What is demo for?"), false, "the pair replaces the component's own lesson");
+  assert.ok(html.includes('data-box-id="cli.py:run:3"'), "each box a claim is tied to is drawn as a card");
+  assert.equal(html.includes("gone.py"), false, "a box the overview does not have is never drawn");
+  assert.ok(renderPairLesson(pair, {}, "pro").includes("pro pair"), "Pro mode shows the Pro summary, crossings and all");
 
-  click({ "data-action": "explain", "data-question": "pair:python:demo|worker" });
+  click({ "data-action": "explain", "data-question": "pair:python:demo|python:worker" });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(sent.at(-1), { question_id: "pair:python:demo|worker", action: "explain", style: "analogy" });
+  assert.deepEqual(sent.at(-1), { question_id: "pair:python:demo|python:worker", action: "explain", style: "analogy" });
   assert.ok(root.innerHTML.includes("Told pair"));
 
   // Back returns to the component; picking the same part again reuses the answer instead of asking twice.
@@ -537,7 +540,7 @@ test("picking a second component shows the path between them, or says plainly no
   assert.ok(none.includes("found no parsed path"));
   assert.equal(none.includes("ov-walk-steps"), false);
   assert.ok(renderPairLesson({ error: "unknown pair" }).includes("Could not find the path: unknown pair"));
-  assert.equal(lessonId({ section: "py", component: "demo", pair: "worker" }), "pair:python:demo|worker");
+  assert.equal(lessonId({ section: "py", component: "demo", pair: "python:worker" }), "pair:python:demo|python:worker");
 });
 
 test("postTeacher sends same-site JSON and turns every failure into a plain error", async () => {
@@ -1193,15 +1196,19 @@ test("meet-your-code DIR shows how two components work together, offline, at pho
       await page.goto(await address);
       await page.locator('[data-tab="group:scripts"]').click();
       await page.locator('[data-component="a"]').click();
-      await page.locator("#ov-pair-with").selectOption("b");
+      await page.locator("#ov-pair-with").selectOption("python:b");
       await page.locator('[data-action="pair"]').click();
       const lesson = page.locator(".ov-component-lesson");
       await lesson.locator("h2", { hasText: "How do a and b work together?" }).waitFor();
       const answer = await lesson.locator(".ov-answer").first().innerText();
       assert.ok(answer.includes("they meet in the shared helper file helper.py"), answer);
-      assert.ok(answer.includes("a crosses in at line 5 of a.py, where main() calls save() and hands it path."), answer);
-      assert.ok(answer.includes('b crosses in at line 4 of b.py, where run() calls save() and hands it "b.txt"; it keeps what comes back in kept.'), answer);
+      assert.ok(answer.includes("a crosses in where main(), at lines 3-5 of a.py, calls save()."), answer);
+      assert.ok(answer.includes("b crosses in where run(), at lines 3-5 of b.py, calls save()."), answer);
       assert.ok(answer.includes("save() is written to take folder: str and give back str."), answer);
+      // Each box a claim is tied to is on the page as a card.
+      for (const id of ["a.py:main:3", "b.py:run:3", "helper.py:save:1"]) {
+        assert.equal(await page.locator(`.ov-fn-card[data-box-id="${id}"]`).count(), 1, id);
+      }
       assert.deepEqual(await lesson.locator(".ov-walk-steps li").allInnerTexts(), [
         "It starts at main(), an entry function of a, at lines 3-5 of a.py.",
         "main() calls save(), at lines 1-4 of helper.py. save() writes or changes files.",
@@ -1215,13 +1222,18 @@ test("meet-your-code DIR shows how two components work together, offline, at pho
         seen.push(await page.locator(".ov-lesson").innerText());
       }
       assert.equal(new Set(seen).size, 5, "five presses give five different explanations");
-      await page.locator("#ov-teach-back").fill("a hands save a path and b hands it b.txt");
+      await page.locator("#ov-teach-back").fill("a hands save a folder and so does b");
       await page.locator('[data-action="teach-back"]').click();
       await page.locator('.ov-check[data-verdict="not_checked"]').waitFor();
       const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.equal(sideways, 0, `no horizontal scroll at ${width}px`);
+      // Pro mode keeps the crossings and what passes in.
+      await page.locator('[data-action="set-mode"][data-mode="pro"]').click();
+      const pro = await lesson.locator('.ov-answer[data-mode="pro"]').innerText();
+      assert.ok(pro.includes("main() -> save() at lines 3-5 of a.py, takes (folder: str) -> str"), pro);
+      await page.locator('[data-action="set-mode"][data-mode="vibe"]').click();
       await page.locator('[data-action="back"]').click();
-      await page.locator("#ov-pair-with").selectOption("c");
+      await page.locator("#ov-pair-with").selectOption("python:c");
       await page.locator('[data-action="pair"]').click();
       await lesson.locator("h2", { hasText: "How do a and c work together?" }).waitFor();
       assert.ok((await lesson.locator(".ov-answer").first().innerText()).includes("Meet Your Code found no parsed path between a and c"));

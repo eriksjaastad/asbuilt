@@ -152,7 +152,7 @@ test("browser page with the real runtime charts exactly what the command line ch
     // #9296: the worker builds a pair's lesson as the command line's teacher endpoint does.
     const comps = charted.teach.lessons.filter((l) => l.kind === "component" && l.language === "python").map((l) => l.name);
     assert.ok(comps.length >= 2, `the sample has two Python components to pair: ${comps}`);
-    const pairId = `pair:python:${comps[0]}|${comps[1]}`;
+    const pairId = `pair:python:${comps[0]}|python:${comps[1]}`;
     await context.setOffline(false);
     const paired = await page.evaluate(async (qid) => {
       const m = await import("./browser.js");
