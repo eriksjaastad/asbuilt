@@ -9,7 +9,7 @@ from pathlib import Path
 
 from meet_your_code import teach, teacher
 from meet_your_code.state import PlanError
-from meet_your_code.teacher import STYLES, check_teach_back, explain, main
+from meet_your_code.teacher import ANGLES, STYLES, check_teach_back, explain, main
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -130,6 +130,47 @@ class TeacherTest(unittest.TestCase):
             explain(self.packet, "secrets", connection=lambda _p: "not json at all")
         with self.assertRaisesRegex(PlanError, "schema"):
             explain(self.packet, "secrets", connection=lambda _p: '{"lesson": "only one key"}')
+
+    def test_five_presses_give_five_distinct_explanations_offline_and_fresh_analogies_with_ai(self):
+        bare_dir = Path(self.tmp.name, "bare-angles")
+        write_files(bare_dir, {"main.py": "def only():\n    return 1\n"})
+        for label, pkt in (("populated", self.packet), ("bare", teach.build(bare_dir))):
+            for qid in teach.QUESTION_IDS:
+                q = next(x for x in pkt["questions"] if x["id"] == qid)
+                seen = [explain(pkt, qid, style=s) for s in (*ANGLES, ANGLES[0])]
+                lessons = [r["lesson"] for r in seen]
+                self.assertEqual(len({r["angle"] for r in seen[:5]}), 5, (label, qid))
+                self.assertEqual(len(set(lessons[:5])), 5, (label, qid, lessons[:5]))
+                for idx, lesson in enumerate(lessons):
+                    self.assertNotIn(q["vibe_summary"], lesson, (label, qid, idx))
+                    if idx:
+                        self.assertNotEqual(lesson, lessons[idx - 1], (label, qid, idx))
+
+        # With AI: 5 presses pass `avoid`, produce 5 fresh analogies, and refuse box_ids outside this question's facts.
+        two_box = Path(self.tmp.name, "two-boxes")
+        write_files(two_box, {"app.py": 'import os\ndef read_secret():\n    return os.environ.get("APP_KEY")\ndef other():\n    return 4\n'})
+        pkt2 = teach.build(two_box)
+        secret_box = next(x for x in pkt2["questions"] if x["id"] == "secrets")["box_ids"][0]
+        other_box = next(b for b in pkt2["box_ids"] if b != secret_box)
+
+        prompts, avoid, analogies = [], [], []
+        domains = ("key cabinet", "post office", "safe deposit box", "recipe card", "coat check")
+        for i, style in enumerate(ANGLES):
+            def reply_fn(p, idx=i):
+                prompts.append(p)
+                return json.dumps({"lesson": f"Angle {idx}: reads APP_KEY.", "analogy": f"Like a {domains[idx]}.", "check_question": "Why?", "box_ids": [secret_box]})
+
+            out = explain(pkt2, "secrets", style=style, connection=reply_fn, avoid=list(avoid))
+            if i:
+                self.assertIn(domains[i - 1], prompts[-1])
+            analogies.append(out["analogy"])
+            avoid.extend([out["lesson"], out["analogy"]])
+        self.assertEqual(len(set(analogies)), 5)
+
+        with self.assertRaisesRegex(PlanError, "repeated"):
+            explain(pkt2, "secrets", avoid=avoid, connection=lambda _p: json.dumps({"lesson": "New.", "analogy": analogies[-1], "check_question": "?", "box_ids": [secret_box]}))
+        with self.assertRaisesRegex(PlanError, "unknown box_id"):
+            explain(pkt2, "secrets", connection=lambda _p: json.dumps({"lesson": "New.", "analogy": "Brand new.", "check_question": "?", "box_ids": [other_box]}))
 
     def test_the_analogy_lesson_adds_a_picture_instead_of_repeating_the_answer(self):
         for qid in teach.QUESTION_IDS:
