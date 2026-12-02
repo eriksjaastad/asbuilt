@@ -204,27 +204,80 @@ def _unread_hint(packet: dict, question: dict) -> str:
     return ""
 
 
+def _env_phrase(item: dict) -> str:
+    """Describe the proven environment operation on `item` without claiming where any value came from."""
+    how, key = item.get("how", "read"), item.get("env_name")
+    if how == "check":
+        return f"checks whether {key} is set in the environment" if key else "checks whether an environment key is set"
+    if how == "remove":
+        return f"removes {key} from the environment" if key else "removes a value from the environment"
+    if how == "default":
+        return f"sets a default for {key} in the environment" if key else "sets a default in the environment"
+    if how == "set":
+        return f"sets {key} in the environment" if key else "sets an environment value"
+    if how == "write":
+        return f"changes {key} in the environment" if key else "changes the environment"
+    return f"reads {key} from the environment" if key else "reads from the environment"
+
+
+def _lib_caveat(question: dict) -> str:
+    """Caveat when root manifests could not be read or contained unread declarations (like `-r` includes)."""
+    bad = question.get("unreadable_manifests") or []
+    not_read = question.get("not_read_declarations") or []
+    parts = [
+        *([f"unreadable manifest {', '.join(bad)}"] if bad else []),
+        *([f"{_plural(len(not_read), 'unread declaration', 'unread declarations')}"] if not_read else []),
+    ]
+    return f" Package data is incomplete ({'; '.join(parts)})." if parts else ""
+
+
+def _question_box_ids(packet: dict, question: dict) -> list[str]:
+    """Every charted `box_id` present in `question`'s structured parsed facts (`D-002`)."""
+    packet_boxes = set(packet.get("box_ids") or [])
+    raw: list[str] = list(question.get("box_ids") or [])
+    for group_key in ("items", "inputs", "writes", "models", "no_path_found"):
+        for item in question.get(group_key) or []:
+            if isinstance(item, dict) and isinstance(item.get("box_id"), str):
+                raw.append(item["box_id"])
+    for group_key in ("entries", "components", "shared"):
+        for group in question.get(group_key) or []:
+            if not isinstance(group, dict):
+                continue
+            for list_key in ("roots", "member_ids"):
+                for bid in group.get(list_key) or []:
+                    if isinstance(bid, str):
+                        raw.append(bid)
+    return list(dict.fromkeys(b for b in raw if b in packet_boxes))
+
+
 def _deterministic_steps(packet: dict, question: dict) -> str:
     """Numbered plain-English steps built from `question`'s parsed facts without repeating `vibe_summary`."""
     qid, c, items = question["id"], question.get("counts") or {}, question.get("items") or []
     unread = _unread_hint(packet, question)
     if qid == "secrets":
         if not items:
-            return f"Step 1: Scan readable functions for environment lookups. Step 2: Zero lookups were found.{unread} Step 3: Check that secrets are not plain strings in code."
+            return f"Step 1: Scan parsed functions for recognized os.environ, os.getenv, process.env, and Deno.env accesses. Step 2: 0 recognized environment accesses were matched in the code read.{unread} Step 3: Dynamic wrappers or plain strings in code are not ruled out by this count."
         raw_keys = question.get("named_keys") or []
         keys = (", ".join(raw_keys[:4]) + (f" and {len(raw_keys) - 4} more" if len(raw_keys) > 4 else "")) if raw_keys else "dynamic key names"
-        return f"Step 1: Keep settings ({keys}) in the machine environment outside source files. Step 2: Touch the environment in {_plural(len(items), 'proven place', 'proven places')}, starting in {items[0]['box_name']} {_where(items[0])}. Step 3: Change values per machine without editing code."
+        reads = sum(1 for i in items if i.get("how", "read") in ("read", "check"))
+        changes = len(items) - reads
+        return f"Step 1: Match {_plural(len(items), 'recognized environment access', 'recognized environment accesses')} ({keys}). Step 2: {_plural(reads, 'access reads or checks', 'accesses read or check')} the environment and {_plural(changes, 'access sets, defaults, or removes', 'accesses set, default, or remove')} a value. Step 3: Start at {items[0]['box_name']} {_where(items[0])}, which {_env_phrase(items[0])}.{unread}"
     if qid == "network_failures":
         if not items:
-            return f"Step 1: Scan readable functions for HTTP, socket, and subprocess calls. Step 2: Zero outbound calls were found.{unread} Step 3: Execution stays inside the local process for the code read."
+            return f"Step 1: Scan parsed functions for recognized HTTP, socket, and subprocess calls. Step 2: 0 recognized outbound calls were matched in the code read.{unread} Step 3: Unmatched SDK clients or injected wrappers are not ruled out by static scan."
         unk = f", {_plural(c.get('unknown_catch', 0), 'call has', 'calls have')} no static try proof" if c.get("unknown_catch") else ""
-        tmo = _plural(c.get("no_timeout", 0), "call omits a timeout or passes None", "calls omit a timeout or pass None")
-        return f"Step 1: Reach out in {_plural(len(items), 'proven call', 'proven calls')}, starting in {items[0]['box_name']} {_where(items[0])}. Step 2: {_plural(c.get('caught', 0), 'call sits', 'calls sit')} in try and {_plural(c.get('uncaught', 0), 'call raises', 'calls raise')} to callers{unk}. Step 3: {tmo}."
+        passed_tmo = sum(1 for i in items if i.get("timeout") == "passed")
+        unproven_tmo = sum(1 for i in items if i.get("timeout") not in ("passed", "none", "absent"))
+        tmo_unk = f", and {_plural(unproven_tmo, 'call has', 'calls have')} unproven timeout" if unproven_tmo else ""
+        return f"Step 1: Match {_plural(len(items), 'recognized outbound call', 'recognized outbound calls')}, starting in {items[0]['box_name']} {_where(items[0])}. Step 2: {_plural(c.get('caught', 0), 'call sits', 'calls sit')} in try and {_plural(c.get('uncaught', 0), 'call raises', 'calls raise')} to callers{unk}. Step 3: {_plural(passed_tmo, 'call passes', 'calls pass')} a timeout, {_plural(c.get('no_timeout', 0), 'call omits a timeout or passes None', 'calls omit a timeout or pass None')}{tmo_unk}.{unread}"
     if qid == "data_and_writes":
-        return f"Step 1: Start from {_plural(c.get('entry_components', 0), 'entry component', 'entry components')}. Step 2: Read direct user or CLI input in {_plural(c.get('input_boxes', 0), 'marked box', 'marked boxes')}. Step 3: Write files or browser storage in {_plural(c.get('write_boxes', 0), 'marked box', 'marked boxes')} and call a marked AI SDK in {_plural(c.get('model_boxes', 0), 'box', 'boxes')}."
+        return f"Step 1: Match {_plural(c.get('entry_components', 0), 'entry component', 'entry components')}. Step 2: Match {_plural(c.get('input_boxes', 0), 'recognized input box', 'recognized input boxes')}. Step 3: Match {_plural(c.get('write_boxes', 0), 'recognized file-write box', 'recognized file-write boxes')} and {_plural(c.get('model_boxes', 0), 'recognized AI-SDK box', 'recognized AI-SDK boxes')}.{unread}"
     if qid == "libraries":
-        src = ", ".join(question.get("manifests_read") or []) or "no readable manifest"
-        return f"Step 1: Read declared dependencies from {src}. Step 2: Ship {_plural(c.get('runtime', 0), 'runtime package', 'runtime packages')} needed at run time. Step 3: Keep {_plural(c.get('dev', 0), 'dev package', 'dev packages')} on the workbench for tests or tooling."
+        lib_note = _lib_caveat(question)
+        if not items:
+            return f"Step 1: Check root pyproject.toml, requirements.txt, and package.json. Step 2: 0 readable package entries were extracted.{lib_note} Step 3: Only declarations Meet Your Code could parse from root manifests are counted."
+        src = ", ".join(question.get("manifests_read") or []) or "root manifests"
+        return f"Step 1: Read parsed declarations from {src}. Step 2: Count {_plural(c.get('runtime', 0), 'runtime package', 'runtime packages')} and {_plural(c.get('dev', 0), 'dev package', 'dev packages')}. Step 3: Check installed metadata for summaries.{lib_note}"
     return f"Step 1: Parse {_plural(c.get('files', 0), 'source file', 'source files')} into {_plural(c.get('boxes', 0), 'function or class box', 'function or class boxes')}. Step 2: Trace {_plural(c.get('components', 0), 'component', 'components')} and {_plural(c.get('shared_files', 0), 'shared helper file', 'shared helper files')}. Step 3: Flag {_plural(c.get('no_path_found', 0), 'box', 'boxes')} with no static entry path.{unread}"
 
 
@@ -233,38 +286,37 @@ def _deterministic_story(packet: dict, question: dict) -> str:
     qid, items, unread = question["id"], question.get("items") or [], _unread_hint(packet, question)
     if qid == "secrets":
         if not items:
-            return f"Across the functions Meet Your Code read, a run never asks os.environ or process.env for a setting—values come from arguments, files, or code constants.{unread}"
+            return f"Across the functions Meet Your Code parsed, 0 lines matched a recognized environment access; dynamic property lookups or values passed in other ways are not ruled out.{unread}"
         f0 = items[0]
-        key = f0.get("env_name") or "an environment setting"
-        verb = {"read": f"reads {key} from", "check": f"checks for {key} in"}.get(f0.get("how"), f"touches {key} in")
-        return f"Follow execution into {f0['box_name']}, {_where(f0)}: instead of baking that setting into the file, it {verb} the operating system's environment."
+        return f"When execution reaches {f0['box_name']}, {_where(f0)}, it {_env_phrase(f0)} ({_plural(len(items), 'recognized environment access', 'recognized environment accesses')} across the code read).{unread}"
     if qid == "network_failures":
         if not items:
-            return f"When the functions Meet Your Code read run, none opens a network connection or external command, so outside outages do not hit them directly.{unread}"
+            return f"Across the functions Meet Your Code parsed, 0 lines matched a recognized HTTP, socket, or subprocess call; calls made through unrecognized SDKs or dynamic clients would not appear here.{unread}"
         f0 = items[0]
         way_phrase = {"command": "runs an outside command", "connect": "opens a network connection"}.get(f0.get("way"), "sends a network request")
         what = f"{way_phrase} to {f0['host']}" if f0.get("host") else way_phrase
         net = {True: "the call sits inside a try block", False: "no try block wraps it in that function, so an uncaught error rises to its caller"}.get(f0.get("caught"), "there is no static try/catch proof on that call")
-        return f"Follow a run into {f0['box_name']}, {_where(f0)}: it {what}, and {net}."
+        tmo = {"passed": "passes a timeout", "none": "passes timeout=None", "absent": "omits a timeout"}.get(f0.get("timeout"), "has no static timeout proof")
+        return f"Follow a run into {f0['box_name']}, {_where(f0)}: it {what}, {net}, and {tmo}."
     if qid == "data_and_writes":
         entries, writes, models = question.get("entries") or [], question.get("writes") or [], question.get("models") or []
         parts = [
-            f"Work can start at {entries[0]['name']} ({entries[0]['kind']})." if entries else "No standalone command, web page, or script entry component was found in the files read.",
+            f"Work can start at {entries[0]['name']} ({entries[0]['kind']})." if entries else "No recognized standalone command, web page, or script entry component was matched in the files read.",
             *([f"Write-marked code includes {writes[0]['box_name']} {_where(writes[0])}."] if writes else []),
             *([f"AI-SDK-marked code includes {models[0]['box_name']} {_where(models[0])}."] if models else []),
         ]
         if len(parts) == 1:
-            parts.append("Zero boxes in the code read carried a write or AI-SDK mark.")
-        return " ".join(parts)
+            parts.append("0 boxes in the code read matched a recognized file-write or AI-SDK mark.")
+        return " ".join(parts) + unread
     if qid == "libraries":
+        lib_note = _lib_caveat(question)
         if not items:
-            bad = question.get("unreadable_manifests") or []
-            return f"Meet Your Code saw {', '.join(bad)}, could not parse it, and left packages blank rather than guessing." if bad else "A run of the code read leans on built-in language modules, with zero third-party packages declared in a root manifest."
+            return f"0 readable package entries were extracted from root manifests.{lib_note}" if lib_note else "In the root manifest files Meet Your Code checked, 0 third-party packages were declared."
         run = [i["name"] for i in items if not i.get("dev")]
         dev = [i["name"] for i in items if i.get("dev")]
-        a = f"At run time this project declares {', '.join(run[:3])}." if run else "At run time zero packages are declared in the root manifest."
+        a = f"At run time the parsed manifests declare {', '.join(run[:3])}." if run else "At run time 0 packages are declared in the parsed root manifests."
         b = f" On the workbench {', '.join(dev[:3])} assist with testing or tooling." if dev else " No separate dev-only packages are listed there."
-        return a + b
+        return a + b + lib_note
     comps, shared, unr = question.get("components") or [], question.get("shared") or [], question.get("no_path_found") or []
     if not comps:
         c = question.get("counts") or {}
@@ -272,7 +324,7 @@ def _deterministic_story(packet: dict, question: dict) -> str:
     sh_used = ", ".join((shared[0].get("used_by") or [])[:3]) if shared else ""
     mid = f" Shared helper {shared[0]['name']} serves {sh_used}." if shared and sh_used else (" Each component keeps its own helpers with zero shared helper files." if not shared else "")
     tail = f" {_plural(len(unr), 'box sits', 'boxes sit')} outside those static paths." if unr else ""
-    return f"One runnable component is {comps[0]['name']} ({comps[0]['kind']}).{mid}{tail}"
+    return f"One runnable component is {comps[0]['name']} ({comps[0]['kind']}).{mid}{tail}{unread}"
 
 
 def _deterministic_example(packet: dict, question: dict) -> str:
@@ -282,8 +334,8 @@ def _deterministic_example(packet: dict, question: dict) -> str:
     if qid == "secrets":
         if items:
             f0 = items[0]
-            return f"One concrete example: {f0['box_name']} ({_where(f0)}) touches {f0.get('env_name') or 'a dynamic environment key'} ({f0.get('how', 'read')})."
-        return f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 lines matched an environment variable lookup.{unread}"
+            return f"One concrete example: {f0['box_name']} ({_where(f0)}) {_env_phrase(f0)}."
+        return f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 lines matched a recognized environment variable access.{unread}"
     if qid == "network_failures":
         if items:
             p = next((i for i in items if i.get("caught") is False or i.get("timeout") in ("none", "absent")), items[0])
@@ -291,8 +343,9 @@ def _deterministic_example(packet: dict, question: dict) -> str:
             way_label = {"command": "outside command", "connect": "socket connection"}.get(p.get("way"), "network request")
             caught = {True: "inside a try block", False: "not inside a try block"}.get(p.get("caught"), "no static try proof")
             tmo = "passes a timeout" if p.get("timeout") == "passed" else ("no timeout set" if p.get("timeout") in ("none", "absent") else "timeout not proven")
-            return f"One concrete example: {p['box_name']} ({_where(p)}) makes an {way_label}{host} ({caught}; {tmo})." if way_label.startswith("o") else f"One concrete example: {p['box_name']} ({_where(p)}) makes a {way_label}{host} ({caught}; {tmo})."
-        return f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 lines matched a network or subprocess call.{unread}"
+            art = "an" if way_label.startswith("o") else "a"
+            return f"One concrete example: {p['box_name']} ({_where(p)}) makes {art} {way_label}{host} ({caught}; {tmo})."
+        return f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 lines matched a recognized HTTP, socket, or subprocess call.{unread}"
     if qid == "data_and_writes":
         parts = [
             *([f"entry {question['entries'][0]['name']} ({question['entries'][0]['kind']})"] if question.get("entries") else []),
@@ -300,14 +353,15 @@ def _deterministic_example(packet: dict, question: dict) -> str:
             *([f"write in {question['writes'][0]['box_name']} {_where(question['writes'][0])}"] if question.get("writes") else []),
             *([f"AI SDK in {question['models'][0]['box_name']} {_where(question['models'][0])}"] if question.get("models") else []),
         ]
-        return f"Concrete examples: {'; '.join(parts)}." if parts else f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: none matched an entry, input, write, or AI SDK mark."
+        return f"Concrete examples: {'; '.join(parts)}." if parts else f"Concrete check across {_plural(total, 'charted box', 'charted boxes')}: 0 boxes matched a recognized entry, input, file-write, or AI-SDK mark.{unread}"
     if qid == "libraries":
+        lib_note = _lib_caveat(question)
         if items:
             f0 = items[0]
             summary = (f0.get("summary") or "").rstrip(".")
             desc = f" — {summary}" if summary else ""
-            return f"One concrete example: {f0['name']} ({f0['registry']}, {'dev tool' if f0.get('dev') else 'runtime library'}){desc}."
-        return "Concrete check: pyproject.toml, requirements.txt, and package.json in the project root contributed 0 readable package declarations."
+            return f"One concrete example: {f0['name']} ({f0['registry']}, {'dev tool' if f0.get('dev') else 'runtime library'}){desc}.{lib_note}"
+        return f"Concrete check: root pyproject.toml, requirements.txt, and package.json contributed 0 readable package entries.{lib_note}"
     unr, comps = question.get("no_path_found") or [], question.get("components") or []
     if unr:
         return f"One concrete example to ask about: {unr[0]['box_name']} in {unr[0]['file']} has no proven static path from a known entry point."
@@ -431,8 +485,7 @@ def explain(
     if avoid is not None and (not isinstance(avoid, list) or not all(isinstance(x, str) for x in avoid)):
         raise PlanError("avoid must be a list of strings")
     question = _find_question(packet, question_id)
-    packet_boxes = set(packet.get("box_ids") or [])
-    question_boxes = list(dict.fromkeys(b for b in (question.get("box_ids") or []) if b in packet_boxes))
+    question_boxes = _question_box_ids(packet, question)
     avoid_clean = [x.strip() for x in (avoid or []) if x.strip()][-12:]
 
     why_info = packet.get("why") or {}

@@ -172,6 +172,72 @@ class TeacherTest(unittest.TestCase):
         with self.assertRaisesRegex(PlanError, "unknown box_id"):
             explain(pkt2, "secrets", connection=lambda _p: json.dumps({"lesson": "New.", "analogy": "Brand new.", "check_question": "?", "box_ids": [other_box]}))
 
+    def test_offline_angles_preserve_uncertainty_env_operations_and_architecture_helpers(self):
+        # 1. Unrecognized SDK/client calls, dynamic JS env, JS fetch unknown timeout, and `-r` requirements.
+        edge_dir = Path(self.tmp.name, "edge-uncertainty")
+        write_files(
+            edge_dir,
+            {
+                "requirements.txt": "-r base.txt\n",
+                "sdk.py": "import openai, smtplib\ndef call_ai(client):\n    smtplib.SMTP()\n    client.get('https://x.test')\n    return openai.OpenAI()\n",
+                "web.js": "export async function load(name) {\n  const v = process.env[name];\n  return fetch('https://example.com/api');\n}\nload('K');\n",
+            },
+        )
+        edge_pkt = teach.build(edge_dir)
+        for style in ("pseudocode", "story", "example"):
+            sec_txt = explain(edge_pkt, "secrets", style=style)["lesson"].lower()
+            self.assertNotIn("never asks", sec_txt)
+            self.assertNotIn("outside source files", sec_txt)
+            lib_txt = explain(edge_pkt, "libraries", style=style)["lesson"].lower()
+            self.assertIn("unread declaration", lib_txt)
+            self.assertNotIn("built-in language modules", lib_txt)
+        net_steps = explain(edge_pkt, "network_failures", style="pseudocode")["lesson"]
+        self.assertIn("unproven timeout", net_steps)
+        self.assertIn("no static try proof", net_steps)
+
+        py_only = Path(self.tmp.name, "py-unrec-net")
+        write_files(py_only, {"sdk.py": "import openai\ndef ask_ai():\n    return openai.OpenAI()\n", "rel.js": "export const r = () => fetch('/api/profile');\n"})
+        py_pkt = teach.build(py_only)
+        for style in ("pseudocode", "story"):
+            txt = explain(py_pkt, "network_failures", style=style)["lesson"].lower()
+            self.assertNotIn("stays inside the local process", txt)
+            self.assertNotIn("outages do not hit", txt)
+
+        # 2. Environment set/default/write/remove/check/read never claim values are absent from source.
+        for label, body, expected in (
+            ("set", 'os.environ["K"] = "hardcoded"', "sets K"),
+            ("default", 'os.environ.setdefault("K", "hardcoded")', "sets a default for K"),
+            ("write", 'os.environ.update({"K": "v"})', "changes the environment"),
+            ("remove", 'del os.environ["K"]', "removes K"),
+            ("check", 'return "K" in os.environ', "checks whether K is set"),
+            ("read-fallback", 'return os.getenv("K", "fallback")', "reads K"),
+        ):
+            env_dir = Path(self.tmp.name, f"env-{label}")
+            write_files(env_dir, {"app.py": f"import os\ndef f():\n    {body}\n"})
+            env_pkt = teach.build(env_dir)
+            for style in ("pseudocode", "story", "example"):
+                txt = explain(env_pkt, "secrets", style=style)["lesson"]
+                self.assertNotIn("baking", txt, (label, style))
+                self.assertNotIn("outside source files", txt, (label, style))
+                self.assertNotIn("without editing code", txt, (label, style))
+                self.assertIn(expected, txt, (label, style))
+
+        # 3. Architecture allowed_box_ids includes component helpers and shared helpers in question facts.
+        arch_dir = Path(self.tmp.name, "arch-helpers")
+        write_files(
+            arch_dir,
+            {
+                "shared.py": "def common():\n    return 1\n",
+                "one.py": "from shared import common\ndef helper_a():\n    return common()\ndef main_a():\n    return helper_a()\nif __name__ == '__main__':\n    main_a()\n",
+                "two.py": "from shared import common\ndef main_b():\n    return common()\nif __name__ == '__main__':\n    main_b()\n",
+            },
+        )
+        arch_pkt = teach.build(arch_dir)
+        self.assertEqual(len(arch_pkt["box_ids"]), 4)
+        for bid in arch_pkt["box_ids"]:
+            res = explain(arch_pkt, "architecture", connection=lambda _p, b=bid: json.dumps({"lesson": "L.", "analogy": "A.", "check_question": "Q?", "box_ids": [b]}))
+            self.assertEqual(res["box_ids"], [bid])
+
     def test_the_analogy_lesson_adds_a_picture_instead_of_repeating_the_answer(self):
         for qid in teach.QUESTION_IDS:
             question = next(q for q in self.packet["questions"] if q["id"] == qid)
