@@ -211,7 +211,77 @@ class PythonNotesTest(unittest.TestCase):
         self.assertGreater(checked, 500)
 
 
+    def test_review_cases_say_only_what_is_true(self):
+        got = notes(
+            """\
+            from errors import *
+
+            @(
+                cache
+            )
+            def a(xs):
+                try:
+                    go()
+                except* ValueError:
+                    pass
+                yield from xs
+
+            def b():
+                try:
+                    go()
+                except Exception:
+                    pass
+            """
+        )
+        # a multi-line decorator still finds its definition; except* is not described as a plain except
+        self.assertEqual(
+            got["a()"],
+            [(4, "pattern", "decorator"), (7, "pattern", "try / except*"), (11, "pattern", "generator (yield from)")],
+        )
+        # `import *` may rebind Exception: no claim about how much it catches, but the empty block is still true
+        self.assertEqual(got["b()"], [(14, "pattern", "try / except"), (16, "tricky", "error ignored")])
+
+    def test_a_local_exception_class_gets_no_breadth_claim(self):
+        got = notes("class Exception(ValueError):\n    pass\n\n\ndef f():\n    try:\n        go()\n    except Exception:\n        log()\n")
+        self.assertEqual(got["f()"], [(6, "pattern", "try / except")])
+
+    def test_a_deep_but_valid_expression_still_charts(self):
+        deep = " + ".join(["1"] * 400)
+        got = notes(f"@deco({deep})\ndef f(x=[{deep}]):\n    return x\n")
+        self.assertEqual([n[2] for n in got["f()"]], ["decorator", "shared default value"])
+
+    def test_a_note_past_the_kept_lines_carries_its_line_of_code(self):
+        body = "".join(f"    x{i} = {i}\n" for i in range(45))
+        box = python_file("t.py", f"def f(y):\n{body}    if not y:\n        return None\n    return y\n".encode())
+        info = box["children"][0]["meet_your_code"]
+        self.assertEqual(info["notes"], [{**info["notes"][0], "line": 47, "code": "if not y:"}])
+        self.assertNotIn("if not y", info["text"])
+
+    def test_the_words_are_fixed_for_each_pattern(self):
+        box = python_file("t.py", b"async def f(x):\n    if not x:\n        return None\n    try:\n        await x\n    except KeyError:\n        pass\n    return x\n")
+        texts = {n["name"]: n["text"] for n in box["children"][0]["meet_your_code"]["notes"]}
+        self.assertEqual(
+            texts,
+            {
+                "guard clause": "If this condition holds, the function leaves right here (return), so the lines after it only run when the condition does not hold.",
+                "try / except": "If code inside try raises an error that one of the excepts below names, Python runs that except block instead of passing the error up to whoever called this code.",
+                "await": "await pauses this function until the awaited work finishes; meanwhile other tasks can run.",
+                "error ignored": "This except does nothing with the error: the program carries on as if nothing went wrong, and nobody is told.",
+            },
+        )
+
+
 class JavaScriptNotesTest(unittest.TestCase):
+    def test_try_finally_alone_is_not_called_a_catch_and_siblings_keep_their_own_notes(self):
+        got = js_notes(
+            "export const a = () => { try { go(); } finally { stop(); } }, b = (x) => x ?? 1;\n"
+            "class C { static { var y = 1; } }\n",
+            "t.js",
+        )
+        self.assertEqual(got["a()"], [(1, "pattern", "try / finally")])
+        self.assertEqual(got["b()"], [(1, "pattern", "default with ??")])
+        self.assertEqual(got["C"], [])  # a static block keeps its own var names
+
     def test_each_pattern_is_noted_on_the_line_it_starts(self):
         got = js_notes(
             """\

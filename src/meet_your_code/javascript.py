@@ -1464,6 +1464,7 @@ def _file(name, source):
     except UnicodeDecodeError:
         raise PlanError(f"{name}: source is not UTF-8") from None
     root = _tree(Path(name).suffix, text.encode())
+    source_lines = text.split("\n")
     if root.has_error or any(
         _word(n.child_by_field_name("open_tag").child_by_field_name("name"))
         != _word(n.child_by_field_name("close_tag").child_by_field_name("name"))
@@ -1523,7 +1524,8 @@ def _file(name, source):
             info["security"] = sec_list
         if plain_list:
             info["plain"] = plain_list
-        notes = annotate.javascript(outer)
+        # The definition itself, not its statement: a declaration can hold several functions.
+        notes = annotate.fit(annotate.javascript(node), source_lines, info)
         if notes:
             info["notes"] = notes
         children.append(

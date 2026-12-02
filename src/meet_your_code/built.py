@@ -316,7 +316,8 @@ def python_file(name, source):
                 decoded, definitions = text.decode(), _definitions(root)
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")  # a bad escape warns; compile above accepted the code
-                    by_line = annotate.python_definitions(ast.parse(decoded))
+                    tree = ast.parse(decoded)
+                by_line, shadowed, source_lines = annotate.python_definitions(tree), annotate.shadowed(tree), decoded.split("\n")
                 scope = _mark_scope(list(root.named_children))
                 from meet_your_code.plain import for_box as plain_for_box
                 from meet_your_code.security import constants as security_constants
@@ -339,7 +340,9 @@ def python_file(name, source):
             lines = plain_for_box(node, scope, constants)
             if lines:
                 info["plain"] = lines
-            notes = annotate.python(by_line[start]) if start in by_line else []
+            def_line = node.start_point[0] + 1  # the def or class keyword, as python_definitions keys it
+            notes = annotate.python(by_line[def_line], decoded, shadowed) if def_line in by_line else []
+            notes = annotate.fit(notes, source_lines, info)
             if notes:
                 info["notes"] = notes
             child = f"{name}:{ident}:{start}"

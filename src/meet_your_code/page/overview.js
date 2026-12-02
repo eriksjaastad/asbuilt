@@ -2,6 +2,7 @@
 // answers the five predictable technical questions on a chalkboard with dual-coded visual
 // diagrams (D-002, D-028), and supports interactive explanations and Feynman teach-back.
 import { renderAnnotatedSource, sourceSummary } from "./annotated.js";
+import { titled } from "./code.js";
 
 export const NO_PATH_LABEL = "No path from an entry point found by Meet Your Code";
 export const NO_PATH_HINT = "Meet Your Code found nothing that runs this; worth asking your agent";
@@ -71,25 +72,7 @@ export function safeUrl(url) {
   return "";
 }
 
-/** Short human-readable heading for one parser-proven security `fact`. */
-export function titled(fact) {
-  if (fact?.kind === "input") return "Reads what a person types";
-  if (fact?.kind === "env") {
-    if (fact.how === "check") return "Checks an environment setting";
-    if (["remove", "default", "set", "write"].includes(fact.how)) return "Changes an environment setting";
-    return "Reads an environment setting";
-  }
-  if (fact?.kind === "calls out") {
-    if (fact.way === "command") return "Runs a program outside this one";
-    if (fact.way === "connect") return "Opens a network connection";
-    return "Makes a network request";
-  }
-  // javascript.py's kinds for the same facts
-  if (fact?.kind === "net") return "Makes a network request";
-  if (fact?.kind === "proc") return "Runs a program outside this one";
-  if (fact?.kind === "file" && fact.how === "write") return "Writes or changes files";
-  return "Something to know";
-}
+export { titled };
 
 const list = (value) => (Array.isArray(value) ? value : []);
 

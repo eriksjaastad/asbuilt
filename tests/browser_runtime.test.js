@@ -147,6 +147,14 @@ test("browser page with the real runtime charts exactly what the command line ch
     const noted = (id) => charted.overview.boxes[id].notes.map((n) => `${n.line} ${n.name}`);
     assert.deepEqual(noted("demo/app.py:run:7"), ["10 try / except"]);
     assert.deepEqual(noted("web/main.js:load:4"), ["5 await", "6 await"]);
+    // The reader's path: a component, its file, then the function's code with its notes beside it.
+    await page.locator('[data-action="select-tab"]').first().click();
+    await page.locator('[data-action="open-component"]').first().click();
+    await page.locator('[data-action="open-file"][data-file="demo/app.py"]').click();
+    await page.locator("details.ov-source summary", { hasText: "Source code with" }).first().click();
+    const annotated = page.locator(".ov-annotated").first();
+    await annotated.waitFor({ state: "visible" });
+    assert.match(await annotated.textContent(), /10\s*try:.*Common pattern: try \/ except/s);
     const history = charted.teach.why.vibe_summary;
     assert.match(history, /could not read this project's git history/);
     assert.doesNotMatch(history, /No DECISIONS\.md file or git commit history was found/);

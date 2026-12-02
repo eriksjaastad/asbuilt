@@ -6,7 +6,8 @@ claims only what the language itself guarantees; anything that would need to kno
 refers to at run time is left unsaid. Where the code touches the outside world (network, the
 environment, typed input) comes from security.py's facts, which carry their own line.
 
-A note is {"line": n, "kind": "pattern" | "tricky", "name": short title, "text": one or two sentences}.
+A note is {"line": n, "kind": "pattern" | "tricky", "name": short title, "text": one or two sentences},
+plus "code" (that line's source) when the box does not show the line (see `fit`).
 """
 
 import ast
@@ -29,6 +30,11 @@ _PY_TEXT = {
         "block instead of passing the error up to whoever called this code.",
     ),
     "finally": ("try / finally", "The finally block below runs whether or not an error happened in the try."),
+    "try_star": (
+        "try / except*",
+        "except* handles an error group: each except* takes the errors in the group that it names, "
+        "and any errors no except* names still go up to whoever called this code.",
+    ),
     "decorator": (
         "decorator",
         "The @ line wraps the definition below it: when Python reaches the definition, it hands the "
@@ -44,6 +50,11 @@ _PY_TEXT = {
         "generator (yield)",
         "yield makes the function it sits in a generator: it hands back one value, pauses here, and "
         "carries on only when the next value is asked for.",
+    ),
+    "yield_from": (
+        "generator (yield from)",
+        "yield from makes the function it sits in a generator and hands over to another iterable: each value "
+        "that iterable produces is passed straight out, one at a time, until it runs out.",
     ),
     "lambda": ("lambda", "lambda makes a small function with no name, written as one expression."),
     "star": (
@@ -99,9 +110,10 @@ def _note(notes, line, kind, key, table, **fill):
         notes.append(note)
 
 
-def _short(node, most=40):
-    """The source of `node` on one line, cut to `most` characters."""
-    text = " ".join(ast.unparse(node).split())
+def _short(source, node, most=40):
+    """The source of `node` on one line, cut to `most` characters. Sliced from the text, never
+    rebuilt from the tree: ast.unparse recurses, and a long valid expression would overflow it."""
+    text = " ".join((ast.get_source_segment(source, node) or "").split())
     return text if len(text) <= most else text[: most - 1] + "…"
 
 
@@ -113,7 +125,7 @@ def _empty(body):
     )
 
 
-def _function(fn, notes):
+def _function(fn, notes, source):
     """Notes on a def line and its body's top level: decorators, flexible arguments, defaults, guards."""
     args = fn.args
     star = []
@@ -125,44 +137,82 @@ def _function(fn, notes):
         _note(notes, fn.lineno, "pattern", "star", _PY_TEXT, what="; ".join(star) + ".")
     for default in [*args.defaults, *(d for d in args.kw_defaults if d is not None)]:
         if isinstance(default, (ast.List, ast.Dict, ast.Set)):
-            _note(notes, default.lineno, "tricky", "mutable_default", _PY_TRICKY, shown=_short(default, 20))
+            _note(notes, default.lineno, "tricky", "mutable_default", _PY_TRICKY, shown=_short(source, default, 20))
     for stmt in fn.body[:-1]:  # the last statement has nothing after it to skip
         if isinstance(stmt, ast.If) and not stmt.orelse and isinstance(stmt.body[-1], (ast.Return, ast.Raise)):
             how = "return" if isinstance(stmt.body[-1], ast.Return) else "it raises an error"
             _note(notes, stmt.lineno, "pattern", "guard", _PY_TEXT, how=how)
 
 
-def python(definition):
-    """The notes for one top-level `ast` function or class definition, by line, tricky parts first on a line."""
+_BROAD = ("Exception", "BaseException")
+
+
+def _handler(handler, notes, shadowed_names):
+    """Notes on one plain except clause: how much it catches, and whether it drops the error."""
+    if handler.type is None:
+        _note(notes, handler.lineno, "tricky", "bare_except", _PY_TRICKY, shown="A bare except:")
+    elif isinstance(handler.type, ast.Name) and handler.type.id in _BROAD and handler.type.id not in shadowed_names:
+        if handler.type.id == "BaseException":
+            _note(notes, handler.lineno, "tricky", "bare_except", _PY_TRICKY, shown="except BaseException")
+        else:
+            _note(notes, handler.lineno, "tricky", "broad_except", _PY_TRICKY, name="Exception")
+    if _empty(handler.body):
+        _note(notes, handler.lineno, "tricky", "silent_except", _PY_TRICKY)
+
+
+def shadowed(tree):
+    """The built-in exception names `_BROAD` that this module binds itself anywhere (an import, a def or
+    class, an assignment, a parameter, an `as`): there, `except Exception` may not mean the built-in."""
+    found = set()
+    for node in ast.walk(tree):
+        names = []
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names = [node.name]
+        elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            names = [node.id]
+        elif isinstance(node, ast.alias):  # `import *` may bring in either name
+            names = list(_BROAD) if node.name == "*" else [node.asname or node.name.split(".")[0]]
+        elif isinstance(node, ast.arg):
+            names = [node.arg]
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            names = [node.name]
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            names = node.names
+        found.update(n for n in names if n in _BROAD)
+    return found
+
+
+def python(definition, source, shadowed_names=frozenset()):
+    """The notes for one top-level `ast` function or class definition of the module `source`, by line,
+    tricky parts first on a line. `shadowed_names`: see `shadowed`."""
     notes = []
     for node in ast.walk(definition):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             for deco in node.decorator_list:
-                _note(notes, deco.lineno, "pattern", "decorator", _PY_TEXT, name=_short(deco))
+                _note(notes, deco.lineno, "pattern", "decorator", _PY_TEXT, name=_short(source, deco))
             if not isinstance(node, ast.ClassDef):
-                _function(node, notes)
+                _function(node, notes, source)
         elif isinstance(node, (ast.With, ast.AsyncWith)):
             _note(notes, node.lineno, "pattern", "with", _PY_TEXT)
-        elif isinstance(node, (ast.Try, ast.TryStar)):
+        elif isinstance(node, ast.TryStar):  # an except* takes only part of a group: no plain-except claims
+            _note(notes, node.lineno, "pattern", "try_star", _PY_TEXT)
+            if node.finalbody:
+                _note(notes, node.lineno, "pattern", "finally", _PY_TEXT)
+        elif isinstance(node, ast.Try):
             if node.handlers:
                 _note(notes, node.lineno, "pattern", "try", _PY_TEXT)
             if node.finalbody:  # the finally keyword has no position of its own in the tree
                 _note(notes, node.lineno, "pattern", "finally", _PY_TEXT)
-        elif isinstance(node, ast.ExceptHandler):
-            if node.type is None:
-                _note(notes, node.lineno, "tricky", "bare_except", _PY_TRICKY, shown="A bare except:")
-            elif isinstance(node.type, ast.Name) and node.type.id == "BaseException":
-                _note(notes, node.lineno, "tricky", "bare_except", _PY_TRICKY, shown="except BaseException")
-            elif isinstance(node.type, ast.Name) and node.type.id == "Exception":
-                _note(notes, node.lineno, "tricky", "broad_except", _PY_TRICKY, name=node.type.id)
-            if _empty(node.body):
-                _note(notes, node.lineno, "tricky", "silent_except", _PY_TRICKY)
+            for handler in node.handlers:
+                _handler(handler, notes, shadowed_names)
         elif type(node) in _PY_COMPREHENSION:
             _note(notes, node.lineno, "pattern", type(node).__name__, {type(node).__name__: ("comprehension", _PY_COMPREHENSION[type(node)])})
         elif isinstance(node, ast.Await):
             _note(notes, node.lineno, "pattern", "await", _PY_TEXT)
-        elif isinstance(node, (ast.Yield, ast.YieldFrom)):
+        elif isinstance(node, ast.Yield):
             _note(notes, node.lineno, "pattern", "yield", _PY_TEXT)
+        elif isinstance(node, ast.YieldFrom):
+            _note(notes, node.lineno, "pattern", "yield_from", _PY_TEXT)
         elif isinstance(node, ast.Lambda):
             _note(notes, node.lineno, "pattern", "lambda", _PY_TEXT)
         elif isinstance(node, ast.NamedExpr):
@@ -179,12 +229,33 @@ def python(definition):
 
 
 def python_definitions(tree):
-    """Each top-level def or class of a parsed module, by the line it starts on (its first decorator)."""
-    found = {}
-    for stmt in tree.body:
-        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            found[min([stmt.lineno, *(d.lineno for d in stmt.decorator_list)])] = stmt
-    return found
+    """Each top-level def or class of a parsed module, by the line of its `def`, `async def` or `class`
+    keyword: tree-sitter starts the definition there too, however its decorators are written."""
+    return {s.lineno: s for s in tree.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+
+
+CODE_CAP = 200  # characters of a line kept with a note the box does not show; a longer line loses the note
+
+
+def fit(notes, source_lines, info):
+    """The notes a box can show beside its code. A note on a line `info["text"]` shows whole stays as it
+    is; one on a later line of the box carries that line's code when it is short enough to show; the
+    rest are dropped. A line cut at built.CHAR_CAP is not shown whole, so a note there is dropped."""
+    start, end = info["lines"]
+    shown = info["text"].split("\n")
+    whole = len(shown) - 1 if "cut at" in (info.get("rest") or "") else len(shown)
+    kept = []
+    for note in notes:
+        at = note["line"] - start
+        if not start <= note["line"] <= end or whole <= at < len(shown):
+            continue
+        if at >= len(shown):
+            code = source_lines[note["line"] - 1].strip() if note["line"] <= len(source_lines) else ""
+            if not code or len(code) > CODE_CAP:
+                continue
+            note = {**note, "code": code}
+        kept.append(note)
+    return kept
 
 
 # JavaScript/TypeScript, from the tree-sitter node javascript.py charts (the same grammar in the browser).
@@ -239,10 +310,20 @@ _JS_TRICKY = {
     ),
     "var": (
         "var",
-        "var belongs to the whole enclosing function (or the whole file), not only the block it is written "
-        "in, and exists as undefined before this line; let and const avoid both surprises.",
+        "var is shared by the whole enclosing function (at the top level, the whole file), not only the block "
+        "it is written in, and its name can be used above this line without an error; let and const are "
+        "limited to their block.",
     ),
 }
+
+
+def _in_static_block(node):
+    """True inside a class `static { }` block, which keeps its own var names."""
+    while node is not None:
+        if node.type == "class_static_block":
+            return True
+        node = node.parent
+    return False
 
 
 def _js_walk(node):
@@ -261,7 +342,8 @@ def javascript(definition):
         line = node.start_point[0] + 1
         kind = node.type
         if kind == "try_statement":
-            _note(notes, line, "pattern", "try", _JS_TEXT)
+            if node.child_by_field_name("handler") is not None:  # try/finally alone catches nothing
+                _note(notes, line, "pattern", "try", _JS_TEXT)
             fin = node.child_by_field_name("finalizer")
             if fin is not None:
                 _note(notes, fin.start_point[0] + 1, "pattern", "finally", _JS_TEXT)
@@ -288,7 +370,7 @@ def javascript(definition):
             name = node.child_by_field_name("name")
             if name is not None and name.type in ("object_pattern", "array_pattern"):
                 _note(notes, line, "pattern", name.type, _JS_TEXT)
-        elif kind == "variable_declaration":  # `var`; let and const are lexical_declaration
+        elif kind == "variable_declaration" and not _in_static_block(node):  # `var`; let and const are lexical
             _note(notes, line, "tricky", "var", _JS_TRICKY)
         elif kind == "while_statement":
             cond = node.child_by_field_name("condition")
