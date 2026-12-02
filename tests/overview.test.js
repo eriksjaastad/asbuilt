@@ -286,7 +286,8 @@ test("explain cycles five angles with one button and teach-back sends the user's
     sent.push(body);
     if (body.action === "teach_back") {
       return { source: "curriculum", verdict: "not_checked", what_the_code_does: "It reads API_KEY.",
-               you_named: ["reads environment variable API_KEY"], what_to_add: [] };
+               right: [], named: [{ text: "run() reads API_KEY from the environment", where: "lines 3-5 of run.py" }],
+               wrong: [], missed: [] };
     }
     press += 1;
     const fromModel = press >= 4;
@@ -328,17 +329,27 @@ test("explain cycles five angles with one button and teach-back sends the user's
 });
 
 test("offline teach-back never shows a verdict; a model's verdict names who judged it", () => {
-  const offline = renderCheck({ verdict: "not_checked", what_the_code_does: "x", you_named: ["F"], what_to_add: ["G"] });
+  const at = (text, where) => ({ text, where });
+  // Even a result that (wrongly) carries `right` items offline never shows them as right.
+  const offline = renderCheck({ verdict: "not_checked", what_the_code_does: "x", right: [at("R", "line 1 of r.py")],
+                                named: [at("F", "line 2 of f.py")], wrong: [at("W", "line 3 of w.py")], missed: [at("G", "line 4 of g.py")] });
   assert.match(offline, /can't tell whether your explanation is right/);
-  assert.doesNotMatch(offline, /got these facts right|judged|correct|Spot on/i);
-  assert.ok(offline.includes("Facts you named:") && offline.includes("Facts you didn&#39;t mention:"));
+  assert.doesNotMatch(offline, /got these right|judged|correct|Spot on|>R</i);
+  assert.ok(offline.includes("You named these. Check you said what the code does:") && offline.includes("You missed these:"));
+  assert.ok(offline.includes("Not found in your code:"));
+  for (const where of ["line 2 of f.py", "line 3 of w.py", "line 4 of g.py"]) {
+    assert.ok(offline.includes(`<span class="ov-where">${where}</span>`), where);
+  }
   // An unknown verdict is treated as unchecked, never as a pass.
   assert.match(renderCheck({ verdict: "perfect", what_the_code_does: "x" }), /can't tell/);
-  const model = renderCheck({ source: "model", verdict: "needs_review", what_you_nailed: [], what_to_fix: ["reads <K>"],
-                              what_to_add: [], coach_reply: "Close.", what_the_code_does: "x" });
+  const model = renderCheck({ source: "model", verdict: "needs_review", right: [at("reads A", "line 1 of a.py")],
+                              wrong: [at("reads <K>", "lines 6-7 of <k>.py")], missed: [at("reads M", "")],
+                              coach_reply: "Close.", what_the_code_does: "x" });
   assert.ok(model.includes("Your AI model judged something wrong or missing."));
   assert.ok(model.includes("its wording was not checked."));
-  assert.ok(model.includes("reads &lt;K&gt;"));
+  assert.ok(model.includes("You got these right:") && model.includes("You got these wrong:") && model.includes("You missed these:"));
+  assert.ok(model.includes("reads &lt;K&gt; <span class=\"ov-where\">lines 6-7 of &lt;k&gt;.py</span>"));
+  assert.ok(model.includes("<li>reads M</li>"), "an item with no parsed place shows no empty location");
   assert.match(renderCheck({ error: "<boom>" }), /Could not check this: &lt;boom&gt;/);
 });
 
@@ -921,7 +932,9 @@ test("meet-your-code DIR shows the questions you'll be asked, and one lights its
     await check.waitFor();
     const said = await check.innerText();
     assert.ok(said.includes("can't tell whether your explanation is right"), said);
-    assert.doesNotMatch(said, /got these facts right|Spot on|correct/i);
+    assert.doesNotMatch(said, /got these right|Spot on|correct/i);
+    // #9297: what the answer named is tied to the lines the parser found it on.
+    assert.match(await check.locator(".ov-where").first().innerText(), /^lines? \d+(-\d+)? of run\.py$/);
     await page.locator('[data-action="back"]').click();
     assert.equal(await page.locator('[data-question="secrets"]').getAttribute("aria-pressed"), "false");
     await page.locator('[data-action="set-mode"][data-mode="pro"]').click();

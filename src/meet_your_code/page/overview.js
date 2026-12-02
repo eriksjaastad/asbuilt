@@ -643,10 +643,6 @@ export const ANGLES = ["analogy", "visual", "pseudocode", "story", "example"];
 
 const strings = (items) => list(items).filter((x) => typeof x === "string");
 
-function bullets(title, items) {
-  const rows = strings(items);
-  return rows.length ? `<p><strong>${esc(title)}</strong></p><ul>${rows.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-}
 
 // Who wrote these words: Meet Your Code from the parsed code, or the user's AI model (which Meet Your Code did not check).
 function sourceLine(result) {
@@ -680,6 +676,14 @@ const VERDICT_TEXT = {
   needs_review: "Your AI model judged something wrong or missing. Look again at the facts below.",
 };
 
+// Teach-back items (#9297): what the code does, and the lines it was parsed from.
+function facts(title, items) {
+  const rows = list(items).filter((x) => x && typeof x.text === "string");
+  if (!rows.length) return "";
+  const where = (x) => (typeof x.where === "string" && x.where ? ` <span class="ov-where">${esc(x.where)}</span>` : "");
+  return `<p><strong>${esc(title)}</strong></p><ul>${rows.map((x) => `<li>${esc(x.text)}${where(x)}</li>`).join("")}</ul>`;
+}
+
 /** A teach-back result. Offline (`not_checked`) it never says right or wrong: it shows what the code does. */
 export function renderCheck(result, answer = "") {
   // The question's answer is often already on the page: point at it rather than print it twice.
@@ -695,16 +699,17 @@ export function renderCheck(result, answer = "") {
     return `<div class="ov-check" data-verdict="not_checked">
       <p><strong>Meet Your Code can't tell whether your explanation is right.</strong> It can show you what your code does.</p>
       ${codeDoes(result.what_the_code_does)}
-      ${bullets("Facts you named:", result.you_named)}
-      ${bullets("Facts you didn't mention:", result.what_to_add)}
+      ${facts("You named these. Check you said what the code does:", result.named)}
+      ${facts("Not found in your code:", result.wrong)}
+      ${facts("You missed these:", result.missed)}
     </div>`;
   }
   return `<div class="ov-check" data-verdict="${esc(result.verdict)}">
     ${sourceLine(result)}
     <p><strong>${esc(VERDICT_TEXT[result.verdict])}</strong></p>
-    ${bullets("You got these facts right:", result.what_you_nailed)}
-    ${bullets("Check these again:", result.what_to_fix)}
-    ${bullets("You left these out:", result.what_to_add)}
+    ${facts("You got these right:", result.right)}
+    ${facts("You got these wrong:", result.wrong)}
+    ${facts("You missed these:", result.missed)}
     ${result.coach_reply ? `<p>${esc(result.coach_reply)}</p>` : ""}
     <p class="ov-card-meta">What the code does: ${esc(result.what_the_code_does)}</p>
   </div>`;

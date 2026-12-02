@@ -288,7 +288,7 @@ class TeacherTest(unittest.TestCase):
             visible = {k: v for k, v in back.items() if k not in ("box_ids", "fact_ids")}
             text = json.dumps(visible, ensure_ascii=False)
             self.assertNotRegex(text, raw, qid)
-            seen += len(re.findall(r"\bat lines? \d+", text))
+            seen += len(re.findall(r"\blines? \d+", text))
         self.assertGreater(seen, 0, "the fixture must exercise at least one location sentence")
         # A live model sees the packet and the style guidance: neither may hand it the raw form to copy.
         prompts = []
@@ -329,28 +329,84 @@ class TeacherTest(unittest.TestCase):
             "fire_kiln does NOT read STUDIO_API_KEY from the environment; it hardcodes it.",
             "fire_kiln hardcodes STUDIO_API_KEY in source, not the environment.",
             "I have no idea, the AI wrote it.",
-            "",
         ]
-        for text in wrong[:3] + ["fire_kiln reads STUDIO_API_KEY from the environment."]:
-            res = check_teach_back(self.packet, "secrets", text)
-            self.assertEqual(res["source"], "curriculum")
-            self.assertEqual(res["verdict"], "not_checked", text)
-            self.assertEqual(res["what_you_nailed"], [], text)
-            self.assertNotRegex(res["coach_reply"].lower(), "spot on|correct|nailed|great", text)
-            self.assertEqual(res["what_the_code_does"], self.packet["questions"][0]["vibe_summary"])
+        for text in [*wrong, "fire_kiln reads STUDIO_API_KEY from the environment."]:
+            for qid in teach.QUESTION_IDS:
+                res = check_teach_back(self.packet, qid, text)
+                self.assertEqual((res["source"], res["verdict"], res["right"]), ("curriculum", "not_checked", []), text)
+                shown = json.dumps({k: v for k, v in res.items() if k != "box_ids"}).lower()
+                self.assertNotRegex(shown, r"correct|spot on|nailed|great|well done|solid", (qid, text))
+                q = next(x for x in self.packet["questions"] if x["id"] == qid)
+                self.assertEqual(res["what_the_code_does"], q["vibe_summary"])
         named = check_teach_back(self.packet, "secrets", wrong[0])
-        self.assertIn("reads environment variable STUDIO_API_KEY", named["you_named"])
+        self.assertEqual(named["named"], [{
+            "text": "fire_kiln() reads STUDIO_API_KEY from the environment",
+            "where": "lines 4-9 of kiln.py", "file": "kiln.py", "line": 4,
+        }])
+        self.assertEqual(named["missed"], [])
+        unnamed = check_teach_back(self.packet, "secrets", wrong[2])
+        self.assertEqual((unnamed["named"], [m["where"] for m in unnamed["missed"]]), ([], ["lines 4-9 of kiln.py"]))
+
+    def test_every_teach_back_item_is_tied_to_the_lines_it_was_parsed_from(self):
+        """#9297: right, missed and wrong each point at a line of code the parser found."""
+        sources = {}
+        for qid in teach.QUESTION_IDS:
+            res = check_teach_back(self.packet, qid, "x")
+            for item in res["missed"]:
+                if qid == "libraries":  # manifests are read as data, so a package points at its file
+                    self.assertEqual((item["where"], item["file"], item["line"]), ("pyproject.toml",) * 2 + (None,))
+                    continue
+                self.assertRegex(item["where"], r"^lines? \d+(-\d+)? of [\w./-]+$", (qid, item))
+                self.assertIsInstance(item["line"], int)
+                path = self.root / item["file"]
+                sources.setdefault(path, path.read_text().splitlines())
+                self.assertLessEqual(item["line"], len(sources[path]))
+        self.assertIn(self.root / "kiln.py", sources)
+        # The entry point, the data way in, is tied to the function that starts it.
+        entry = check_teach_back(self.packet, "data_and_writes", "x")["missed"][0]
+        self.assertEqual((entry["where"], entry["line"]), ("lines 4-9 of kiln.py", 4))
+
+    def test_offline_teach_back_says_what_the_answer_names_that_the_code_does_not_hold(self):
+        res = check_teach_back(self.packet, "secrets", "fire_kiln reads OPENAI_API_KEY and STUDIO_API_KEY")
+        self.assertEqual(res["right"], [])
+        self.assertEqual([w["text"] for w in res["wrong"]], [
+            "You wrote OPENAI_API_KEY, but Meet Your Code found no environment access to OPENAI_API_KEY "
+            "in the code it read. The keys it found are STUDIO_API_KEY.",
+        ])
+        # Something absent has no line of its own; the key that was found keeps its lines.
+        self.assertEqual((res["wrong"][0]["where"], res["wrong"][0]["line"]), ("", None))
+        self.assertEqual([n["where"] for n in res["named"]], ["lines 4-9 of kiln.py"])
+        net = check_teach_back(self.packet, "network_failures",
+                               "It posts to https://api.stripe.com/v1 and kiln.example.com; see kiln.py, os.environ")
+        self.assertEqual([w["text"].split(",")[0] for w in net["wrong"]], ["You wrote api.stripe.com"])
+        # Names it holds, file names, code words and plain capitals are never flagged.
+        for qid, text in (("secrets", "It reads STUDIO_API_KEY, not an API or URL."),
+                          ("network_failures", "kiln.example.com via requests.post in kiln.py with os.environ")):
+            self.assertEqual(check_teach_back(self.packet, qid, text)["wrong"], [], text)
+        # A key worked out while the code runs can't be ruled out, and the check says so.
+        dyn = Path(self.tmp.name, "dynamic-app")
+        write_files(dyn, {"app.py": "import os\n\ndef main(name):\n    return os.environ[name]\n"})
+        said = check_teach_back(teach.build(dyn), "secrets", "main reads SECRET_TOKEN")["wrong"][0]["text"]
+        self.assertIn("can't rule this one out", said)
 
     def test_offline_teach_back_names_only_whole_words_and_only_facts_that_exist(self):
         # "entry" and "country" must not count as "try"; "no timeout" is not a parsed fact either.
         res = check_teach_back(self.packet, "network_failures", "Entry to the country has no try and no timeout.")
-        self.assertEqual(res["you_named"], [])
+        self.assertEqual(res["named"], [])
         empty = Path(self.tmp.name, "plain-app")
         write_files(empty, {"main.py": "def main():\n    return 1\n"})
         bare = teach.build(empty)
         for qid in ("secrets", "network_failures"):
             res = check_teach_back(bare, qid, "It keeps secrets in the environment with try and timeout.")
-            self.assertEqual((res["you_named"], res["what_to_add"]), ([], []), qid)
+            self.assertEqual((res["named"], res["missed"], res["wrong"]), ([], [], []), qid)
+
+    def test_a_key_only_set_or_checked_is_never_called_a_read(self):
+        app = Path(self.tmp.name, "env-app")
+        write_files(app, {"app.py": 'import os\n\ndef main():\n    os.environ["MODE"] = "x"\n    return "HOME" in os.environ\n'})
+        texts = [f["text"] for f in check_teach_back(teach.build(app), "secrets", "x")["missed"]]
+        self.assertTrue(texts)
+        for text in texts:
+            self.assertNotIn("reads", text)
 
     def live(self, **reply):
         base = {"correct_fact_ids": [], "wrong_fact_ids": [], "missing_fact_ids": [],
@@ -358,32 +414,57 @@ class TeacherTest(unittest.TestCase):
         return lambda _prompt: json.dumps({**base, **reply})
 
     def test_live_teach_back_confirms_only_parsed_facts_picked_by_id(self):
-        res = check_teach_back(self.packet, "secrets", "fire_kiln reads STUDIO_API_KEY",
-                               connection=self.live(correct_fact_ids=["F1", "F2"],
-                                                    box_ids=[self.packet["box_ids"][0]]))
-        self.assertEqual(res["source"], "model")
-        self.assertEqual(res["verdict"], "solid")
-        self.assertEqual(res["what_you_nailed"], [
-            "reads environment variable STUDIO_API_KEY",
-            "touches the environment in fire_kiln(), at lines 4-9 of kiln.py",
+        two = Path(self.tmp.name, "two-keys")
+        write_files(two, {"app.py": (
+            "import os\n\ndef load():\n    return os.getenv(\"A_KEY\")\n\n"
+            "def save():\n    return os.getenv(\"B_KEY\")\n"
+        )})
+        packet = teach.build(two)
+        res = check_teach_back(packet, "secrets", "load reads A_KEY and save reads B_KEY",
+                               connection=self.live(correct_fact_ids=["F1", "F2"], box_ids=[packet["box_ids"][0]]))
+        self.assertEqual((res["source"], res["verdict"]), ("model", "solid"))
+        self.assertEqual(res["right"], [
+            {"text": "load() reads A_KEY from the environment", "where": "lines 3-4 of app.py", "file": "app.py", "line": 3},
+            {"text": "save() reads B_KEY from the environment", "where": "lines 6-7 of app.py", "file": "app.py", "line": 6},
         ])
-        # Any fact the student got wrong means it is never "solid"; one left out is "partial".
-        wrong = check_teach_back(self.packet, "secrets", "x",
-                                 connection=self.live(correct_fact_ids=["F1"], wrong_fact_ids=["F2"]))
-        self.assertEqual((wrong["verdict"], wrong["what_to_fix"]),
-                         ("needs_review", ["touches the environment in fire_kiln(), at lines 4-9 of kiln.py"]))
-        partial = check_teach_back(self.packet, "secrets", "x",
-                                   connection=self.live(correct_fact_ids=["F1"], missing_fact_ids=["F2"]))
-        self.assertEqual(partial["verdict"], "partial")
-        nothing = check_teach_back(self.packet, "secrets", "x", connection=self.live())
+        self.assertEqual((res["wrong"], res["missed"]), ([], []))
+        # Any fact judged wrong means it is never "solid"; one left out is "partial".
+        wrong = check_teach_back(packet, "secrets", "x", connection=self.live(correct_fact_ids=["F1"], wrong_fact_ids=["F2"]))
+        self.assertEqual((wrong["verdict"], [w["where"] for w in wrong["wrong"]]), ("needs_review", ["lines 6-7 of app.py"]))
+        partial = check_teach_back(packet, "secrets", "x", connection=self.live(correct_fact_ids=["F1"], missing_fact_ids=["F2"]))
+        self.assertEqual((partial["verdict"], [m["line"] for m in partial["missed"]]), ("partial", [6]))
+        nothing = check_teach_back(packet, "secrets", "x", connection=self.live())
         self.assertEqual(nothing["verdict"], "needs_review")
-        skipped = check_teach_back(self.packet, "secrets", "x", connection=self.live(correct_fact_ids=["F1"]))
-        self.assertEqual((skipped["verdict"], skipped["what_to_add"]),
-                         ("partial", ["touches the environment in fire_kiln(), at lines 4-9 of kiln.py"]))
+        skipped = check_teach_back(packet, "secrets", "x", connection=self.live(correct_fact_ids=["F1"]))
+        self.assertEqual((skipped["verdict"], [m["text"] for m in skipped["missed"]]),
+                         ("partial", ["save() reads B_KEY from the environment"]))
+        # A model that calls every fact right is still not "solid" when the answer names a key the
+        # code never touches: what the parse disproves is wrong whatever the model says.
+        invented = check_teach_back(packet, "secrets", "load reads A_KEY, save reads B_KEY and C_KEY",
+                                    connection=self.live(correct_fact_ids=["F1", "F2"]))
+        self.assertEqual(invented["verdict"], "needs_review")
+        self.assertEqual(len(invented["wrong"]), 1)
+        self.assertIn("C_KEY", invented["wrong"][0]["text"])
         empty = Path(self.tmp.name, "plain-app")
         write_files(empty, {"main.py": "def main():\n    return 1\n"})
         bare = check_teach_back(teach.build(empty), "secrets", "x", connection=self.live())
         self.assertEqual(bare["verdict"], "not_checked")
+
+    def test_live_teach_back_never_marks_solid_with_a_wrong_fact(self):
+        """#9297 done test: whatever ids a model picks, anything wrong is never "solid"."""
+        import itertools
+
+        for qid in teach.QUESTION_IDS:
+            ids = [f["id"] for f in teacher._facts(next(q for q in self.packet["questions"] if q["id"] == qid))]
+            for split in itertools.product(("right", "wrong", "missing", "skip"), repeat=len(ids)):
+                pick = {k: [i for i, s in zip(ids, split) if s == k] for k in ("right", "wrong", "missing")}
+                res = check_teach_back(self.packet, qid, "x", connection=self.live(
+                    correct_fact_ids=pick["right"], wrong_fact_ids=pick["wrong"], missing_fact_ids=pick["missing"]))
+                if pick["wrong"]:
+                    self.assertNotEqual(res["verdict"], "solid", (qid, split))
+                    self.assertEqual(len(res["wrong"]), len(pick["wrong"]))
+                for item in (*res["right"], *res["wrong"], *res["missed"]):
+                    self.assertEqual(set(item), {"text", "where", "file", "line"})
 
     def test_live_teach_back_refuses_invented_facts_boxes_and_old_free_text_verdicts(self):
         bad = [
