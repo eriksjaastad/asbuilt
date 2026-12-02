@@ -438,13 +438,13 @@ test("clicking a component opens its own lesson: what it is for, the walk, the b
   assert.ok(html.includes("run calls the &lt;helper&gt;</textarea>"));
   assert.ok(html.includes("Told analogy"));
 
-  // A shared helper file has its own lesson, and says so when no call path reaches it.
+  // A shared helper file has its own lesson, and says so when no walk reaches it.
   click({ "data-action": "back" });
   click({ "data-action": "select-tab", "data-tab": "shared" });
   click({ "data-action": "open-shared", "data-shared": "sub/util.py" });
   html = root.innerHTML;
   assert.ok(html.includes("“What is sub/util.py for?”"));
-  assert.ok(html.includes("no call path from an entry function into this part"));
+  assert.ok(html.includes("no step-by-step walk into this part"));
   assert.ok(html.includes('data-question="shared:python:sub/util.py"'));
 
   // With no lessons in the packet (an older server), a component opens as before.

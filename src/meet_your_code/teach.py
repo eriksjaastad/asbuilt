@@ -22,8 +22,10 @@ packet for the interactive AI Teacher.
 """
 
 import argparse
+import ast
 import json
 import sys
+import textwrap
 from pathlib import Path
 
 from meet_your_code import output, overview, why
@@ -676,7 +678,11 @@ WALK_DEPTH = 5  # calls from the entry function: a longer walk stops teaching an
 _MARK_ORDER = ("model", "calls out", "writes", "input", "env")
 _MARK_WORDS = {
     "model": ("calls an AI model's SDK", "call an AI model's SDK"),
-    "calls out": ("talks to the network or runs an outside program", "talk to the network or run outside programs"),
+    # The mark alone also covers a client made but not used (requests.Session()): say "can", not "does".
+    "calls out": (
+        "uses code that can talk to the network or run outside programs",
+        "use code that can talk to the network or run outside programs",
+    ),
     "writes": ("writes or changes files", "write or change files"),
     "input": ("reads what a person types", "read what a person types"),
     "env": ("uses environment settings", "use environment settings"),
@@ -695,12 +701,13 @@ _KIND_ANALOGY = {
     "web pages": "A web part is like a shop counter: a request walks up, the code behind the counter does the work, and an answer goes back.",
     "scripts": "A script is like a recipe card: start it, and it works from its first step onward.",
 }
-_ENV_HOW = {
-    "check": "checks whether {} is set",
-    "remove": "removes {} from the environment",
-    "default": "sets a default for {} in the environment",
-    "set": "sets {} in the environment",
-    "write": "changes {} in the environment",
+_ENV_HOW = {  # how: (with named keys, with no literal key name)
+    "read": ("reads {} from the environment", "reads from the environment"),
+    "check": ("checks whether {} is set", "checks whether an environment key is set"),
+    "remove": ("removes {} from the environment", "removes a value from the environment"),
+    "default": ("sets a default for {} in the environment", "sets a default in the environment"),
+    "set": ("sets {} in the environment", "sets an environment value"),
+    "write": ("changes {} in the environment", "changes the environment"),
 }
 
 
@@ -739,12 +746,12 @@ def _box_does(box: dict, language: str) -> list[str]:
             seen.add("writes")
             phrases.append(_MARK_WORDS["writes"][0])
     for how, names in env.items():
-        named = list(dict.fromkeys(n for n in names if n))
-        if not named:
-            phrases.append("reads an environment value whose name is held in a variable")
-            continue
-        keys = _and(named, 3)
-        phrases.append(_ENV_HOW[how].format(keys) if how in _ENV_HOW else f"reads {keys} from the environment")
+        named, unnamed = _ENV_HOW.get(how, _ENV_HOW["read"])
+        keys = list(dict.fromkeys(n for n in names if n))
+        if keys:
+            phrases.append(named.format(_and(keys, 3)))
+        if not all(names):  # the operation is known even when the key is a variable or the whole mapping
+            phrases.append(unnamed)
     for mark in box.get("badges") or []:
         if mark in _MARK_WORDS and mark not in seen:
             words = _MARK_WORDS[mark][0]
@@ -755,17 +762,59 @@ def _box_does(box: dict, language: str) -> list[str]:
 
 
 def _rank(box: dict) -> int:
-    """Where `box`'s furthest-reaching mark sits in `_MARK_ORDER`; past the end when it has none."""
+    """Where `box`'s furthest-reaching mark sits in `_MARK_ORDER`; past the end when it has none.
+
+    A class counts as unmarked: its marks come from methods that building it may never run."""
+    if not box.get("name", "").endswith(")"):
+        return len(_MARK_ORDER)
     return min((_MARK_ORDER.index(m) for m in box.get("badges") or [] if m in _MARK_ORDER), default=len(_MARK_ORDER))
 
 
-def _walk(boxes: dict, roots: list[str], allowed: set[str], ends: set[str] | None = None) -> list[str]:
-    """One real path, as box ids, from an entry function along the parsed calls (each box's `calls`).
+def _own_calls(box: dict) -> set[str] | None:
+    """Names a Python function's own body calls, leaving out inner defs, lambdas and classes (which may
+    never run); None when its text does not parse as one function (cut short, or not a function)."""
+    try:
+        body = ast.parse(textwrap.dedent(box.get("text") or "")).body
+    except (SyntaxError, ValueError):
+        body = []  # text cut at CHAR_CAP: which calls are its own is unknown, so the walk stops here
+    fn = body[0] if len(body) == 1 else None
+    if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return None
+    names, todo = set(), list(fn.body)
+    while todo:
+        node = todo.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        if isinstance(node, ast.Call):
+            func = node.func
+            names.add(func.id if isinstance(func, ast.Name) else getattr(func, "attr", ""))
+        todo.extend(ast.iter_child_nodes(node))
+    return names
+
+
+def _steps_on(boxes: dict, cur: str, language: str) -> list[str]:
+    """The calls a walk may follow out of `cur`: only a function's, since a class's arrows come from its
+    methods (so a class ends a walk); and in Python only calls in the function's own body, never in an
+    inner def it may not call."""
+    box = boxes[cur]
+    if not box["name"].endswith(")"):
+        return []
+    calls = [c for c in box.get("calls") or [] if c in boxes]
+    if language != "python":
+        return calls  # a JS callback is how a page runs code: the caveat above the walk says it may wait
+    own = _own_calls(box)
+    if own is None:
+        return []
+    return [c for c in calls if boxes[c]["name"].removesuffix("()") in own]
+
+
+def _walk(boxes: dict, roots: list[str], allowed: set[str], language: str, ends: set[str] | None = None) -> list[str]:
+    """One real path, as box ids, from an entry function along the parsed calls (`_steps_on`).
 
     Only boxes in `allowed` are stepped on, so the walk stays inside what the component finder put in
-    this part. It ends at the deepest reached box (one of `ends`, when given) whose own code is marked,
-    the furthest-reaching mark breaking a tie; when none is marked, at the deepest box (the first one,
-    for a shared file). A shortest path, and never longer than WALK_DEPTH calls."""
+    this part. It ends at the deepest marked box (one of `ends`, when given) at most WALK_DEPTH calls
+    in, the furthest-reaching mark breaking a tie, else at the nearest marked box further in; when none
+    is marked, at the deepest box within WALK_DEPTH (the nearest one, for a shared file). A shortest path."""
     parent: dict[str, str | None] = {}
     order: list[str] = []
     for root in roots:
@@ -774,20 +823,22 @@ def _walk(boxes: dict, roots: list[str], allowed: set[str], ends: set[str] | Non
             order.append(root)
     depth = dict.fromkeys(order, 0)
     for cur in order:
-        if depth[cur] >= WALK_DEPTH:
-            continue
-        for nxt in boxes[cur].get("calls") or []:
-            if nxt in boxes and nxt in allowed and nxt not in parent:
+        for nxt in _steps_on(boxes, cur, language):
+            if nxt in allowed and nxt not in parent:
                 parent[nxt], depth[nxt] = cur, depth[cur] + 1
                 order.append(nxt)
     pool = [b for b in order if ends is None or b in ends]
     if not pool:
         return []
+    near = [b for b in pool if depth[b] <= WALK_DEPTH]
     marked = [b for b in pool if _rank(boxes[b]) < len(_MARK_ORDER)]
-    if marked:  # the deepest marked box (the longest walk teaches the most), then the furthest-reaching mark
-        end = max(marked, key=lambda b: (depth[b], -_rank(boxes[b])))
+    near_marked = [b for b in marked if depth[b] <= WALK_DEPTH]
+    if near_marked:  # the deepest marked box (the longest walk teaches the most), then the furthest-reaching mark
+        end = max(near_marked, key=lambda b: (depth[b], -_rank(boxes[b])))
+    elif marked:
+        end = marked[0]
     else:
-        end = pool[0] if ends is not None else pool[-1]
+        end = pool[0] if ends is not None or not near else near[-1]
     path = [end]
     while parent[path[-1]] is not None:
         path.append(parent[path[-1]])
@@ -804,7 +855,8 @@ def _steps(boxes: dict, path: list[str], language: str, start_note: str) -> list
     steps = []
     for i, bid in enumerate(path):
         box = boxes[bid]
-        does = _box_does(box, language)
+        # A class reached on a walk is built, not proven to run any method: claim none of its marks.
+        does = _box_does(box, language) if i == 0 or box["name"].endswith(")") else []
         where = _line_span(box)
         if i == 0:
             text = f"It starts at {box['name']}, {start_note}, at {where}."
@@ -937,7 +989,7 @@ def component_lessons(payload: dict, unread: str = "") -> list[dict]:
                 if own
                 else f"Every function it reaches sits in shared helper files: {_and(shared_files, 3)}.",
             ]
-            path = _walk(boxes, list(comp.get("roots") or []), set(ids))
+            path = _walk(boxes, list(comp.get("roots") or []), set(ids), language)
             analogy = _KIND_ANALOGY.get(kind, "This part is like a side door Meet Your Code found into your program.")
             lessons.append(
                 _lesson(f"component:{language}:{name}", "component", language, name, boxes, ids, path,
@@ -950,7 +1002,7 @@ def component_lessons(payload: dict, unread: str = "") -> list[dict]:
             for cname in users:  # walk in from the first component whose entry functions reach a member
                 comp = comps.get(cname) or {}
                 reach = {m["id"] for m in comp.get("members") or []} | set(shared_by.get(cname, []))
-                path = _walk(boxes, list(comp.get("roots") or []), reach, set(mine))
+                path = _walk(boxes, list(comp.get("roots") or []), reach, language, set(mine))
                 if path:
                     via = cname
                     break
@@ -976,8 +1028,8 @@ def lesson_text(lesson: dict, style: str) -> str:
     name = lesson["name"]
     if not steps:
         return (
-            f"Meet Your Code found no call path from an entry function into {name}, so there is no action to walk "
-            "through here. Read its functions one at a time below."
+            f"Meet Your Code has no step-by-step walk into {name}: its code is reached in a way the walk does not "
+            "follow, such as loading a file, building a class or rendering a page. Read its functions one at a time below."
         )
     first, last = steps[0], steps[-1]
     does = f" {_doer(last['box_name'])} {_and(last['does'])}." if last["does"] else ""

@@ -1060,9 +1060,9 @@ export function renderComponentLesson(lesson, talk = {}, mode = "vibe") {
   const answer = mode === "pro" ? lesson.pro_summary || lesson.vibe_summary : lesson.vibe_summary;
   const steps = list(lesson.walk).filter((step) => typeof step?.text === "string");
   const walk = steps.length
-    ? `<p class="ov-card-meta">Each step is a call written in your code; a call inside an if may not happen on every run.</p>
+    ? `<p class="ov-card-meta">Each step is a call written in the step before it; a call inside an if, or in a callback such as a click handler, may not run every time.</p>
        <ol class="ov-walk-steps">${steps.map((step) => `<li>${esc(step.text)}</li>`).join("")}</ol>`
-    : `<p class="ov-empty">Meet Your Code found no call path from an entry function into this part, so there is no action to walk through.</p>`;
+    : `<p class="ov-empty">Meet Your Code has no step-by-step walk into this part: its code is reached in a way the walk does not follow, such as loading a file, building a class or rendering a page.</p>`;
   return `<section class="ov-component-lesson" aria-label="Lesson">
     <figure class="ov-board">
       <p class="ov-board-eyebrow">When someone asks you:</p>
