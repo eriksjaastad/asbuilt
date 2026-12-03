@@ -1,0 +1,60 @@
+title: How to Find Out What Your AI-Written App Actually Does Before Users Touch It
+description: Five concrete facts to verify in a Python or JavaScript app built with an AI agent—by parsing the real code rather than asking the AI to grade its own homework.
+date: 2026-12-03
+draft: true
+
+      <p class="lede">When an AI coding agent builds an app that runs on <code>localhost</code>, clicking through the screen only tests the happy path: every outside API answers in 200 milliseconds, your laptop already has the right environment variables set, and one person clicks one button at a time.</p>
+      <p>Asking the same AI chat <em>“Is my app ready for users?”</em> rarely catches what is missing. A language model reads variable names and comments and summarizes what the code looks like it meant to do. To know what your Python or JavaScript app actually does before real people rely on it, check five concrete facts that come straight from parsing the code.</p>
+
+      <h2>1. Where secrets and settings enter</h2>
+      <p>The fastest way an AI-built app leaks credentials is hardcoding an API key in a source file or bundling it into browser JavaScript. Before you push a repository or share a preview URL, list every place your code reads from the environment (<code>os.environ</code>, <code>os.getenv</code>, or <code>process.env</code>)—and check which variable names it expects.</p>
+      <p>Pay attention to the opposite case too. If you know your app talks to Stripe, Supabase, or OpenAI, and a parser finds <em>zero</em> environment reads across your codebase, look for a literal key sitting in a file.</p>
+      <pre><code>Where do the secrets and configuration settings live?
+4 parser-proven environment touches across 3 boxes
+- OpenRouter (src/meet_your_code/connections.py):
+  os.environ.get(KEY_NAME) reads OPENROUTER_API_KEY
+- ClaudeCLI (src/meet_your_code/connections.py):
+  os.environ.items(...) reads the environment (dynamic key)</code></pre>
+      <p>Notice the last line: when a key name comes from a variable or loop instead of a string literal, an honest parser says the key name is dynamic rather than guessing what it might hold.</p>
+
+      <h2>2. What happens when an outside call hangs or fails</h2>
+      <p>On your own machine, network calls almost always succeed. In production, third-party APIs hit rate limits, drop connections, or stall without closing the socket. For every outbound HTTP request or subprocess call in your app, verify two things:</p>
+      <ul>
+        <li><strong>Does it pass a timeout?</strong> Without a timeout, one hung upstream request can block a worker or freeze the user's screen indefinitely.</li>
+        <li><strong>What catches a failure?</strong> Is the call wrapped in a <code>try</code> block right there, or does an error bubble up to a caller that handles it cleanly?</li>
+      </ul>
+      <pre><code>What happens when an external network call or command fails?
+5 outbound calls: 3 inside try, 1 not inside try, 1 try-unproven
+- _open() (lines 53-54 of src/meet_your_code/connections.py):
+  urllib.request.build_opener.open(...)
+  Passes an explicit timeout; not inside try in this function.</code></pre>
+      <p>Having that exact file and line span turns a vague worry (<em>“I hope checkout handles network errors”</em>) into a thirty-second check of the caller.</p>
+
+      <h2>3. Every front door, disk write, and model call</h2>
+      <p>To own an app you did not type line by line, trace it from its front doors—CLI commands, web routes, pages, and background scripts—to the places that change something outside memory: writing files to disk or sending data to external services and AI models.</p>
+      <pre><code>Where does input enter, and where does the program write files?
+Entry points:
+- command meet-your-code -&gt; main() (src/meet_your_code/cli.py)
+- script browser -&gt; main() (src/meet_your_code/browser.py)
+Disk writes:
+- write_atomic() (src/meet_your_code/output.py)
+- build() (site/blog.py)</code></pre>
+      <p>When you can name every entry point and every write path, nothing in the repository is a black box: you know whether an upload hits disk, whether a route calls a paid model, and where temporary data lands.</p>
+
+      <h2>4. Runtime libraries versus development tools</h2>
+      <p>While debugging an error, coding agents routinely install a package, try an idea, switch to another library ten minutes later, and leave the first package in <code>pyproject.toml</code> or <code>package.json</code>. Every leftover dependency widens your install size and upgrade surface.</p>
+      <p>Read your manifests with runtime packages separated from development and test tools:</p>
+      <ul>
+        <li><strong>Runtime libraries</strong> ship inside your running app (for example, <code>tree-sitter</code> and its language grammars in Meet Your Code). If you do not recognize one, check whether any file actually imports it.</li>
+        <li><strong>Development tools</strong> only run during testing, layout checks, or builds (for example, <code>playwright-core</code>). Make sure test-only packages are not listed as production dependencies.</li>
+      </ul>
+
+      <h2>5. Unreached code—and what static parsing cannot prove</h2>
+      <p>Over a few days of prompting, agents often write <code>format_invoice_v2()</code> and update one caller while leaving the old <code>format_invoice()</code> right beside it. Walking real call and import arrows from your entry points highlights functions and classes that have no direct call path from any front door.</p>
+      <blockquote>
+        <p>A missing direct call arrow is a question to check, not proof that a function is dead. Syntax parsing proves direct calls and imports; it cannot prove whether a web framework invokes a handler by naming convention, reflection, or a callback table.</p>
+      </blockquote>
+      <p>Keeping proven structure separate from guesses is the whole point: instead of deleting code blindly or trusting an AI summary that skipped half the folder, you get a short, specific list of functions to ask your coding agent about—by file name and line number.</p>
+
+      <h2>Check your own project in two minutes</h2>
+      <p>You can run all five checks on a Python or JavaScript/TypeScript folder in <a href="/try/">Meet Your Code's browser reader</a>. It parses your files locally inside your browser tab using WebAssembly, with no account and nothing uploaded. If you want to see how the output reads before picking your own folder, open <a href="/try/repo.html?repo=psf/requests">a live example on a public Python repository</a>.</p>
