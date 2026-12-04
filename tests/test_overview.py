@@ -398,8 +398,8 @@ class OverviewServerTest(unittest.TestCase):
             out, seen, servers = io.StringIO(), {}, []
 
             class CaptureOverview(OverviewServer):
-                def __init__(self, *args):
-                    super().__init__(*args)
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, **kwargs)
                     servers.append(self)
 
             def visit():

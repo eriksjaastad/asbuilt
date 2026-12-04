@@ -9,7 +9,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from meet_your_code import lessons, overview, plan
+from meet_your_code import changes, lessons, overview, plan
 from meet_your_code.hub import Hub
 from meet_your_code.server import OverviewServer, Server
 from meet_your_code.state import PlanError, build
@@ -69,7 +69,7 @@ def _serve_overview(project_dir, port, open_it=False):
     for line in overview.problems(payload):
         print(f"meet-your-code: {line}", file=sys.stderr)
     try:
-        server = OverviewServer(port, payload)
+        server = OverviewServer(port, payload, git_root=changes.project_root(project_dir))
     except (OSError, OverflowError) as exc:
         return _report_bind_error(port, exc)
     url = f"http://127.0.0.1:{server.server_port}/"

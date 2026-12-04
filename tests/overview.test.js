@@ -1,6 +1,6 @@
 // The overview page's modules as functions, then once in a real browser against `meet-your-code DIR`.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import test from "node:test";
 import { chromium } from "playwright-core";
 import {
   ANGLES,
+  CHANGES_TITLE,
   NO_PATH_HINT,
   NO_PATH_LABEL,
   PACKAGES_TITLE,
@@ -23,6 +24,8 @@ import {
   esc,
   initialState,
   lessonId,
+  loadChanges,
+  renderChanges,
   renderComponentLesson,
   renderPairLesson,
   renderHeader,
@@ -467,6 +470,95 @@ test("clicking a component opens its own lesson: what it is for, the walk, the b
   // With no lessons in the packet (an older server), a component opens as before.
   const bare = renderOverview(data, { ...initialState(data), tab: "group:commands", component: "demo" }, sampleTeach());
   assert.equal(bare.includes("ov-component-lesson"), false);
+});
+
+// #9326: what /changes.json says a merge changed in the sample project.
+function sampleChanges() {
+  return {
+    at_head: true,
+    commits: ["Merge pull request #9", "feat: Make <demo> faster (#1)"],
+    commit_count: 2,
+    parts: [
+      { kind: "component", language: "python", name: "demo", files: ["cli.py"] },
+      { kind: "shared", language: "python", name: "sub/util.py", files: ["sub/util.py"] },
+    ],
+    outside: ["README.md"],
+    deleted: ["old <thing>.py"],
+  };
+}
+
+test("a merge's page opens on what it changed; the changed parts are marked and lead to their lessons", async () => {
+  const data = samplePythonData();
+  const { root, click } = formRoot({});
+  const sent = [];
+  createApp(root, data, lessonTeach(), async (body) => (sent.push(body), { source: "curriculum", lesson: "Told" }),
+            { get: () => "vibe", set() {} }, sampleChanges());
+  let html = root.innerHTML;
+  assert.ok(html.includes(CHANGES_TITLE));
+  assert.ok(html.indexOf(CHANGES_TITLE) < html.indexOf("Explore the parts of your app"), "the merge comes first");
+  assert.ok(html.indexOf(CHANGES_TITLE) < html.indexOf("ov-questions"), "before the questions too, which lead on a phone");
+  assert.match(html, /data-name="sub\/util.py">\s*<div class="ov-card-head"><span class="ov-card-title mono">util.py<\/span>/, "short name, no language");
+  assert.ok(html.includes("<li>feat: Make &lt;demo&gt; faster (#1)</li>"), "commit subjects, escaped");
+  assert.ok(html.includes('data-action="open-changed" data-section="py" data-kind="component" data-name="demo"'));
+  assert.ok(html.includes('data-action="open-changed" data-section="py" data-kind="shared" data-name="sub/util.py"'));
+  assert.ok(html.includes('<li class="mono">README.md</li>'), "a changed file in no part, by name");
+  assert.ok(html.includes('<li class="mono">old &lt;thing&gt;.py</li>'), "a deleted file, escaped");
+  // The group cards say how many of their parts changed; a group with none says nothing.
+  assert.match(html, /ov-card ov-changed" data-action="select-tab" data-tab="group:commands">[\s\S]*?1 changed/);
+  assert.match(html, /class="ov-card" data-action="select-tab" data-tab="group:scripts"/);
+  assert.match(html, /ov-card ov-changed" data-action="select-tab" data-tab="shared"/);
+
+  click({ "data-action": "select-tab", "data-tab": "group:commands" });
+  assert.ok(root.innerHTML.includes('class="ov-card ov-changed" data-action="open-component" data-component="demo"'));
+  click({ "data-action": "select-tab", "data-tab": "group:scripts" });
+  assert.ok(root.innerHTML.includes('class="ov-card" data-action="open-component" data-component="worker"'), "unchanged is unmarked");
+  assert.equal(root.innerHTML.includes("ov-changed-badge"), false);
+  click({ "data-action": "back" });
+
+  // From the list, a changed part opens its own lesson, with the explain button and Practice your answer.
+  click({ "data-action": "open-changed", "data-section": "py", "data-kind": "component", "data-name": "demo" });
+  html = root.innerHTML;
+  assert.ok(html.includes("“What is demo for?”"));
+  assert.ok(html.includes('data-action="explain" data-question="component:python:demo"'));
+  assert.ok(html.includes('data-action="teach-back" data-question="component:python:demo"'));
+  assert.equal(html.includes(CHANGES_TITLE), false, "the lesson stands alone");
+  click({ "data-action": "explain", "data-question": "component:python:demo" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(sent.at(-1).question_id, "component:python:demo");
+  click({ "data-action": "back" });
+  assert.ok(root.innerHTML.includes(CHANGES_TITLE), "Back returns to the merge");
+  click({ "data-action": "open-changed", "data-section": "py", "data-kind": "shared", "data-name": "sub/util.py" });
+  assert.ok(root.innerHTML.includes("“What is sub/util.py for?”"));
+});
+
+test("without a merge the page is as before, and a merge the server could not read says why", () => {
+  const data = samplePythonData();
+  const plain = renderOverview(data, initialState(data), lessonTeach());
+  assert.equal(plain, renderOverview(data, initialState(data), lessonTeach(), new Set(), {}, undefined));
+  assert.equal(plain.includes(CHANGES_TITLE), false);
+  assert.equal(plain.includes("ov-changed"), false);
+  assert.equal(renderChanges(undefined), "");
+  const failed = renderChanges({ error: "git diff failed: <bad>" });
+  assert.ok(failed.includes("Could not read what this merge changed: git diff failed: &lt;bad&gt;"));
+  const empty = renderChanges({ at_head: false, commits: [], parts: [], outside: [], deleted: [] });
+  assert.ok(empty.includes("It changed no charted part of your program."));
+  assert.ok(empty.includes("not from the merge's last commit"), "an older range is said to be drawn from now");
+  const long = renderChanges({ ...sampleChanges(), commits: ["one"], commit_count: 51 });
+  assert.ok(long.includes("<li>+50 more</li>"));
+});
+
+test("loadChanges asks only when the address carries both ends of the merge", async () => {
+  const asked = [];
+  const answer = (status, body) => async (url) => (asked.push(url), { ok: status === 200, status, json: async () => body });
+  assert.equal(await loadChanges("", answer(200, {})), undefined);
+  assert.equal(await loadChanges(`?from=${"a".repeat(40)}`, answer(200, {})), undefined);
+  assert.deepEqual(asked, []);
+  const got = await loadChanges(`?from=${"a".repeat(40)}&to=${"b".repeat(40)}`, answer(200, { parts: [] }));
+  assert.deepEqual(got, { parts: [] });
+  assert.equal(asked[0], `/changes.json?from=${"a".repeat(40)}&to=${"b".repeat(40)}`);
+  assert.deepEqual(await loadChanges("?from=x&to=y", answer(400, { error: "not a full commit id: 'x'" })), { error: "not a full commit id: 'x'" });
+  assert.deepEqual(await loadChanges("?from=x&to=y", answer(404, null)), { error: "Server returned HTTP 404" });
+  assert.deepEqual(await loadChanges("?from=x&to=y", async () => { throw new Error("offline"); }), { error: "offline" });
 });
 
 test("a JavaScript component's lesson is found under its own language", () => {
@@ -1238,6 +1330,76 @@ test("meet-your-code DIR shows how two components work together, offline, at pho
       await lesson.locator("h2", { hasText: "How do a and c work together?" }).waitFor();
       assert.ok((await lesson.locator(".ov-answer").first().innerText()).includes("Meet Your Code found no parsed path between a and c"));
       assert.equal(await lesson.locator(".ov-walk-steps").count(), 0);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally {
+    run.kill();
+    await browser?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// #9326 in a real browser, with no AI connected: the page the post-merge hook opens teaches that merge first.
+test("meet-your-code DIR?from&to opens on what the merge changed, at phone and laptop width", { timeout: 60_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "myc-merge-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).toString().trim();
+  const commit = (message) => (git("add", "-A"), git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message), git("rev-parse", "HEAD"));
+  git("init", "-q");
+  writeFileSync(join(dir, "a.py"), 'def main():\n    return 1\n\nif __name__ == "__main__":\n    main()\n');
+  writeFileSync(join(dir, "b.py"), 'def run():\n    return 2\n\nif __name__ == "__main__":\n    run()\n');
+  writeFileSync(join(dir, "notes.txt"), "x\n");
+  const from = commit("first");
+  writeFileSync(join(dir, "a.py"), 'def main():\n    return 3\n\nif __name__ == "__main__":\n    main()\n');
+  writeFileSync(join(dir, "notes.txt"), "y\n");
+  const to = commit("feat: Return three from a");
+  const offline = { ...process.env };
+  delete offline.MEET_YOUR_CODE_MODEL;
+  delete offline.ASBUILT_MODEL;
+  const run = spawn("uv", ["run", "-q", "meet-your-code", dir, "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], signal: t.signal, env: offline });
+  let err = "";
+  run.stderr.on("data", (part) => (err += part));
+  const address = new Promise((resolve, reject) => {
+    let out = "";
+    run.stdout.on("data", (part) => {
+      out += part;
+      const found = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
+      if (found) resolve(found[0]);
+    });
+    run.on("exit", (code) => reject(new Error(`meet-your-code exited ${code} before printing its address: ${err}`)));
+    run.on("error", reject);
+  });
+  address.catch(() => {});
+  let browser;
+  try {
+    browser = await chromium.launch({ args: ["--use-mock-keychain"] });
+    for (const width of [375, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(`${await address}?from=${from}&to=${to}`);
+      const merge = page.locator(".ov-changes");
+      await merge.waitFor();
+      assert.deepEqual(await merge.locator(".ov-changes-commits li").allInnerTexts(), ["feat: Return three from a"]);
+      assert.deepEqual(await merge.locator('[data-action="open-changed"]').evaluateAll((els) => els.map((e) => e.dataset.name)), ["a"]);
+      assert.deepEqual(await merge.locator(".ov-changes-files li").allInnerTexts(), ["notes.txt"]);
+      await page.locator('[data-tab="group:scripts"]').click();
+      assert.equal(await page.locator('.ov-changed[data-component="a"]').count(), 1);
+      assert.equal(await page.locator('.ov-changed[data-component="b"]').count(), 0);
+      assert.equal(await page.locator('[data-component="b"]').count(), 1);
+      await page.locator('[data-action="back"]').click();
+      await merge.locator('[data-name="a"]').click();
+      const lesson = page.locator(".ov-component-lesson");
+      await lesson.waitFor();
+      await lesson.locator('[data-action="explain"]').click();
+      await page.locator(".ov-lesson").waitFor();
+      assert.equal(await page.locator("#ov-teach-back").count(), 1);
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.equal(sideways, 0, `no horizontal scroll at ${width}px`);
+      // The same page without the range is the plain overview.
+      await page.goto(await address);
+      await page.locator(".ov-grid").first().waitFor();
+      assert.equal(await page.locator(".ov-changes, .ov-changed").count(), 0);
       assert.deepEqual(errors, []);
       await page.close();
     }
