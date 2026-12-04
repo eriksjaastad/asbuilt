@@ -9,7 +9,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from meet_your_code import overview, plan
+from meet_your_code import lessons, overview, plan
 from meet_your_code.hub import Hub
 from meet_your_code.server import OverviewServer, Server
 from meet_your_code.state import PlanError, build
@@ -19,6 +19,9 @@ USAGE = """\
 Open the address it prints. Saving the file redraws the page. If the file is
 missing or cannot be drawn, the page says why, and the chart comes back when
 the file is fixed. Stop with Ctrl-C.
+
+`meet-your-code lessons on`, run in a git repository, opens its overview by
+itself after every merge there (git pull included); `lessons off` stops it.
 
 The plan is ELK JSON (eclipse.org/elk, "JSON format"): boxes inside boxes, and
 arrows between them. A box shows its first label; a second label, if any, is
@@ -83,6 +86,9 @@ OLD_DEFAULT_PLAN = Path("asbuilt/plan.json")  # the default before the rename, s
 
 def main(argv=None):
     """Serve the plan file as a chart on this machine, redrawn when it is saved, or a folder's overview, until interrupted."""
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["lessons"]:  # a plan or folder named lessons is still reachable as ./lessons
+        return lessons.main(argv[1:])
     parser = argparse.ArgumentParser(
         "meet-your-code",
         description="Draw a plan file as a chart in the browser, or open the component overview of a project folder, on this machine only.",
