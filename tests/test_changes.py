@@ -112,6 +112,15 @@ class ChangesTest(MergeCase):
         found = changes.changes(snap, self.payload, self.start, self.end)
         self.assertEqual((found["drawn"], len(found["parts"])), ("match", 4))
 
+    def test_each_language_skips_only_its_own_reader_folders(self):
+        (self.root / "vendor").mkdir()
+        (self.root / "vendor" / "lib.js").write_text("export const x = 1;\n")  # the JS reader skips vendor/
+        found = changes.changes(changes.snapshot(self.root), self.payload, self.start, self.end)
+        self.assertEqual(found["drawn"], "match")
+        (self.root / "vendor" / "a.py").write_text("def f():\n    return 1\n")  # the Python reader charts it
+        found = changes.changes(changes.snapshot(self.root), self.payload, self.start, self.end)
+        self.assertEqual((found["drawn"], found["parts"]), ("uncommitted", []))
+
     def test_a_subfolder_names_its_uncommitted_paths_from_itself(self):
         (self.root / "pkg").mkdir()
         (self.root / "pkg" / "m.py").write_text("def f():\n    return 1\n")

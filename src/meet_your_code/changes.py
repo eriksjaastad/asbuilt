@@ -21,7 +21,6 @@ SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 SECTIONS = (("python", "components"), ("javascript", "js_components"))
 MAX_COMMITS = 50  # a merge of a long branch still lists the first ones; the rest are counted
 GIT_SECONDS = 10
-SKIPPED = built._SKIP_DIRS | javascript.SKIP  # folders the Python and JavaScript/TypeScript readers leave out
 # A hook exports these for its own repository; the server it starts must find the repository from its folder.
 HOOK_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR")
 
@@ -72,22 +71,24 @@ def snapshot(target):
     return {"root": folder, "head": head.stdout.strip() if head.returncode == 0 else None, "dirty": dirty}
 
 
-def _readable(path):
-    """Whether a reader would chart `path` by its own rules: a Python or JS/TS source file that is not a test
-    and not in a folder the readers skip (tests, node_modules, hidden ones)."""
+def _readable(root, path):
+    """Whether a reader would chart `path` (under `root`) by its own rules: a Python or JS/TS source file that is
+    not a test and not in a folder that language's reader skips (each reader has its own list) or a hidden one."""
     path = Path(path)
-    if any(part in SKIPPED or part.startswith(".") for part in path.parts[:-1]):
-        return False
     if path.suffix == ".py":
-        return not built._is_test_file(path)
-    return path.suffix in javascript.PARSERS and javascript._own(path)
+        skipped, own = built._SKIP_DIRS, not built._is_test_file(path)
+    elif path.suffix in javascript.PARSERS:
+        skipped, own = javascript.SKIP, javascript._own(Path(root) / path)
+    else:
+        return False
+    return own and not any(part in skipped or part.startswith(".") for part in path.parts[:-1])
 
 
 def _touches_chart(snap, payload):
     """The uncommitted paths that could change what the overview draws: a charted file, a manifest it read,
     or a file a reader would chart (a new or deleted one included). A test, a notes file or a video is not one."""
     charted = {f.get("id") for f in payload.get("files") or []} | set(payload.get("packages_read") or [])
-    return [path for path in snap["dirty"] if path in charted or _readable(path)]
+    return [path for path in snap["dirty"] if path in charted or _readable(snap["root"], path)]
 
 
 def changed_files(root, start, end):
