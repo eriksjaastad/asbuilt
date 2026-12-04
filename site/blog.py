@@ -1,9 +1,11 @@
 """meetyourcode.com's blog (#9273): /blog/, one page per post, /blog/feed.xml, and the sitemap.
 
-A post is one file in site/posts/<slug>.html: header lines (`title:`, `description:`, `date:` and an
-optional `updated:`, dates as YYYY-MM-DD), a blank line, then the post body as HTML. HTML rather than
-Markdown keeps the site free of a parser dependency. With no posts the blog is not built at all, so
-/blog/ never goes live empty; the landing page links it once the first post exists (tests/test_site.py).
+A post is one file in site/posts/<slug>.html: header lines (`title:`, `description:`, `date:`, plus
+optional `updated:` and `draft: true|false`, dates as YYYY-MM-DD), a blank line, then the post body as
+HTML. HTML rather than Markdown keeps the site free of a parser dependency. `read_posts` validates every
+post file and skips `draft: true` posts by default; with no published posts the blog is not built at all,
+so /blog/ never goes live empty, and the landing page links it once the first published post exists
+(tests/test_site.py).
 """
 
 import html
@@ -17,7 +19,7 @@ from pathlib import Path
 ORIGIN = "https://meetyourcode.com"
 PAGES = ("/", "/try/", "/privacy/")  # every other page the sitemap lists; no lastmod, as they have no date
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-FIELDS = {"title", "description", "date", "updated"}
+FIELDS = {"title", "description", "date", "updated", "draft"}
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,7 @@ class Post:
     published: date
     updated: date
     body: str
+    draft: bool = False
 
     @property
     def path(self) -> str:
@@ -35,19 +38,22 @@ class Post:
 
 
 def read_post(file: Path) -> Post:
-    """Parse one post file; a bad slug, unknown or missing field, or bad date raises ValueError naming the file."""
+    """Parse one post file; a bad slug, unknown/repeated/missing field, bad draft flag, or bad date raises ValueError."""
     if not SLUG.fullmatch(file.stem):
         raise ValueError(f"{file.name}: file name must be a lowercase-hyphen slug")
     header, sep, body = file.read_text(encoding="utf-8").partition("\n\n")
     meta = {}
     for line in header.splitlines():
         key, colon, value = line.partition(":")
-        if not colon or key.strip() not in FIELDS:
-            raise ValueError(f"{file.name}: header line {line!r} is not one of {sorted(FIELDS)}")
-        meta[key.strip()] = value.strip()
+        name = key.strip()
+        if not colon or name not in FIELDS or name in meta:
+            raise ValueError(f"{file.name}: header line {line!r} is not one of {sorted(FIELDS)} or is repeated")
+        meta[name] = value.strip()
     missing = {"title", "description", "date"} - {k for k, v in meta.items() if v}
     if not sep or missing or not body.strip():
         raise ValueError(f"{file.name}: needs title, description, date, a blank line and a body (missing {sorted(missing)})")
+    if "draft" in meta and meta["draft"] not in {"true", "false"}:
+        raise ValueError(f"{file.name}: draft must be 'true' or 'false', got {meta['draft']!r}")
     try:
         published = date.fromisoformat(meta["date"])
         updated = date.fromisoformat(meta.get("updated") or meta["date"])
@@ -55,12 +61,21 @@ def read_post(file: Path) -> Post:
         raise ValueError(f"{file.name}: {exc}") from exc
     if updated < published:
         raise ValueError(f"{file.name}: updated {updated} is before date {published}")
-    return Post(file.stem, meta["title"], meta["description"], published, updated, body.strip())
+    return Post(
+        file.stem,
+        meta["title"],
+        meta["description"],
+        published,
+        updated,
+        body.strip(),
+        meta.get("draft") == "true",
+    )
 
 
-def read_posts(posts_dir: Path) -> list[Post]:
-    """All posts, newest first."""
-    posts = [read_post(f) for f in sorted(posts_dir.glob("*.html"))] if posts_dir.is_dir() else []
+def read_posts(posts_dir: Path, include_drafts: bool = False) -> list[Post]:
+    """Published posts (or all posts when `include_drafts` is true), newest first; every file is validated."""
+    all_posts = [read_post(f) for f in sorted(posts_dir.glob("*.html"))] if posts_dir.is_dir() else []
+    posts = [p for p in all_posts if include_drafts or not p.draft]
     return sorted(posts, key=lambda p: (p.published, p.slug), reverse=True)
 
 

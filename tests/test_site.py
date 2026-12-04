@@ -172,9 +172,12 @@ class Blog(unittest.TestCase):
         cases = {
             "Bad_Slug": POST,
             "no-title": POST.replace("title:", "headline:"),
+            "duplicate-title": "title: First\n" + POST,
             "no-description": POST.replace("description: What to check before you ship code you haven't read.\n", ""),
             "bad-date": POST.replace("2026-12-01", "Dec 1"),
             "updated-before-date": POST.replace("2026-12-03", "2026-11-01"),
+            "bad-draft": "draft: yes\n" + POST,
+            "empty-draft": "draft:\n" + POST,
             "no-body": POST.split("\n\n")[0] + "\n",
         }
         for slug, text in cases.items():
@@ -183,6 +186,77 @@ class Blog(unittest.TestCase):
                 file.write_text(text, encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, re.escape(file.name)):
                     blog.read_post(file)
+
+    def test_draft_posts_are_validated_and_skipped_by_default_keeping_blog_hidden(self):
+        # 1. Empty directory: neither published nor draft posts exist.
+        self.assertEqual(blog.read_posts(self.posts), [])
+        self.assertEqual(blog.read_posts(self.posts, include_drafts=True), [])
+
+        # 2. Published-only (omitted draft flag): builds page, feed, and sitemap.
+        self.write("hidden-draft", POST)
+        blog.build(self.out, blog.read_posts(self.posts))
+        self.assertTrue((self.out / "blog" / "hidden-draft" / "index.html").is_file())
+
+        # 3. Draft-only (draft: true): hidden from read_posts(), /blog/, and sitemap.xml.
+        self.write("hidden-draft", "draft: true\n" + POST)
+        self.assertEqual(blog.read_posts(self.posts), [])
+        drafts = blog.read_posts(self.posts, include_drafts=True)
+        self.assertEqual([(p.slug, p.draft) for p in drafts], [("hidden-draft", True)])
+        blog.build(self.out, blog.read_posts(self.posts))
+        self.assertFalse((self.out / "blog").exists())
+        locs = [e.text for e in ET.parse(self.out / "sitemap.xml").getroot().findall(".//{*}loc")]
+        self.assertEqual(locs, [f"https://meetyourcode.com{p}" for p in blog.PAGES])
+
+        # 4. Mixed (draft: false + sibling draft: true): only published post enters /blog/, feed, index, and sitemap.
+        self.write("explicit-live", "draft: false\n" + POST)
+        self.assertEqual([p.slug for p in blog.read_posts(self.posts)], ["explicit-live"])
+        blog.build(self.out, blog.read_posts(self.posts))
+        self.assertTrue((self.out / "blog" / "explicit-live" / "index.html").is_file())
+        self.assertFalse((self.out / "blog" / "hidden-draft").exists())
+        self.assertNotIn("hidden-draft", (self.out / "blog" / "index.html").read_text(encoding="utf-8"))
+        self.assertNotIn("hidden-draft", (self.out / "blog" / "feed.xml").read_text(encoding="utf-8"))
+        self.assertNotIn("hidden-draft", (self.out / "sitemap.xml").read_text(encoding="utf-8"))
+
+        # 5. Published-only via both draft: false and omitted draft: both publish cleanly.
+        self.write("hidden-draft", POST)
+        self.assertEqual([p.slug for p in blog.read_posts(self.posts)], ["hidden-draft", "explicit-live"])
+        blog.build(self.out, blog.read_posts(self.posts))
+        self.assertTrue((self.out / "blog" / "hidden-draft" / "index.html").is_file())
+        self.assertTrue((self.out / "blog" / "explicit-live" / "index.html").is_file())
+
+        # Malformed draft flag still fails read_posts() naming the file.
+        self.write("broken-draft", "draft: True\n" + POST)
+        with self.assertRaisesRegex(ValueError, "broken-draft\\.html"):
+            blog.read_posts(self.posts)
+
+    def test_shipped_posts_and_drafts_parse_and_render_cleanly(self):
+        all_posts = blog.read_posts(SITE / "posts", include_drafts=True)
+        published = blog.read_posts(SITE / "posts")
+        self.assertEqual(published, [p for p in all_posts if not p.draft])
+
+        blog.build(self.out, published)
+        if published:
+            index_live = (self.out / "blog" / "index.html").read_text(encoding="utf-8")
+            feed_live = (self.out / "blog" / "feed.xml").read_text(encoding="utf-8")
+            sitemap_live = (self.out / "sitemap.xml").read_text(encoding="utf-8")
+            for draft in (p for p in all_posts if p.draft):
+                self.assertFalse((self.out / "blog" / draft.slug).exists(), draft.slug)
+                self.assertNotIn(f"/blog/{draft.slug}/", index_live)
+                self.assertNotIn(f"/blog/{draft.slug}/", feed_live)
+                self.assertNotIn(f"/blog/{draft.slug}/", sitemap_live)
+        else:
+            self.assertFalse((self.out / "blog").exists())
+            locs = [e.text for e in ET.parse(self.out / "sitemap.xml").getroot().findall(".//{*}loc")]
+            self.assertEqual(locs, [f"https://meetyourcode.com{p}" for p in blog.PAGES])
+
+        if all_posts:
+            blog.build(self.out, all_posts)
+            index = (self.out / "blog" / "index.html").read_text(encoding="utf-8")
+            self.assertEqual(broken_links(index, self.out), [])
+            for post in all_posts:
+                page = (self.out / "blog" / post.slug / "index.html").read_text(encoding="utf-8")
+                self.assertEqual(broken_links(page, self.out), [], post.slug)
+                self.assertEqual(re.findall(r"<script[^>]*>", page), ['<script src="/analytics.js" defer>'])
 
     def test_the_landing_page_links_the_blog_exactly_when_a_post_exists(self):
         has_posts = bool(blog.read_posts(SITE / "posts"))
