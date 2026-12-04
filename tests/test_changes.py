@@ -104,8 +104,11 @@ class ChangesTest(MergeCase):
     def test_uncommitted_notes_or_media_leave_the_parts_named(self):
         (self.root / "README.md").write_text("edited, not committed\n")
         (self.root / "talk.mp4").write_bytes(b"\0")
+        (self.root / "tests").mkdir()
+        (self.root / "tests" / "test_x.py").write_text("def test_x():\n    pass\n")  # the overview skips tests
+        (self.root / "one.test.js").write_text("go();\n")
         snap = changes.snapshot(self.root)
-        self.assertEqual(snap["dirty"], ["README.md", "talk.mp4"])
+        self.assertEqual(snap["dirty"], ["README.md", "one.test.js", "talk.mp4", "tests/test_x.py"])
         found = changes.changes(snap, self.payload, self.start, self.end)
         self.assertEqual((found["drawn"], len(found["parts"])), ("match", 4))
 
