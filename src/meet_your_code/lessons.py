@@ -20,6 +20,8 @@ from urllib.request import urlopen
 MARKER = "# meet-your-code lessons hook: `meet-your-code lessons off` removes it"
 PORT = 8765
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# The line a shared post-merge hook needs to run this repository's own one; `on` looks for it as written.
+DISPATCH = 'hook="$(git rev-parse --git-common-dir)/hooks/post-merge"; [ -x "$hook" ] && "$hook" "$@"'
 HOOK = """\
 #!/bin/sh
 {marker}
@@ -35,7 +37,10 @@ exit 0
 
 def _git(cwd, *args):
     """One git answer for the repository at `cwd`, or None outside a repository."""
-    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    try:
+        done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        raise OSError(f"git {' '.join(args)} did not answer in 20 s") from None
     return done.stdout.strip() if done.returncode == 0 else None
 
 
@@ -54,7 +59,7 @@ def hook_path(cwd="."):
         hooks = hooks and str(Path(hooks) / "hooks")
     else:
         hooks = _git(cwd, "rev-parse", "--git-path", "hooks")
-    return None if hooks is None else (Path(cwd) / hooks / "post-merge").resolve()
+    return None if hooks is None else (Path(cwd) / hooks).resolve() / "post-merge"  # the hook itself is not followed
 
 
 def command():
@@ -73,7 +78,7 @@ def turn_on(cwd="."):
     if path is None:
         return _fail("lessons on runs inside a git repository.")
     line = " ".join(shlex.quote(part) for part in command())
-    if path.exists() and MARKER not in path.read_text(errors="replace"):
+    if path.is_symlink() or path.exists() and MARKER not in path.read_text(errors="replace"):
         return _fail(
             f"{path} already exists and was not written by Meet Your Code, so it was left alone.\n"
             "To have lessons too, add this line to it:\n"
@@ -84,11 +89,11 @@ def turn_on(cwd="."):
     path.chmod(0o755)
     shared = _shared_hooks(cwd)
     runner = Path(shared or ".").expanduser() / "post-merge"
-    if shared and "hooks/post-merge" not in (runner.read_text(errors="replace") if runner.is_file() else ""):
+    if shared and DISPATCH not in (runner.read_text(errors="replace") if runner.is_file() else ""):
         return _fail(
             f"wrote {path}, but your git config sets core.hooksPath to {shared} for every repository, so git runs\n"
             f"{runner} instead of this hook, and lessons will not open until that hook also runs this one:\n"
-            '  hook="$(git rev-parse --git-common-dir)/hooks/post-merge"; [ -x "$hook" ] && "$hook" "$@"\n'
+            '  ' + DISPATCH + "\n"
             "Then run `meet-your-code lessons on` again to check."
         )
     print(f"meet-your-code: lessons on. After each merge here the overview opens. Hook: {path}")
@@ -100,10 +105,10 @@ def turn_off(cwd="."):
     path = hook_path(cwd)
     if path is None:
         return _fail("lessons off runs inside a git repository.")
-    if not path.exists():
+    if not path.exists() and not path.is_symlink():
         print("meet-your-code: lessons were already off.")
         return 0
-    if MARKER not in path.read_text(errors="replace"):
+    if path.is_symlink() or MARKER not in path.read_text(errors="replace"):
         return _fail(f"{path} was not written by Meet Your Code, so it was left alone.")
     path.unlink()  # governance: allow-delete DS001: removes only a hook carrying our marker, which lessons on wrote and can rewrite
     print(f"meet-your-code: lessons off. Removed {path}")
@@ -144,7 +149,13 @@ def _earlier(state, root):
         port, pid = (int(word) for word in state.read_text().split())
     except (OSError, ValueError):  # governance: allow-silent SF002: no readable record means no earlier server to stop
         return None
-    running = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+    try:
+        running = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        raise OSError("ps did not answer in 10 s") from None
+    if running.returncode not in (0, 1) or running.stderr.strip():  # 1 with no output: no such process
+        raise OSError(f"cannot tell whether process {pid} is the earlier lesson's server: {running.stderr.strip()}")
+    running = running.stdout
     return (port, pid) if f"-m meet_your_code {root} --port {port}" in running else None
 
 
@@ -197,17 +208,17 @@ def _open_browser(url):
     """Open the lesson in the browser; MEET_YOUR_CODE_OPEN=print prints the address instead (tests, checks)."""
     if os.environ.get("MEET_YOUR_CODE_OPEN") == "print":
         print(url, flush=True)
-    else:
-        webbrowser.open(url)
+    elif not webbrowser.open(url):
+        raise OSError(f"no browser could be opened; the lesson is at {url}")
 
 
 def open_lesson(root, start, end, opener=_open_browser):
     """Serve `root`'s overview on its port and open it on the merge range start..end."""
     try:
         url = lesson_url(_server_port(Path(root)), start, end)
+        opener(url)
     except (OSError, ValueError) as exc:
         return _fail(str(exc))
-    opener(url)
     return 0
 
 
@@ -229,8 +240,11 @@ def main(argv):
     for name in ("root", "start", "end"):
         shown.add_argument(name)
     args = parser.parse_args(argv)
-    if args.action == "on":
-        return turn_on()
-    if args.action == "off":
-        return turn_off()
+    try:
+        if args.action == "on":
+            return turn_on()
+        if args.action == "off":
+            return turn_off()
+    except OSError as exc:
+        return _fail(str(exc))
     return open_lesson(args.root, args.start, args.end)

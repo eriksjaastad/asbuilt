@@ -63,6 +63,16 @@ class LessonsHookTest(unittest.TestCase):
         self.assertIn("left alone", err)
         self.assertEqual(self.hook.read_text(), "#!/bin/sh\necho theirs\n")
 
+    def test_a_linked_hook_is_foreign_and_its_target_is_untouched(self):
+        target = self.repo / "shared-post-merge"
+        target.write_text(f"#!/bin/sh\n{lessons.MARKER}\n")
+        self.hook.parent.mkdir(parents=True, exist_ok=True)
+        self.hook.symlink_to(target)
+        self.assertEqual(quiet(lessons.turn_on, self.repo)[0], 1)
+        self.assertEqual(quiet(lessons.turn_off, self.repo)[0], 1)
+        self.assertTrue(self.hook.is_symlink())
+        self.assertEqual(target.read_text(), f"#!/bin/sh\n{lessons.MARKER}\n")
+
     def test_core_hooks_path_is_honoured(self):
         git(self.repo, "config", "core.hooksPath", "githooks")
         quiet(lessons.turn_on, self.repo)
@@ -79,6 +89,8 @@ class LessonsHookTest(unittest.TestCase):
         self.assertIn(f"core.hooksPath to {shared}", err)
         shared.mkdir()
         (shared / "post-merge").write_text('#!/bin/sh\nhook="$(git rev-parse --git-common-dir)/hooks/post-merge"\n')
+        self.assertEqual(quiet(lessons.turn_on, self.repo)[0], 1)  # naming the path is not running it
+        (shared / "post-merge").write_text(f"#!/bin/sh\n{lessons.DISPATCH}\n")
         self.assertEqual(quiet(lessons.turn_on, self.repo)[0], 0)  # the shared hook runs ours now
 
     def test_outside_a_repository_it_says_so(self):
@@ -122,6 +134,16 @@ class LessonUrlTest(unittest.TestCase):
             lessons._open_browser("http://127.0.0.1:1/")
         browser.assert_not_called()
         self.assertEqual(out.getvalue(), "http://127.0.0.1:1/\n")
+
+    def test_a_browser_that_cannot_open_is_reported(self):
+        with (
+            mock.patch.dict(os.environ, {"MEET_YOUR_CODE_OPEN": ""}),
+            mock.patch.object(lessons.webbrowser, "open", return_value=False),
+            mock.patch.object(lessons, "_server_port", return_value=9000),
+        ):
+            code, err = quiet(lessons.open_lesson, "/repo", A, B)
+        self.assertEqual(code, 1)
+        self.assertIn(f"no browser could be opened; the lesson is at http://127.0.0.1:9000/?from={A}", err)
 
     def server_port(self, earlier=None, exits=None):
         repo = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
