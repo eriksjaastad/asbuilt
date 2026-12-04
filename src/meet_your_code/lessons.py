@@ -1,6 +1,8 @@
 """`meet-your-code lessons on|off`: a git post-merge hook that opens the project's overview after each merge (D-036)."""
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import re
@@ -155,14 +157,18 @@ def _earlier(state, root):
         raise OSError("ps did not answer in 10 s") from None
     if running.returncode not in (0, 1) or running.stderr.strip():  # 1 with no output: no such process
         raise OSError(f"cannot tell whether process {pid} is the earlier lesson's server: {running.stderr.strip()}")
-    running = running.stdout
-    return (port, pid) if f"-m meet_your_code {root} --port {port}" in running else None
+    return (port, pid) if " ".join(_argv(root, port)[1:]) in running.stdout else None
+
+
+def _argv(root, port):
+    """The overview server's command line; `_earlier` knows our server by it."""
+    return [sys.executable, "-m", "meet_your_code", str(root), "--port", str(port)]
 
 
 def _start(root, port, log):
     """Start `meet-your-code ROOT --port PORT` detached, so it outlives the hook; its errors go to `log`."""
     return subprocess.Popen(
-        [sys.executable, "-m", "meet_your_code", str(root), "--port", str(port)],
+        _argv(root, port),
         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
     )
 
@@ -182,10 +188,38 @@ def _server_port(root, port=PORT, wait=60):
     if git_dir is None:
         raise OSError(f"{root} is not a git repository")
     state = Path(git_dir) / "meet-your-code-lessons.server"
+    with open(Path(git_dir) / "meet-your-code-lessons.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:  # another merge's hook is restarting the server: use the one it starts
+            return _started_elsewhere(lock, state, wait)
+        return _restart(root, port, wait, git_dir, state)
+
+
+def _started_elsewhere(lock, state, wait):
+    """The port of the server another hook is starting, once that hook lets go of the lock."""
+
+    def done():
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:  # governance: allow-silent SF002: still held means the other hook is still starting it
+            return False
+        return True
+
+    _wait(done, "another merge's hook is still starting the server", wait)
+    port = int(state.read_text().split()[0])
+    if not _serving(port):
+        raise OSError(f"the server another merge's hook started does not answer on port {port}")
+    return port
+
+
+def _restart(root, port, wait, git_dir, state):
+    """Stop the server an earlier lesson started for this checkout and start a fresh one on its port."""
     earlier = _earlier(state, root)
     if earlier:
         port = earlier[0]
-        os.kill(earlier[1], signal.SIGTERM)
+        with contextlib.suppress(ProcessLookupError):  # it stopped by itself: nothing to stop
+            os.kill(earlier[1], signal.SIGTERM)
         _wait(lambda: _free(port), f"port {port} was not let go by the earlier lesson's server", 10)
     elif not _free(port):  # taken by someone else's server or program: use any free port
         with socket.socket() as probe:
