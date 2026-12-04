@@ -61,6 +61,12 @@ def _show(url, open_it):
 
 def _serve_overview(project_dir, port, open_it=False):
     """Serve the folder's overview at the printed address, as a plan is served, until interrupted."""
+    # Where the overview is drawn from, taken first: a merge's parts are named only when that is the merge (#9326).
+    try:
+        git = changes.snapshot(project_dir)
+    except PlanError as exc:
+        print(f"meet-your-code: cannot read git here, so a merge's changes will not be shown: {exc}", file=sys.stderr)
+        git = {"error": str(exc)}
     try:
         payload = overview.build(project_dir)
     except (PlanError, OSError) as exc:
@@ -69,7 +75,7 @@ def _serve_overview(project_dir, port, open_it=False):
     for line in overview.problems(payload):
         print(f"meet-your-code: {line}", file=sys.stderr)
     try:
-        server = OverviewServer(port, payload, git_root=changes.project_root(project_dir))
+        server = OverviewServer(port, payload, git=git)
     except (OSError, OverflowError) as exc:
         return _report_bind_error(port, exc)
     url = f"http://127.0.0.1:{server.server_port}/"

@@ -114,13 +114,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self._write_json(200, result)
 
     def changes(self):
-        """What the merge `?from=SHA&to=SHA` changed, from git in the project folder (#9326); 404 outside git."""
-        if self.server.git_root is None:
+        """What the merge `?from=SHA&to=SHA` changed, from git in the project folder (#9326); 404 outside git,
+        500 with git's reason when git could not be read as the overview was drawn."""
+        snap = self.server.git
+        if snap is None:
             return self.send_error(404)
+        if "error" in snap:
+            return self._write_json(500, {"error": snap["error"]})
         query = parse_qs(self.requestline.split()[1].partition("?")[2])
         start, end = (query.get(name, [""])[-1] for name in ("from", "to"))
         try:
-            found = changes.changes(self.server.git_root, self.server.overview, start, end)
+            found = changes.changes(snap, self.server.overview, start, end)
         except PlanError as exc:
             return self._write_json(400, {"error": str(exc)})
         return self._write_json(200, found)
@@ -169,7 +173,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.teach_packet = None
         self.teach_json = None
         self.teacher_connection = None
-        self.overview = self.git_root = None
+        self.overview = self.git = None
 
     def _start(self, port):
         """Verify all static page assets exist, refuse port 80, and bind the server to 127.0.0.1."""
@@ -193,7 +197,7 @@ class Server(http.server.ThreadingHTTPServer):
 class OverviewServer(Server):
     """Serve the component overview page, `/overview.json`, `/teach.json`, `/changes.json`, and POST `/teacher` on localhost only."""
 
-    def __init__(self, port, payload, teach_packet=None, teacher_connection=None, git_root=None):
+    def __init__(self, port, payload, teach_packet=None, teacher_connection=None, git=None):
         self.files = {
             "/" if n == "overview.html" else f"/{n}": PAGE / n for n in OVERVIEW_FILES
         }
@@ -213,6 +217,6 @@ class OverviewServer(Server):
             else None
         )
         self.teacher_connection = teacher_connection
-        # /changes.json maps a merge's files onto this payload, so it needs the parsed form and git's folder.
+        # /changes.json maps a merge's files onto this payload, so it needs the parsed form and where it was drawn.
         self.overview = payload if isinstance(payload, dict) else json.loads(self.overview_json)
-        self.git_root = git_root
+        self.git = git  # changes.snapshot as the payload was drawn, None outside git, or {"error": why}

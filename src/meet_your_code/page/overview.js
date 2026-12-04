@@ -1153,6 +1153,12 @@ function changedParts(changes) {
 
 export const CHANGES_TITLE = "What changed in this merge";
 
+// Why the server named no parts: the overview was not drawn from the merge's own code (#9326).
+const DRAWN_NOTE = {
+  other_commit: "This overview was drawn from a different commit than the merge's last one, so which parts it changed is not shown; its files are listed below.",
+  uncommitted: "This overview was drawn while the folder had uncommitted changes to its code, so which parts the merge changed is not shown; its files are listed below.",
+};
+
 /** The merge's lesson, at the top of the first screen (#9326): its commits, then the parts it changed, each opening
  * its own lesson, then changed files in no part and deleted files. "" when the page was opened without a merge. */
 export function renderChanges(changes, data = {}) {
@@ -1163,6 +1169,7 @@ export function renderChanges(changes, data = {}) {
       <p class="ov-error" role="alert">Could not read what this merge changed: ${esc(changes.error)}</p></section>`;
   }
   const commits = strings(changes.commits);
+  const unplaced = DRAWN_NOTE[changes.drawn];
   const total = Number.isInteger(changes.commit_count) ? changes.commit_count : commits.length;
   const parts = list(changes.parts).filter((p) => typeof p?.name === "string" && SECTION_OF[p.language]);
   // Name the language only when the merge changed parts in both.
@@ -1191,10 +1198,10 @@ export function renderChanges(changes, data = {}) {
   const more = total > commits.length ? `<li>+${esc(total - commits.length)} more</li>` : "";
   return `<section class="ov-changes" aria-label="${esc(CHANGES_TITLE)}">
     ${head}
-    ${changes.at_head === false ? `<p class="ov-notice" role="alert">This overview is drawn from the code checked out now, not from the merge's last commit, so the parts below may not match it.</p>` : ""}
+    ${unplaced ? `<p class="ov-notice" role="alert">${esc(unplaced)}</p>` : ""}
     ${commits.length ? `<ul class="ov-changes-commits">${commits.map((c) => `<li>${esc(c)}</li>`).join("")}${more}</ul>` : ""}
-    ${cards ? `<h3 class="ov-changes-sub">Parts of your program it changed</h3><div class="ov-grid">${cards}</div>` : `<p class="ov-empty">It changed no charted part of your program.</p>`}
-    ${named("Changed files in no part", strings(changes.outside))}
+    ${cards ? `<h3 class="ov-changes-sub">Parts of your program it changed</h3><div class="ov-grid">${cards}</div>` : unplaced ? "" : `<p class="ov-empty">It changed no charted part of your program.</p>`}
+    ${named(unplaced ? "Changed files" : "Changed files in no part", strings(changes.outside))}
     ${named("Deleted files", strings(changes.deleted))}
   </section>`;
 }

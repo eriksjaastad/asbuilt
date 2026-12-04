@@ -475,7 +475,7 @@ test("clicking a component opens its own lesson: what it is for, the walk, the b
 // #9326: what /changes.json says a merge changed in the sample project.
 function sampleChanges() {
   return {
-    at_head: true,
+    drawn: "match",
     commits: ["Merge pull request #9", "feat: Make <demo> faster (#1)"],
     commit_count: 2,
     parts: [
@@ -540,11 +540,56 @@ test("without a merge the page is as before, and a merge the server could not re
   assert.equal(renderChanges(undefined), "");
   const failed = renderChanges({ error: "git diff failed: <bad>" });
   assert.ok(failed.includes("Could not read what this merge changed: git diff failed: &lt;bad&gt;"));
-  const empty = renderChanges({ at_head: false, commits: [], parts: [], outside: [], deleted: [] });
+  const empty = renderChanges({ drawn: "match", commits: [], parts: [], outside: [], deleted: [] });
   assert.ok(empty.includes("It changed no charted part of your program."));
-  assert.ok(empty.includes("not from the merge's last commit"), "an older range is said to be drawn from now");
+  for (const [drawn, why] of [["other_commit", "a different commit"], ["uncommitted", "uncommitted changes"]]) {
+    const unplaced = renderChanges({ drawn, commits: ["c"], parts: [], outside: ["a.py"], deleted: [] });
+    assert.ok(unplaced.includes(why), drawn);
+    assert.equal(unplaced.includes("It changed no charted part"), false, "never claims no part changed when it could not tell");
+    assert.ok(unplaced.includes('<h3 class="ov-changes-sub">Changed files</h3>'));
+  }
   const long = renderChanges({ ...sampleChanges(), commits: ["one"], commit_count: 51 });
   assert.ok(long.includes("<li>+50 more</li>"));
+});
+
+test("changed parts come first in their lists, and a JavaScript one opens under its own language", () => {
+  const data = { ...samplePythonData(), js_components: sampleJsData().js_components };
+  Object.assign(data.boxes, sampleJsData().boxes);
+  // A second command and a second shared file, listed after the first ones; only the later ones changed.
+  data.components.components.push({ name: "zeta", kind: "commands", ways_in: [], roots: [], members: [] });
+  data.components.groups[0].components.push("zeta");
+  data.components.shared.push({ name: "b.py", file: "sub/b.py", used_by: ["demo", "worker"], members: [] });
+  const changes = {
+    drawn: "match", commits: [], outside: [], deleted: [],
+    parts: [
+      { kind: "component", language: "python", name: "zeta", files: ["zeta.py"] },
+      { kind: "shared", language: "python", name: "sub/b.py", files: ["sub/b.py"] },
+      { kind: "component", language: "javascript", name: "App", files: ["src/App.jsx"] },
+    ],
+  };
+  const { root, click } = fakeRoot();
+  createApp(root, data, lessonTeach(), async () => ({}), { get: () => "vibe", set() {} }, changes);
+  const top = root.innerHTML.slice(root.innerHTML.indexOf(CHANGES_TITLE), root.innerHTML.indexOf("ov-layout"));
+  const listed = [...top.matchAll(/data-action="open-changed" data-section="([a-z]+)" data-kind="[a-z]+" data-name="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`);
+  assert.deepEqual(listed, ["py:zeta", "py:sub/b.py", "js:App"], "every changed part, each under its own language");
+  assert.ok(top.includes("zeta (Python)") && top.includes("App (JavaScript / TypeScript)"), "both languages changed, so each is named");
+  click({ "data-action": "select-tab", "data-tab": "group:commands" });
+  let html = root.innerHTML;
+  assert.ok(html.indexOf('data-component="zeta"') < html.indexOf('data-component="demo"'), "the changed command moves first");
+  assert.ok(html.includes('class="ov-card ov-changed" data-action="open-component" data-component="zeta"'));
+  assert.ok(html.includes('class="ov-card" data-action="open-component" data-component="demo"'));
+  click({ "data-action": "select-tab", "data-tab": "shared" });
+  html = root.innerHTML;
+  assert.ok(html.indexOf('data-shared="sub/b.py"') < html.indexOf('data-shared="sub/util.py"'), "the changed shared file moves first");
+  assert.ok(html.includes('class="ov-card" data-action="open-shared" data-shared="sub/util.py"'));
+  click({ "data-action": "back" });
+  click({ "data-action": "open-changed", "data-section": "js", "data-kind": "component", "data-name": "App" });
+  html = root.innerHTML;
+  assert.ok(html.includes("“What is App for?”"), "the JavaScript lesson, not a Python one");
+  assert.ok(html.includes('data-question="component:javascript:App"'));
+  click({ "data-action": "back" });
+  click({ "data-action": "select-section", "data-section": "js" });
+  assert.match(root.innerHTML, /ov-card ov-changed" data-action="select-tab" data-tab="group:web pages">[\s\S]*?1 changed/);
 });
 
 test("loadChanges asks only when the address carries both ends of the merge", async () => {

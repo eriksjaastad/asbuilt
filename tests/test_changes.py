@@ -1,6 +1,8 @@
 """What one merge changed (#9326): git's files mapped onto the overview's own components."""
 
+import contextlib
 import http.client
+import io
 import json
 import os
 import subprocess
@@ -10,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from meet_your_code import changes, overview
+from meet_your_code import changes, cli, overview
 from meet_your_code.server import OverviewServer
 from meet_your_code.state import PlanError
 
@@ -28,84 +30,146 @@ def commit(cwd, message):
 
 
 class MergeCase(unittest.TestCase):
-    """A project with two commands and a shared helper, then one commit that changes some of it."""
+    """Python and JavaScript, each with two components and a shared helper; then one commit changing
+    one component and the shared helper in each language, a file in no part, and deleting one."""
 
     def setUp(self):
         self.enterContext(mock.patch.dict(os.environ, GIT_ENV))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         git(self.root, "init", "-q")
-        (self.root / "pyproject.toml").write_text(
-            '[project]\nname = "demo"\n[project.scripts]\nalpha = "alpha:main"\nbeta = "beta:main"\n'
-        )
-        (self.root / "helpers.py").write_text("def shared():\n    return 1\n")
-        (self.root / "alpha.py").write_text("from helpers import shared\n\ndef main():\n    return shared()\n")
-        (self.root / "beta.py").write_text("from helpers import shared\n\ndef main():\n    return shared() + 1\n")
-        (self.root / "old.py").write_text("def gone():\n    return 0\n")
-        (self.root / "README.md").write_text("demo\n")
+        files = {
+            "pyproject.toml": '[project]\nname = "demo"\n[project.scripts]\nalpha = "alpha:main"\nbeta = "beta:main"\n',
+            "helpers.py": "def shared():\n    return 1\n",
+            "alpha.py": "from helpers import shared\n\ndef main():\n    return shared()\n",
+            "beta.py": "from helpers import shared\n\ndef main():\n    return shared() + 1\n",
+            "h.js": "export function h() {\n  return 1;\n}\n",
+            "one.js": 'import { h } from "./h.js";\nfunction go() {\n  return h();\n}\ngo();\n',
+            "two.js": 'import { h } from "./h.js";\nfunction run() {\n  return h() + 1;\n}\nrun();\n',
+            "old.py": "def gone():\n    return 0\n",
+            "README.md": "demo\n",
+        }
+        for name, text in files.items():
+            (self.root / name).write_text(text)
         self.start = commit(self.root, "first")
         (self.root / "alpha.py").write_text("from helpers import shared\n\ndef main():\n    return shared() * 2\n")
+        (self.root / "helpers.py").write_text("def shared():\n    return 2\n")
+        (self.root / "one.js").write_text('import { h } from "./h.js";\nfunction go() {\n  return h() * 2;\n}\ngo();\n')
+        (self.root / "h.js").write_text("export function h() {\n  return 2;\n}\n")
         (self.root / "old.py").unlink()  # governance: allow-delete DS001: a file in this test's own temporary repository, deleted to test a deletion
         (self.root / "README.md").write_text("demo, now doubled\n")
-        self.end = commit(self.root, "feat: Double alpha")
+        self.end = commit(self.root, "feat: Double everything")
+        self.snap = changes.snapshot(self.root)
         self.payload = overview.build(self.root)
 
 
 class ChangesTest(MergeCase):
-    def test_the_changed_component_is_named_and_the_unchanged_ones_are_not(self):
-        found = changes.changes(self.root, self.payload, self.start, self.end)
-        self.assertEqual(found["commits"], ["feat: Double alpha"])
-        self.assertEqual(found["commit_count"], 1)
-        self.assertTrue(found["at_head"])
-        names = [(p["kind"], p["language"], p["name"], p["files"]) for p in found["parts"]]
-        self.assertEqual(names, [("component", "python", "alpha", ["alpha.py"])])
+    def test_every_changed_part_in_both_languages_is_named_and_no_unchanged_one(self):
+        found = changes.changes(self.snap, self.payload, self.start, self.end)
+        self.assertEqual(found["drawn"], "match")
+        self.assertEqual((found["commits"], found["commit_count"]), (["feat: Double everything"], 1))
+        named = [(p["kind"], p["language"], p["name"], p["files"]) for p in found["parts"]]
+        self.assertEqual(named, [
+            ("component", "python", "alpha", ["alpha.py"]),
+            ("shared", "python", "helpers.py", ["helpers.py"]),
+            ("component", "javascript", "go", ["one.js"]),
+            ("shared", "javascript", "h.js", ["h.js"]),
+        ])
+        every = {(p["language"], p["name"]) for p in changes.parts(self.payload)}
+        self.assertEqual(every - {(p["language"], p["name"]) for p in found["parts"]}, {("python", "beta"), ("javascript", "two")})
 
     def test_a_changed_file_in_no_part_and_a_deleted_file_are_named_as_such(self):
-        found = changes.changes(self.root, self.payload, self.start, self.end)
+        found = changes.changes(self.snap, self.payload, self.start, self.end)
         self.assertEqual(found["outside"], ["README.md"])
         self.assertEqual(found["deleted"], ["old.py"])
 
-    def test_a_changed_shared_helper_is_its_own_part(self):
-        (self.root / "helpers.py").write_text("def shared():\n    return 2\n")
-        later = commit(self.root, "fix: Share two")
-        found = changes.changes(self.root, overview.build(self.root), self.end, later)
-        parts = {(p["kind"], p["name"]) for p in found["parts"]}
-        self.assertIn(("shared", "helpers.py"), parts)
-        self.assertNotIn(("component", "beta"), parts)
+    def test_an_overview_drawn_from_another_commit_names_no_parts(self):
+        found = changes.changes(self.snap, self.payload, self.end, self.start)  # a range ending elsewhere
+        self.assertEqual(found["drawn"], "other_commit")
+        self.assertEqual(found["parts"], [])
+        self.assertIn("alpha.py", found["outside"])
 
-    def test_an_older_range_says_the_overview_is_drawn_from_now(self):
-        found = changes.changes(self.root, self.payload, self.start, self.start)
-        self.assertFalse(found["at_head"])
-        self.assertEqual((found["parts"], found["commits"]), ([], []))
+    def test_an_overview_drawn_with_uncommitted_edits_or_new_files_names_no_parts(self):
+        for make in (lambda: (self.root / "beta.py").write_text("def main():\n    return 9\n"),
+                     lambda: (self.root / "new.py").write_text("x = 1\n")):
+            with self.subTest(make=make):
+                make()
+                snap = changes.snapshot(self.root)
+                self.assertTrue(snap["dirty"])
+                found = changes.changes(snap, self.payload, self.start, self.end)
+                self.assertEqual((found["drawn"], found["parts"]), ("uncommitted", []))
+                self.assertEqual(found["outside"], ["README.md", "alpha.py", "h.js", "helpers.py", "one.js"])
+                git(self.root, "checkout", "-q", "--", ".")
+                git(self.root, "clean", "-qfd")
+
+    def test_uncommitted_notes_or_media_leave_the_parts_named(self):
+        (self.root / "README.md").write_text("edited, not committed\n")
+        (self.root / "talk.mp4").write_bytes(b"\0")
+        snap = changes.snapshot(self.root)
+        self.assertEqual(snap["dirty"], ["README.md", "talk.mp4"])
+        found = changes.changes(snap, self.payload, self.start, self.end)
+        self.assertEqual((found["drawn"], len(found["parts"])), ("match", 4))
+
+    def test_a_subfolder_names_its_uncommitted_paths_from_itself(self):
+        (self.root / "pkg").mkdir()
+        (self.root / "pkg" / "m.py").write_text("def f():\n    return 1\n")
+        (self.root / "loose.py").write_text("x = 1\n")
+        self.assertEqual(changes.snapshot(self.root / "pkg")["dirty"], ["m.py"])
 
     def test_anything_but_two_full_commit_ids_is_refused_before_git_runs(self):
         bad = ["HEAD", self.end[:12], "--output=/tmp/x", self.end.upper(), "", f"{self.end}\n", None]
         with mock.patch.object(changes.subprocess, "run") as run:
             for value in bad:
                 with self.subTest(value=value), self.assertRaisesRegex(PlanError, "not a full commit id"):
-                    changes.changes(self.root, self.payload, self.start, value)
+                    changes.changes(self.snap, self.payload, self.start, value)
         run.assert_not_called()
 
     def test_a_commit_git_does_not_have_is_an_error_not_an_empty_answer(self):
         with self.assertRaisesRegex(PlanError, "git diff failed"):
-            changes.changes(self.root, self.payload, self.start, "f" * 40)
+            changes.changes(self.snap, self.payload, self.start, "f" * 40)
 
     def test_a_hook_exported_git_dir_does_not_point_git_elsewhere(self):
         with mock.patch.dict(os.environ, {"GIT_DIR": str(Path(tempfile.gettempdir()) / "nowhere.git")}):
-            found = changes.changes(self.root, self.payload, self.start, self.end)
+            found = changes.changes(changes.snapshot(self.root), self.payload, self.start, self.end)
         self.assertEqual(found["deleted"], ["old.py"])
 
-    def test_a_folder_outside_git_has_no_root(self):
+    def test_only_a_folder_git_says_is_outside_a_repository_has_no_snapshot(self):
         with tempfile.TemporaryDirectory() as outside:
             with mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(Path(outside).parent)}):
-                self.assertIsNone(changes.project_root(outside))
-        self.assertEqual(changes.project_root(self.root), self.root)
-        self.assertIsNone(changes.project_root(self.root / "alpha.py"))
+                self.assertIsNone(changes.snapshot(outside))
+        self.assertIsNone(changes.snapshot(self.root / "alpha.py"))
+        self.assertEqual(self.snap, {"root": self.root, "head": self.end, "dirty": []})
+
+    def test_a_broken_git_is_an_error_not_a_missing_repository(self):
+        with mock.patch.dict(os.environ, {"PATH": ""}), self.assertRaisesRegex(PlanError, "git could not run"):
+            changes.snapshot(self.root)
+        with open(self.root / ".git" / "config", "a") as config:
+            config.write("[broken\n")
+        with self.assertRaisesRegex(PlanError, "git rev-parse failed"):
+            changes.snapshot(self.root)
+
+    def test_a_submodule_moved_to_another_commit_is_a_change_whatever_the_config_says(self):
+        sub = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        git(sub, "init", "-q")
+        (sub / "x.txt").write_text("1\n")
+        commit(sub, "one")
+        git(self.root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub), "lib")
+        before = commit(self.root, "add lib")
+        (sub / "x.txt").write_text("2\n")
+        commit(sub, "two")
+        git(self.root / "lib", "pull", "-q", "origin", "HEAD")
+        after = commit(self.root, "move lib")
+        for key in ("diff.ignoreSubmodules", "submodule.lib.ignore"):
+            with self.subTest(key=key):
+                git(self.root, "config", key, "all")
+                found = changes.changes(changes.snapshot(self.root), self.payload, before, after)
+                self.assertEqual(found["outside"], ["lib"])
+                git(self.root, "config", "--unset", key)
 
 
 class ChangesServerTest(MergeCase):
-    def serve(self, git_root):
+    def serve(self, snap):
         try:
-            server = OverviewServer(0, self.payload, git_root=git_root)
+            server = OverviewServer(0, self.payload, git=snap)
         except PermissionError:
             self.skipTest("sandbox blocks loopback sockets")
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
@@ -121,25 +185,37 @@ class ChangesServerTest(MergeCase):
         return resp.status, resp.read()
 
     def test_changes_json_answers_for_the_range_in_the_query(self):
-        server = self.serve(self.root)
+        server = self.serve(self.snap)
         status, body = self.get(server, f"/changes.json?from={self.start}&to={self.end}")
         self.assertEqual(status, 200)
         found = json.loads(body)
-        self.assertEqual([p["name"] for p in found["parts"]], ["alpha"])
+        self.assertEqual([p["name"] for p in found["parts"]], ["alpha", "helpers.py", "go", "h.js"])
         self.assertEqual(found["deleted"], ["old.py"])
 
     def test_a_bad_range_is_a_400_with_the_reason(self):
-        server = self.serve(self.root)
+        server = self.serve(self.snap)
         for query in (f"from={self.start}", f"from={self.start}&to=main", "from=;ls&to=x"):
             with self.subTest(query=query):
                 status, body = self.get(server, f"/changes.json?{query}")
                 self.assertEqual(status, 400)
                 self.assertIn("not a full commit id", json.loads(body)["error"])
 
-    def test_without_git_there_is_no_changes_json(self):
-        server = self.serve(None)
-        status, _ = self.get(server, f"/changes.json?from={self.start}&to={self.end}")
+    def test_without_git_there_is_no_changes_json_and_a_broken_git_says_why(self):
+        status, _ = self.get(self.serve(None), f"/changes.json?from={self.start}&to={self.end}")
         self.assertEqual(status, 404)
+        status, body = self.get(self.serve({"error": "git rev-parse failed: bad config"}), "/changes.json")
+        self.assertEqual((status, json.loads(body)), (500, {"error": "git rev-parse failed: bad config"}))
+
+    def test_the_command_says_when_git_cannot_be_read_and_still_serves_the_overview(self):
+        err = io.StringIO()
+        with (
+            mock.patch.object(changes, "snapshot", side_effect=PlanError("git could not run: no git")),
+            mock.patch.object(cli, "OverviewServer", side_effect=OSError("stop here")) as made,
+            contextlib.redirect_stderr(err),
+        ):
+            cli._serve_overview(self.root, 0)
+        self.assertIn("cannot read git here, so a merge's changes will not be shown: git could not run: no git", err.getvalue())
+        self.assertEqual(made.call_args.kwargs["git"], {"error": "git could not run: no git"})
 
 
 if __name__ == "__main__":
