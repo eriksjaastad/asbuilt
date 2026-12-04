@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import {
   ANGLES,
   CHANGES_TITLE,
+  MARKS_NOTE,
   NO_PATH_HINT,
   NO_PATH_LABEL,
   PACKAGES_TITLE,
@@ -499,6 +500,7 @@ test("a merge's page opens on what it changed; the changed parts are marked and 
   assert.ok(html.indexOf(CHANGES_TITLE) < html.indexOf("ov-questions"), "before the questions too, which lead on a phone");
   assert.match(html, /data-name="sub\/util.py">\s*<div class="ov-card-head"><span class="ov-card-title mono">util.py<\/span>/, "short name, no language");
   assert.ok(html.includes("<li>feat: Make &lt;demo&gt; faster (#1)</li>"), "commit subjects, escaped");
+  assert.ok(html.includes(`<p class="ov-card-meta">${MARKS_NOTE}</p>`), "the marks' known limit, said once under the heading");
   assert.ok(html.includes('data-action="open-changed" data-section="py" data-kind="component" data-name="demo"'));
   assert.ok(html.includes('data-action="open-changed" data-section="py" data-kind="shared" data-name="sub/util.py"'));
   assert.ok(html.includes('<li class="mono">README.md</li>'), "a changed file in no part, by name");
@@ -542,11 +544,13 @@ test("without a merge the page is as before, and a merge the server could not re
   assert.ok(failed.includes("Could not read what this merge changed: git diff failed: &lt;bad&gt;"));
   const empty = renderChanges({ drawn: "match", commits: [], parts: [], outside: [], deleted: [] });
   assert.ok(empty.includes("It changed no charted part of your program."));
+  assert.equal(empty.includes(MARKS_NOTE), false, "no marks, no note about them");
   for (const [drawn, why] of [["other_commit", "a different commit"], ["uncommitted", "uncommitted changes"]]) {
     const unplaced = renderChanges({ drawn, commits: ["c"], parts: [], outside: ["a.py"], deleted: [] });
     assert.ok(unplaced.includes(why), drawn);
     assert.equal(unplaced.includes("It changed no charted part"), false, "never claims no part changed when it could not tell");
     assert.ok(unplaced.includes('<h3 class="ov-changes-sub">Changed files</h3>'));
+    assert.equal(unplaced.includes(MARKS_NOTE), false);
   }
   const long = renderChanges({ ...sampleChanges(), commits: ["one"], commit_count: 51 });
   assert.ok(long.includes("<li>+50 more</li>"));

@@ -7,6 +7,11 @@ and shared helper files the overview puts those files in. It does that only when
 overview was drawn from exactly `end` with no uncommitted change to code it charts; otherwise the files are
 listed and the reason said, never placed in parts the code at `end` may not have.
 A changed file in no part, and a deleted file, are named as such.
+
+Known limit (accepted by Erik, 2026-12-04): the uncommitted-change check looks only at charted
+files, manifests read and files a reader would chart. Three uncommitted inputs can still make
+the parts wrong while it says "match": a path alias edited in tsconfig.json, a manifest edited
+in a parent folder, and a git-ignored source file the overview read. The page says so.
 """
 
 import os

@@ -121,6 +121,15 @@ class ChangesTest(MergeCase):
         found = changes.changes(changes.snapshot(self.root), self.payload, self.start, self.end)
         self.assertEqual((found["drawn"], found["parts"]), ("uncommitted", []))
 
+    def test_a_symlinked_js_file_is_not_charted_wherever_the_server_runs(self):
+        target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "real.js"
+        target.write_text("export const x = 1;\n")
+        (self.root / "sym.js").symlink_to(target)  # the JS reader does not follow symlinked files
+        self.assertFalse(changes._readable(self.root, "sym.js"))
+        self.assertTrue(changes._readable(self.root, "plain.js"))
+        found = changes.changes(changes.snapshot(self.root), self.payload, self.start, self.end)
+        self.assertEqual((found["drawn"], len(found["parts"])), ("match", 4))
+
     def test_a_subfolder_names_its_uncommitted_paths_from_itself(self):
         (self.root / "pkg").mkdir()
         (self.root / "pkg" / "m.py").write_text("def f():\n    return 1\n")

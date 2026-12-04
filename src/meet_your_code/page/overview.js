@@ -1153,6 +1153,9 @@ function changedParts(changes) {
 
 export const CHANGES_TITLE = "What changed in this merge";
 
+// The known limit of the marks (changes.py): a few uncommitted setup edits are not checked.
+export const MARKS_NOTE = "Marked from the files git says changed; uncommitted setup edits can throw this off.";
+
 // Why the server named no parts: the overview was not drawn from the merge's own code (#9326).
 const DRAWN_NOTE = {
   other_commit: "This overview was drawn from a different commit than the merge's last one, so which parts it changed is not shown; its files are listed below.",
@@ -1198,6 +1201,7 @@ export function renderChanges(changes, data = {}) {
   const more = total > commits.length ? `<li>+${esc(total - commits.length)} more</li>` : "";
   return `<section class="ov-changes" aria-label="${esc(CHANGES_TITLE)}">
     ${head}
+    ${cards ? `<p class="ov-card-meta">${esc(MARKS_NOTE)}</p>` : ""}
     ${unplaced ? `<p class="ov-notice" role="alert">${esc(unplaced)}</p>` : ""}
     ${commits.length ? `<ul class="ov-changes-commits">${commits.map((c) => `<li>${esc(c)}</li>`).join("")}${more}</ul>` : ""}
     ${cards ? `<h3 class="ov-changes-sub">Parts of your program it changed</h3><div class="ov-grid">${cards}</div>` : unplaced ? "" : `<p class="ov-empty">It changed no charted part of your program.</p>`}
