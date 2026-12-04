@@ -4,8 +4,9 @@ import http.server
 import json
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs
 
-from meet_your_code import teach, teacher
+from meet_your_code import changes, teach, teacher
 from meet_your_code.connections import ConnectionFailed
 from meet_your_code.state import PlanError
 
@@ -20,7 +21,7 @@ MAX_POST_BYTES = 64_000
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    """Serve only the page's static files, `/events` SSE stream, `/overview.json`, `/teach.json`, and `/teacher` on localhost."""
+    """Serve only the page's static files, `/events` SSE stream, `/overview.json`, `/teach.json`, `/changes.json`, and `/teacher` on localhost."""
 
     def _write_json(self, status: int, body: dict | bytes) -> None:
         """Write a JSON response with `status` and `Content-Type: application/json; charset=utf-8`."""
@@ -42,6 +43,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.server.teach_json is None:
                 return self.send_error(404)
             return self._write_json(200, self.server.teach_json)
+        if path == "/changes.json":
+            return self.changes()
         if path == "/events":
             if self.server.hub is None:
                 return self.send_error(404)
@@ -110,6 +113,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._write_json(400, {"error": str(exc)})
         return self._write_json(200, result)
 
+    def changes(self):
+        """What the merge `?from=SHA&to=SHA` changed, from git in the project folder (#9326); 404 outside git,
+        500 with git's reason when git could not be read as the overview was drawn."""
+        snap = self.server.git
+        if snap is None:
+            return self.send_error(404)
+        if "error" in snap:
+            return self._write_json(500, {"error": snap["error"]})
+        query = parse_qs(self.requestline.split()[1].partition("?")[2])
+        start, end = (query.get(name, [""])[-1] for name in ("from", "to"))
+        try:
+            found = changes.changes(snap, self.server.overview, start, end)
+        except PlanError as exc:
+            return self._write_json(400, {"error": str(exc)})
+        return self._write_json(200, found)
+
     def events(self):
         """Stream newer state messages from the hub as Server-Sent Events with periodic keep-alives."""
         self.send_response(200)
@@ -154,6 +173,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.teach_packet = None
         self.teach_json = None
         self.teacher_connection = None
+        self.overview = self.git = None
 
     def _start(self, port):
         """Verify all static page assets exist, refuse port 80, and bind the server to 127.0.0.1."""
@@ -175,9 +195,9 @@ class Server(http.server.ThreadingHTTPServer):
 
 
 class OverviewServer(Server):
-    """Serve the component overview page, `/overview.json`, `/teach.json`, and POST `/teacher` on localhost only."""
+    """Serve the component overview page, `/overview.json`, `/teach.json`, `/changes.json`, and POST `/teacher` on localhost only."""
 
-    def __init__(self, port, payload, teach_packet=None, teacher_connection=None):
+    def __init__(self, port, payload, teach_packet=None, teacher_connection=None, git=None):
         self.files = {
             "/" if n == "overview.html" else f"/{n}": PAGE / n for n in OVERVIEW_FILES
         }
@@ -197,3 +217,6 @@ class OverviewServer(Server):
             else None
         )
         self.teacher_connection = teacher_connection
+        # /changes.json maps a merge's files onto this payload, so it needs the parsed form and where it was drawn.
+        self.overview = payload if isinstance(payload, dict) else json.loads(self.overview_json)
+        self.git = git  # changes.snapshot as the payload was drawn, None outside git, or {"error": why}

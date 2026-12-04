@@ -361,13 +361,23 @@ function renderSwitcher(found, section) {
     : "";
 }
 
-// The first screen: one card per group, so a big project opens as a handful of groups.
-function renderGroups(found, section) {
+// The first screen: one card per group, so a big project opens as a handful of groups;
+// a group holding parts the merge changed says how many (#9326).
+function renderGroups(found, section, changed = new Set()) {
+  const language = LANGUAGES[section.key];
+  const counts = {};
+  for (const comp of list(section.info.components)) {
+    const tab = `group:${comp.kind}`;
+    if (changed.has(`component:${language}:${comp.name}`)) counts[tab] = (counts[tab] || 0) + 1;
+  }
+  counts.shared = list(section.info.shared).filter((s) => changed.has(`shared:${language}:${s.file || s.name}`)).length;
   const cards = tabsOf(section.info)
     .map(
       (tab) => `
-        <button type="button" class="ov-card" data-action="select-tab" data-tab="${esc(tab.id)}">
-          <div class="ov-card-head"><span class="ov-card-title">${esc(tab.label)}</span></div>
+        <button type="button" class="${counts[tab.id] ? "ov-card ov-changed" : "ov-card"}" data-action="select-tab" data-tab="${esc(tab.id)}">
+          <div class="ov-card-head"><span class="ov-card-title">${esc(tab.label)}</span>${
+            counts[tab.id] ? `<span class="ov-changed-badge">${esc(`${counts[tab.id]} changed`)}</span>` : ""
+          }</div>
           <div class="ov-card-meta">${esc(plural(tab.count, ...tab.unit))}</div>
         </button>
       `
@@ -498,13 +508,15 @@ function renderNoPath(info, boxes, mode = "vibe") {
   return `${intro}${body}`;
 }
 
-// Render the component cards belonging to one group `kind` (`commands`, `web pages`, `scripts`, or `other`).
-function renderGroup(info, boxes, kind) {
+// Render the component cards belonging to one group `kind` (`commands`, `web pages`, `scripts`, or `other`);
+// the ones the merge changed (#9326) come first and are marked.
+function renderGroup(info, boxes, kind, isChanged = () => false) {
   const comps = new Map(list(info.components).map((c) => [c.name, c]));
   const group = list(info.groups).find((g) => g.kind === kind);
   const cards = list(group?.components)
     .map((name) => comps.get(name))
     .filter(Boolean)
+    .sort((a, b) => isChanged(b.name) - isChanged(a.name))
     .map((comp) => {
       const members = list(comp.members);
       const files = new Set(members.map((m) => fileOf(m, boxes))).size;
@@ -516,9 +528,10 @@ function renderGroup(info, boxes, kind) {
           }</ul>`
         : "";
       return `
-        <button type="button" class="ov-card" data-action="open-component" data-component="${esc(comp.name)}">
+        <button type="button" class="${isChanged(comp.name) ? "ov-card ov-changed" : "ov-card"}" data-action="open-component" data-component="${esc(comp.name)}">
           <div class="ov-card-head">
             <span class="ov-card-title">${esc(comp.name)}</span>
+            ${isChanged(comp.name) ? `<span class="ov-changed-badge">changed</span>` : ""}
             <span class="ov-kind-badge ${kindClass(comp.kind)}">${esc(comp.kind)}</span>
           </div>
           <div class="ov-card-meta">${esc(plural(files, "file", "files"))} · ${esc(
@@ -1131,6 +1144,72 @@ export function renderPairLesson(pair, talk = {}, mode = "vibe") {
   </section>`;
 }
 
+const SECTION_OF = { python: "py", javascript: "js" };
+
+/** The keys "<kind>:<language>:<name>" of the components and shared helper files a merge changed (#9326). */
+function changedParts(changes) {
+  return new Set(list(changes?.parts).filter((p) => typeof p?.name === "string").map((p) => `${p.kind}:${p.language}:${p.name}`));
+}
+
+export const CHANGES_TITLE = "What changed in this merge";
+
+// The known limit of the marks (changes.py): a few uncommitted setup edits are not checked.
+export const MARKS_NOTE = "Marked from the files git says changed; uncommitted setup edits can throw this off.";
+
+// Why the server named no parts: the overview was not drawn from the merge's own code (#9326).
+const DRAWN_NOTE = {
+  other_commit: "This overview was drawn from a different commit than the merge's last one, so which parts it changed is not shown; its files are listed below.",
+  uncommitted: "This overview was drawn while the folder had uncommitted changes to its code, so which parts the merge changed is not shown; its files are listed below.",
+};
+
+/** The merge's lesson, at the top of the first screen (#9326): its commits, then the parts it changed, each opening
+ * its own lesson, then changed files in no part and deleted files. "" when the page was opened without a merge. */
+export function renderChanges(changes, data = {}) {
+  if (!changes) return "";
+  const head = `<h2 class="ov-section-head">${esc(CHANGES_TITLE)}</h2>`;
+  if (changes.error) {
+    return `<section class="ov-changes" aria-label="${esc(CHANGES_TITLE)}">${head}
+      <p class="ov-error" role="alert">Could not read what this merge changed: ${esc(changes.error)}</p></section>`;
+  }
+  const commits = strings(changes.commits);
+  const unplaced = DRAWN_NOTE[changes.drawn];
+  const total = Number.isInteger(changes.commit_count) ? changes.commit_count : commits.length;
+  const parts = list(changes.parts).filter((p) => typeof p?.name === "string" && SECTION_OF[p.language]);
+  // Name the language only when the merge changed parts in both.
+  const both = new Set(parts.map((p) => p.language)).size > 1;
+  const cards = parts
+    .map((p) => {
+      const files = strings(p.files);
+      const shared = p.kind === "shared";
+      const lang = both ? ` (${LANGUAGE_LABELS[p.language] || p.language})` : "";
+      // A shared helper's card is titled by its short name, as on the Shared helpers tab.
+      const info = data?.[p.language === "python" ? "components" : "js_components"];
+      const title = shared ? list(info?.shared).find((x) => (x.file || x.name) === p.name)?.name || p.name : p.name;
+      return `<button type="button" class="ov-card ov-changed" data-action="open-changed" data-section="${esc(SECTION_OF[p.language])}" data-kind="${esc(p.kind)}" data-name="${esc(p.name)}">
+          <div class="ov-card-head"><span class="ov-card-title${shared ? " mono" : ""}">${esc(title + lang)}</span>${
+            shared ? `<span class="ov-kind-badge ov-kind-shared">shared</span>` : ""
+          }</div>
+          <div class="ov-card-meta">${esc(plural(files.length, "file", "files"))} changed: <span class="mono ov-path">${files.map(esc).join(", ")}</span></div>
+          <div class="ov-card-meta">Open its lesson &rarr;</div>
+        </button>`;
+    })
+    .join("");
+  const named = (title, items) =>
+    items.length
+      ? `<h3 class="ov-changes-sub">${esc(title)}</h3><ul class="ov-changes-files">${items.map((f) => `<li class="mono">${esc(f)}</li>`).join("")}</ul>`
+      : "";
+  const more = total > commits.length ? `<li>+${esc(total - commits.length)} more</li>` : "";
+  return `<section class="ov-changes" aria-label="${esc(CHANGES_TITLE)}">
+    ${head}
+    ${cards ? `<p class="ov-card-meta">${esc(MARKS_NOTE)}</p>` : ""}
+    ${unplaced ? `<p class="ov-notice" role="alert">${esc(unplaced)}</p>` : ""}
+    ${commits.length ? `<ul class="ov-changes-commits">${commits.map((c) => `<li>${esc(c)}</li>`).join("")}${more}</ul>` : ""}
+    ${cards ? `<h3 class="ov-changes-sub">Parts of your program it changed</h3><div class="ov-grid">${cards}</div>` : unplaced ? "" : `<p class="ov-empty">It changed no charted part of your program.</p>`}
+    ${named(unplaced ? "Changed files" : "Changed files in no part", strings(changes.outside))}
+    ${named("Deleted files", strings(changes.deleted))}
+  </section>`;
+}
+
 // One question opened: its chalkboard answer, dual-coded visual diagram, concept card, teacher cards, and marked code.
 function renderQuestion(q, boxes, talk, mode = "vibe") {
   const ids = [...new Set(list(q.box_ids))].filter((id) => boxes[id]);
@@ -1164,7 +1243,7 @@ function renderQuestion(q, boxes, talk, mode = "vibe") {
 }
 
 // Dispatch the main column view according to the current navigation `state`.
-function renderMain(data, state, teach, talk) {
+function renderMain(data, state, teach, talk, changes = undefined) {
   const question = state.question && list(teach?.questions).find((q) => q?.id === state.question);
   if (question) return renderQuestion(question, data?.boxes && typeof data.boxes === "object" ? data.boxes : {}, talk?.[question.id], state.mode);
   const found = sections(data);
@@ -1194,17 +1273,20 @@ function renderMain(data, state, teach, talk) {
   if (comp) return renderComponent(comp, boxes, state, lesson);
   const shared = state.shared && list(info.shared).find((s) => (s.file || s.name) === state.shared);
   if (shared) return renderShared(shared, boxes, state.mode, lesson);
-  if (!state.tab) return renderGroups(found, section);
+  const changed = changedParts(changes);
+  if (!state.tab) return renderGroups(found, section, changed);
   const tabs = `${back(`<strong>${esc(tabLabel(state.tab))}</strong>`)}${renderTabs(found, section, state)}`;
   if (state.tab === "shared") {
-    const items = list(info.shared);
+    const hit = (s) => changed.has(`shared:${language}:${s.file || s.name}`);
+    const items = list(info.shared).slice().sort((a, b) => hit(b) - hit(a));
     const body = items.length
       ? `<div class="ov-grid">${items
           .map(
             (s) => `
-              <button type="button" class="ov-card" data-action="open-shared" data-shared="${esc(s.file || s.name)}">
+              <button type="button" class="${hit(s) ? "ov-card ov-changed" : "ov-card"}" data-action="open-shared" data-shared="${esc(s.file || s.name)}">
                 <div class="ov-card-head">
                   <span class="ov-card-title mono">${esc(s.name)}</span>
+                  ${hit(s) ? `<span class="ov-changed-badge">changed</span>` : ""}
                   <span class="ov-kind-badge ov-kind-shared">shared</span>
                 </div>
                 <div class="ov-card-meta">${esc(plural(list(s.members).length, "helper", "helpers"))}</div>
@@ -1217,7 +1299,8 @@ function renderMain(data, state, teach, talk) {
     return `${tabs}${body}`;
   }
   if (state.tab === "no_path_found") return `${tabs}${renderNoPath(info, boxes, state.mode)}`;
-  return `${tabs}${renderGroup(info, boxes, String(state.tab).replace(/^group:/, ""))}`;
+  const isChanged = (name) => changed.has(`component:${language}:${name}`);
+  return `${tabs}${renderGroup(info, boxes, String(state.tab).replace(/^group:/, ""), isChanged)}`;
 }
 
 /** Build the default top-level navigation state for `data` (selecting the first available language section). */
@@ -1226,8 +1309,10 @@ export function initialState(data, section = sections(data)[0]?.key ?? null) {
 }
 
 /** Render the full project overview HTML (header, main drill-down view, questions rail, and packages sidebar). */
-export function renderOverview(data, state = initialState(data), teach = undefined, lit = new Set(), talk = {}) {
+export function renderOverview(data, state = initialState(data), teach = undefined, lit = new Set(), talk = {}, changes = undefined) {
   const marked = new Set([...lit].map((id) => esc(id)));
+  // The merge's lesson leads the first screen, above the questions at every width (#9326).
+  const home = !state?.question && !state?.component && !state?.shared && !state?.tab;
   const questionsHtml = renderQuestions(teach, state);
   const layoutAttrs = [
     questionsHtml ? "" : ' data-no-questions="true"',
@@ -1235,8 +1320,9 @@ export function renderOverview(data, state = initialState(data), teach = undefin
   ].join("");
   return light(`
     ${renderHeader(data)}
+    ${home ? renderChanges(changes, data) : ""}
     <div class="ov-layout"${layoutAttrs}>
-      <main class="ov-main">${renderMain(data, state, teach, talk)}</main>
+      <main class="ov-main">${renderMain(data, state, teach, talk, changes)}</main>
       ${questionsHtml}
       ${renderPackages(data?.packages, data?.packages_unreadable, data?.packages_read, data?.packages_not_read)}
     </div>
@@ -1277,7 +1363,7 @@ export async function postTeacher(body) {
 }
 
 /** Mount the interactive overview page into DOM element `root` and wire click navigation over `data`. */
-export function createApp(root, data, teach = undefined, post = postTeacher, modes = modeStore) {
+export function createApp(root, data, teach = undefined, post = postTeacher, modes = modeStore, changes = undefined) {
   let state = { ...initialState(data), mode: modes.get() };
   let lit = new Set(); // stays lit after Back, so the boxes are still marked while walking the components
   const talk = {}; // per question: chosen style, typed text, latest lesson and check
@@ -1295,7 +1381,7 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
 
   function draw() {
     save();
-    root.innerHTML = renderOverview(data, state, teach, lit, talk);
+    root.innerHTML = renderOverview(data, state, teach, lit, talk, changes);
     shown = state.question || lessonId(state);
   }
 
@@ -1367,6 +1453,11 @@ export function createApp(root, data, teach = undefined, post = postTeacher, mod
       state = { ...state, tab: value("data-tab"), component: null, shared: null, pair: null, file: null, question: null };
     } else if (action === "open-component") {
       state = { ...state, component: value("data-component"), shared: null, pair: null, file: null, question: null };
+    } else if (action === "open-changed") {
+      // A part the merge changed, from the list at the top: its own language, then its lesson.
+      const name = value("data-name");
+      const opened = value("data-kind") === "shared" ? { shared: name } : { component: name };
+      state = { ...initialState(data, value("data-section")), mode: state.mode, ...opened };
     } else if (action === "open-shared") {
       state = { ...state, shared: value("data-shared"), component: null, pair: null, file: null, question: null };
     } else if (action === "open-file") {
@@ -1399,6 +1490,23 @@ async function loadTeach() {
   }
 }
 
+/** What the merge in the address (`?from=SHA&to=SHA`, as the post-merge hook opens it) changed:
+ * undefined without both, or {error} when the server could not say (#9326). */
+export async function loadChanges(search, fetchFn = fetch) {
+  const query = new URLSearchParams(search || "");
+  const from = query.get("from");
+  const to = query.get("to");
+  if (!from || !to) return undefined;
+  try {
+    const response = await fetchFn(`/changes.json?${new URLSearchParams({ from, to })}`, { cache: "no-store" });
+    const said = await response.json().catch(() => null);
+    if (!response.ok) return { error: typeof said?.error === "string" && said.error ? said.error : `Server returned HTTP ${response.status}` };
+    return said && typeof said === "object" ? said : { error: "the server sent no answer" };
+  } catch (err) {
+    return { error: String(err?.message || err) };
+  }
+}
+
 /** Fetch `/overview.json` from the local server and mount the overview app into `root`. */
 export async function boot(root) {
   try {
@@ -1410,7 +1518,7 @@ export async function boot(root) {
     if (data?.project && typeof document !== "undefined") {
       document.title = `Meet Your Code — ${data.project}`;
     }
-    createApp(root, data, await loadTeach());
+    createApp(root, data, await loadTeach(), postTeacher, modeStore, await loadChanges(globalThis.location?.search));
   } catch (err) {
     root.innerHTML = `<div class="ov-error">Could not load project overview: ${esc(err?.message || err)}</div>`;
   }

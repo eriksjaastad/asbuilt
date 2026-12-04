@@ -1013,6 +1013,52 @@
     .ov-kind-other { background: var(--chalk-lavender); color: var(--ink); }
     .ov-kind-shared { background: var(--paper-tint); color: var(--ink); }
 
+    /* A part the merge changed (#9326): a yellow chalk shadow and a "changed" tag. */
+    .ov-card.ov-changed {
+      background: #fffdf6;
+      box-shadow: 4px 5px 0 var(--chalk-yellow), 4px 5px 0 1.5px var(--ink);
+    }
+
+    .ov-changed-badge {
+      flex-shrink: 0;
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1.5px solid var(--ink);
+      background: var(--chalk-yellow);
+      color: var(--ink);
+    }
+
+    .ov-path {
+      overflow-wrap: anywhere;
+    }
+
+    .ov-changes {
+      margin: 24px 0 28px;
+      padding-bottom: 22px;
+      border-bottom: 2px dashed var(--rule);
+    }
+
+    .ov-changes-sub {
+      margin: 16px 0 8px;
+      font-size: 17px;
+      color: var(--ink);
+    }
+
+    .ov-changes-commits,
+    .ov-changes-files {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--ink-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .ov-changes-files li {
+      font-size: 14px;
+    }
+
     .ov-card-meta {
       font-size: 14.5px;
       color: var(--ink-muted);
