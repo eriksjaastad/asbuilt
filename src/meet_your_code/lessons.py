@@ -1,12 +1,12 @@
 """`meet-your-code lessons on|off`: a git post-merge hook that opens the project's overview after each merge (D-036)."""
 
 import argparse
-import contextlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -16,8 +16,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from meet_your_code import packages
-from meet_your_code.state import PlanError
 
 MARKER = "# meet-your-code lessons hook: `meet-your-code lessons off` removes it"
 PORT = 8765
@@ -84,14 +82,16 @@ def turn_on(cwd="."):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(HOOK.format(marker=MARKER, command=line))
     path.chmod(0o755)
-    print(f"meet-your-code: lessons on. After each merge here the overview opens. Hook: {path}")
     shared = _shared_hooks(cwd)
-    if shared:
-        print(
-            f"meet-your-code: but your git config sets core.hooksPath to {shared} for every repository, so git runs\n"
-            f"{shared}/post-merge instead of this hook. Lessons open only if that hook also runs this one, e.g.:\n"
-            '  hook="$(git rev-parse --git-common-dir)/hooks/post-merge"; [ -x "$hook" ] && "$hook" "$@"'
+    runner = Path(shared or ".").expanduser() / "post-merge"
+    if shared and "hooks/post-merge" not in (runner.read_text(errors="replace") if runner.is_file() else ""):
+        return _fail(
+            f"wrote {path}, but your git config sets core.hooksPath to {shared} for every repository, so git runs\n"
+            f"{runner} instead of this hook, and lessons will not open until that hook also runs this one:\n"
+            '  hook="$(git rev-parse --git-common-dir)/hooks/post-merge"; [ -x "$hook" ] && "$hook" "$@"\n'
+            "Then run `meet-your-code lessons on` again to check."
         )
+    print(f"meet-your-code: lessons on. After each merge here the overview opens. Hook: {path}")
     return 0
 
 
@@ -119,17 +119,18 @@ def lesson_url(port, start, end):
 
 
 def _serving(port):
-    """The project name the Meet Your Code overview on `port` serves, or None when nothing answers as one."""
+    """Whether a Meet Your Code overview answers on `port`."""
     try:
         with urlopen(f"http://127.0.0.1:{port}/overview.json", timeout=2) as answer:
-            return json.load(answer).get("project")
-    except (OSError, ValueError, AttributeError):  # governance: allow-silent SF002: no answer as an overview means no server of ours on that port
-        return None
+            return isinstance(json.load(answer), dict)
+    except (OSError, ValueError):  # governance: allow-silent SF002: no answer as an overview means nothing of ours is serving yet
+        return False
 
 
 def _free(port):
-    """Whether `port` on 127.0.0.1 can be bound now."""
+    """Whether the overview server could bind `port` on 127.0.0.1 now (as it does, past TIME_WAIT)."""
     with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(("127.0.0.1", port))
         except OSError:  # governance: allow-silent SF002: a port that cannot be bound is the answer, not a failure
@@ -137,38 +138,58 @@ def _free(port):
         return True
 
 
-def _start(root, port):
-    """Start `meet-your-code ROOT --port PORT` detached, so it outlives the hook."""
-    subprocess.Popen(
+def _earlier(state, root):
+    """(port, pid) of the server an earlier lesson started for this checkout, if that process still serves it."""
+    try:
+        port, pid = (int(word) for word in state.read_text().split())
+    except (OSError, ValueError):  # governance: allow-silent SF002: no readable record means no earlier server to stop
+        return None
+    running = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+    return (port, pid) if f"-m meet_your_code {root} --port {port}" in running else None
+
+
+def _start(root, port, log):
+    """Start `meet-your-code ROOT --port PORT` detached, so it outlives the hook; its errors go to `log`."""
+    return subprocess.Popen(
         [sys.executable, "-m", "meet_your_code", str(root), "--port", str(port)],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True,
+        stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
     )
 
 
+def _wait(ready, why, wait):
+    deadline = time.monotonic() + wait
+    while not ready():
+        if time.monotonic() > deadline:
+            raise OSError(why)
+        time.sleep(0.2)
+
+
 def _server_port(root, port=PORT, wait=60):
-    """A port serving `root`'s overview: a running server for this project, else one started detached."""
-    project = packages.find(root)["project"]
+    """A port serving `root`'s overview as it is after the merge. The overview is drawn once when a
+    server starts, so the server an earlier lesson started for this checkout is restarted on its port."""
     git_dir = _git(root, "rev-parse", "--absolute-git-dir")
-    remembered = Path(git_dir or root) / "meet-your-code-lessons.port"  # the port a busy default sent us to
-    with contextlib.suppress(OSError, ValueError):
-        known = int(remembered.read_text())
-        if _serving(known) == project:
-            return known
-    if _serving(port) == project:
-        return port
-    if not _free(port):  # taken by another project or program: use any free port
+    if git_dir is None:
+        raise OSError(f"{root} is not a git repository")
+    state = Path(git_dir) / "meet-your-code-lessons.server"
+    earlier = _earlier(state, root)
+    if earlier:
+        port = earlier[0]
+        os.kill(earlier[1], signal.SIGTERM)
+        _wait(lambda: _free(port), f"port {port} was not let go by the earlier lesson's server", 10)
+    elif not _free(port):  # taken by someone else's server or program: use any free port
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-    if git_dir:
-        remembered.write_text(str(port))
-    _start(root, port)
-    deadline = time.monotonic() + wait
-    while _serving(port) is None:
-        if time.monotonic() > deadline:
-            raise OSError(f"the overview server for {root} did not answer on port {port}")
-        time.sleep(0.2)
+    with open(Path(git_dir) / "meet-your-code-lessons-server.log", "w") as log:
+        server = _start(root, port, log)
+    state.write_text(f"{port} {server.pid}")
+
+    def ready():
+        if server.poll() is not None:
+            raise OSError(f"the overview server for {root} stopped (exit {server.returncode}); see {log.name}")
+        return _serving(port)
+
+    _wait(ready, f"the overview server for {root} did not answer on port {port}", wait)
     return port
 
 
@@ -181,10 +202,10 @@ def _open_browser(url):
 
 
 def open_lesson(root, start, end, opener=_open_browser):
-    """Serve `root`'s overview (reusing a running server) and open it on the merge range start..end."""
+    """Serve `root`'s overview on its port and open it on the merge range start..end."""
     try:
         url = lesson_url(_server_port(Path(root)), start, end)
-    except (OSError, ValueError, PlanError) as exc:
+    except (OSError, ValueError) as exc:
         return _fail(str(exc))
     opener(url)
     return 0

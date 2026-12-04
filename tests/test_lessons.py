@@ -72,11 +72,14 @@ class LessonsHookTest(unittest.TestCase):
     def test_a_global_hooks_path_is_never_written_and_is_named(self):
         shared = self.repo / "shared-hooks"
         self.config.write_text(f"[core]\n\thooksPath = {shared}\n")
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(lessons.turn_on(self.repo), 0)
+        code, err = quiet(lessons.turn_on, self.repo)
+        self.assertEqual(code, 1)  # git would run the shared hook, not ours: not on yet
         self.assertTrue(self.hook.exists())
         self.assertFalse(shared.exists())
-        self.assertIn(f"core.hooksPath to {shared}", out.getvalue())
+        self.assertIn(f"core.hooksPath to {shared}", err)
+        shared.mkdir()
+        (shared / "post-merge").write_text('#!/bin/sh\nhook="$(git rev-parse --git-common-dir)/hooks/post-merge"\n')
+        self.assertEqual(quiet(lessons.turn_on, self.repo)[0], 0)  # the shared hook runs ours now
 
     def test_outside_a_repository_it_says_so(self):
         outside = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -120,22 +123,38 @@ class LessonUrlTest(unittest.TestCase):
         browser.assert_not_called()
         self.assertEqual(out.getvalue(), "http://127.0.0.1:1/\n")
 
-    def test_a_server_already_serving_the_project_is_reused(self):
+    def server_port(self, earlier=None, exits=None):
         repo = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         git(repo, "init", "-q")
-        serving = {8765: "other", 9001: "demo"}
+        child = mock.Mock(pid=4242, returncode=exits)
+        child.poll.return_value = exits
         with (
-            mock.patch.object(lessons.packages, "find", return_value={"project": "demo"}),
-            mock.patch.object(lessons, "_serving", side_effect=serving.get),
-            mock.patch.object(lessons, "_start") as started,
+            mock.patch.object(lessons, "_earlier", return_value=earlier),
+            mock.patch.object(lessons.os, "kill") as kill,
+            mock.patch.object(lessons, "_free", return_value=True),
+            mock.patch.object(lessons, "_start", return_value=child) as start,
+            mock.patch.object(lessons, "_serving", return_value=True),
         ):
-            (repo / ".git" / "meet-your-code-lessons.port").write_text("9001")
-            self.assertEqual(lessons._server_port(repo, 8765), 9001)  # the port a busy default sent it to
-            serving[8765] = "demo"
-            (repo / ".git" / "meet-your-code-lessons.port").write_text("9002")
-            self.assertEqual(lessons._server_port(repo, 8765), 8765)
-        started.assert_not_called()
+            port = lessons._server_port(repo, 8765)
+        state = (repo / ".git" / "meet-your-code-lessons.server").read_text()
+        return port, kill, start, state
 
+    def test_an_earlier_lessons_server_is_restarted_on_its_port_so_the_overview_is_new(self):
+        port, kill, start, state = self.server_port(earlier=(9001, 77))
+        self.assertEqual(port, 9001)
+        kill.assert_called_once_with(77, lessons.signal.SIGTERM)
+        self.assertEqual(start.call_args.args[1], 9001)
+        self.assertEqual(state, "9001 4242")
+
+    def test_with_no_earlier_server_one_starts_on_the_default_port(self):
+        port, kill, start, state = self.server_port()
+        self.assertEqual(port, 8765)
+        kill.assert_not_called()
+        self.assertEqual(state, "8765 4242")
+
+    def test_a_server_that_fails_to_start_is_reported_at_once(self):
+        with self.assertRaisesRegex(OSError, r"stopped \(exit 2\); see .*meet-your-code-lessons-server.log"):
+            self.server_port(exits=2)
 
 if __name__ == "__main__":
     unittest.main()
